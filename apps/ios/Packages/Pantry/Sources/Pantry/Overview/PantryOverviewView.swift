@@ -85,7 +85,7 @@ struct PantryOverviewContent: View {
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Tokens.accent : Tokens.text)
                 .padding(.horizontal, 16)
-                .frame(minHeight: Tokens.minTouchTarget)
+                .frame(minWidth: Tokens.minTouchTarget, minHeight: Tokens.minTouchTarget)
                 .background(isSelected ? Tokens.accentBg : Tokens.surface2, in: Capsule())
                 .overlay(Capsule().stroke(isSelected ? Tokens.accent : Tokens.line, lineWidth: 1))
         }

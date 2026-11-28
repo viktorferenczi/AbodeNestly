@@ -29,14 +29,6 @@ public struct PantrySettingsView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            if model.writeFailed {
-                Text("Could not save the change. Try again.")
-                    .font(.subheadline)
-                    .foregroundStyle(Tokens.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Tokens.screenPadding)
-                    .accessibilityIdentifier("pantrysettings.error")
-            }
             if !isOnline {
                 OfflineBanner(message: "Offline — changes will sync when you're back online")
                     .padding(.horizontal, Tokens.screenPadding)
@@ -88,6 +80,7 @@ public struct PantrySettingsView: View {
                                 .foregroundStyle(Tokens.accent)
                                 .frame(width: 28)
                                 .accessibilityLabel(Locations.label(row.kind))
+                                .accessibilityHidden(Locations.kindIsRedundant(row))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.name).foregroundStyle(Tokens.text)
                                 if let count = Locations.itemsLabel(row.items) {

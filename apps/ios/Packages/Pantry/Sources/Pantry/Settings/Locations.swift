@@ -62,6 +62,11 @@ public enum Locations {
         rows.count <= seeded.count && rows.allSatisfy { seeded.contains($0.kind) }
     }
 
+    /// True when the row's name already says its kind ("Fridge" on a fridge), so the icon's label would be read twice.
+    public static func kindIsRedundant(_ row: LocationRow) -> Bool {
+        row.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(label(row.kind)) == .orderedSame
+    }
+
     /// "3 items"; nothing when the place is empty.
     public static func itemsLabel(_ count: Int) -> String? {
         count <= 0 ? nil : "\(count) \(count == 1 ? "item" : "items")"

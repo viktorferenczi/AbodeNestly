@@ -95,6 +95,15 @@ struct LocationsLogicTests {
         #expect(LocationNameProblem.duplicate("Fridge").message == "You already have a location called Fridge")
     }
 
+    @Test("PANT-01: the kind icon is redundant only when the name equals the kind label, ignoring case and spaces")
+    func kindRedundancy() {
+        #expect(Locations.kindIsRedundant(row("Fridge", .fridge)))
+        #expect(Locations.kindIsRedundant(row("  freezer ", .freezer)))
+        #expect(!Locations.kindIsRedundant(row("Wine fridge", .fridge)))
+        #expect(!Locations.kindIsRedundant(row("Fridge", .pantry)))
+        #expect(Locations.kindIsRedundant(row("other", .other)))
+    }
+
     @Test("PANT-01: the items label shows only when something is in the place")
     func itemsLabel() {
         #expect(Locations.itemsLabel(0) == nil)
