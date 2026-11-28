@@ -79,8 +79,8 @@ select is_empty($$select 1 from public.location where household_id = current_set
 select throws_ok($$insert into public.location (household_id, name, kind)
   values (current_setting('test.home')::uuid, 'Intruder', 'other')$$,
   '42501', null, 'PANT-01: AC3 non-member cannot insert into another household');
-select is((with u as (update public.location set name = 'Hacked'
-  where household_id = current_setting('test.home')::uuid returning 1) select count(*)::int from u), 0,
+select is_empty($$update public.location set name = 'Hacked'
+  where household_id = current_setting('test.home')::uuid returning 1$$,
   'PANT-01: AC3 non-member update changes 0 rows');
 reset role;
 
