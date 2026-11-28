@@ -36,6 +36,7 @@ then `call setup_scoped('<table>');` which attaches the sync trigger, enables RL
 - Triggers must check the household module flag when they cross modules.
 - Keep triggers idempotent: a replayed sync must not create duplicates. Use partial unique indexes (see `list_item_open_pantry_idx`) and `on conflict do nothing`.
 - `pantry_item.quantity` is written only by `pantry_movement_apply`. Do not add another writer.
+- `pantry_item` insert/update is granted to `authenticated` per column, without `quantity`. A new column must be added to the `grant insert (...)` and `grant update (...)` in its migration, and to its `columns` in `api/_lib/sync/tables.ts`.
 
 ## Soft delete
 - Never `delete from` a household-scoped table in application code. Set `deleted_at`.

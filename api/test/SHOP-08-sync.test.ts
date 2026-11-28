@@ -68,9 +68,9 @@ describe('pushMutations', () => {
       [id(1), 'validation'],
       [id(2), 'validation'],
     ]);
-    // pantry_item is not registered yet, so a delta on it is an unknown table.
-    const pantry = { ...upsert(3, 'pantry_item'), op: 'delta' } as Mutation;
-    expect((await pushMutations(c, HID, [pantry])).rejected[0]!.reason).toBe('unknown_table');
+    // category is not registered yet (PANT-08-db), so a delta on it is an unknown table.
+    const category = { ...upsert(3, 'category'), op: 'delta' } as Mutation;
+    expect((await pushMutations(c, HID, [category])).rejected[0]!.reason).toBe('unknown_table');
     expect(c.calls.some((q) => q.text.startsWith('rollback to savepoint'))).toBe(true);
   });
 
@@ -169,7 +169,7 @@ describe('buildUpsert deleted_at', () => {
 describe('pullChanges', () => {
   it('builds one ordered union over the allow-listed tables', () => {
     const sql = buildPullSql();
-    expect(sql.match(/union all/g)).toHaveLength(10);
+    expect(sql.match(/union all/g)).toHaveLength(11);
     expect(sql).toContain('from household r where r.id = $1');
     expect(sql).toContain('from list_item r where r.household_id = $1');
     expect(sql.trimEnd().endsWith('order by seq limit $3')).toBe(true);

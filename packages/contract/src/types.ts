@@ -6,6 +6,7 @@ export type HealthResponse = { ok: true };
 // ---------- primitives (SPEC §8) ----------
 export type UUID = string; // RFC 4122 v4
 export type ISODateTime = string; // "2026-11-08T10:12:00.000Z"
+export type ISODate = string; // "2026-11-08"
 
 export type Role = 'owner' | 'member';
 export type Module = 'shopping' | 'pantry' | 'maintenance';
@@ -195,6 +196,21 @@ export type LocationKind = 'fridge' | 'freezer' | 'pantry' | 'other';
 export interface Location extends Synced {
   name: string;
   kind: LocationKind;
+}
+
+export interface PantryItem extends Synced {
+  location_id: UUID | null;
+  category_id: UUID | null;
+  name: string;
+  readonly name_key: string;
+  readonly quantity: number;        // changed only via PantryMovement
+  unit: string | null;
+  low_threshold: number | null;
+  auto_add: boolean;
+  barcode: string | null;
+  added_at: ISODate;
+  expires_at: ISODate | null;
+  note: string | null;
 }
 
 // ---------- sync (SPEC §6.2, §6.3) ----------
