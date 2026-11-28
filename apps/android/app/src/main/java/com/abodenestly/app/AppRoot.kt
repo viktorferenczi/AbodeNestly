@@ -60,6 +60,7 @@ import com.abodenestly.core.switcher.SwitcherViewModel
 import com.abodenestly.core.home.HomeEvent
 import com.abodenestly.core.home.HomeModules
 import com.abodenestly.core.home.HomeScreen
+import com.abodenestly.pantry.PantryTab
 import com.abodenestly.shopping.BarcodeDrainEffect
 import com.abodenestly.shopping.ShoppingTab
 import com.abodenestly.shopping.ShareSetup
@@ -432,6 +433,9 @@ private fun Tabs(
         } else if (selected == AppTab.Shopping && members != null) {
             // SHOP-01/02: the module owns its screens and its tag (`tab.shopping.content`). Module off: the tab is absent, so this never composes.
             ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup())
+        } else if (selected == AppTab.Pantry && members != null) {
+            // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
+            PantryTab(members, database, sync, onlineFlow, Modifier.weight(1f))
         } else {
             Box(Modifier.weight(1f).fillMaxSize().testTag("tab.${selected.key}.content"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,0 +1,48 @@
+package com.abodenestly.pantry
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.abodenestly.sync.DatabaseRegistry
+import com.abodenestly.sync.SyncEngine
+import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
+
+/**
+ * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
+ * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings is a saved flag with a back handler, like
+ * the Shopping tab's Stores. Reads and writes go to the local database, so everything works offline.
+ */
+@Composable
+fun PantryTab(
+    householdId: UUID,
+    database: DatabaseRegistry,
+    sync: SyncEngine,
+    isOnline: StateFlow<Boolean>,
+    modifier: Modifier = Modifier,
+) {
+    // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
+    // serves D1 and D4, so a rename shows on the segment at once and only one observation runs.
+    val pantry: PantryViewModel = viewModel(key = "pantry.locations.$householdId") {
+        PantryViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+    }
+    var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    // The selected location, saved with the instance state so it survives process death ("" is All).
+    var location by rememberSaveable(householdId) { mutableStateOf("") }
+    Box(modifier.fillMaxSize().testTag("tab.pantry.content")) {
+        if (settingsOpen) {
+            BackHandler { settingsOpen = false }
+            PantrySettingsScreen(pantry, onBack = { settingsOpen = false })
+        } else {
+            PantryOverviewScreen(pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true })
+        }
+    }
+}
