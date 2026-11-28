@@ -290,6 +290,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `empty` (EmptyState "Add what's in your fridge") · `populated` · `filtered-empty` · `offline` · `pending-sync`.
 - Interactions: tap → D2; swipe right reveals Stepper (−/+ writes delta `used`/`added`); swipe left delete (`discarded` movement + soft delete) with undo; quick add parses "2 kg chicken breast" and prompts for location and expiry (prefilled from category shelf days).
 - Offline: full. · Gating: tab hidden when off.
+- Web (PANT-01-web): the Shell bar owns the h1, so the screen shows an h2 "Pantry", a "Settings" link to D4 and the location segmented control (`role="radiogroup"`: All, then the locations, defaults first in kind order, then custom ones by name). The selection is held in the URL (`?location=<id>`), so a reload keeps it; an unknown id falls back to All. Until PANT-02 adds items the body is the `empty` state "Add what's in your fridge". Items will show their location by id lookup, so a rename appears everywhere.
 
 ### D2. Pantry item detail / edit
 - Route: sheet · Purpose: PANT-02, 04, 07, 10.
@@ -308,6 +309,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: Locations list (name, kind icon, item count) with "+" · Categories list (name, shelf days) with "+" · Unit conversions list (1 kg = 1000 g) with "+".
 - States: `defaults-only` · `custom`.
 - Offline: full.
+- Web (PANT-01-web): the Shell bar owns the h1, so the screen shows a back link "Pantry", an h2 "Pantry settings" and an h3 "Locations" with a "+" ("Add location"). Rows show the name, a kind chip (text, not an icon; omitted when it would repeat the name) and "N items" only when N > 0; defaults first in kind order, then custom ones by name. `defaults-only` adds the caption "Add a place like the garage shelf or the wine fridge."; `custom` has none. A row tap opens the sheet to rename (name only, only `name` is queued); "+" opens it with a Kind select (default Other). Save is disabled while the name is empty or a case-insensitive duplicate, with "Enter a name" / "You already have a location called X" inline. There is no delete: items reference locations (PANT-02).
 
 ### D5. Usage stats
 - Route: `/pantry/usage` · Purpose: PANT-11.
