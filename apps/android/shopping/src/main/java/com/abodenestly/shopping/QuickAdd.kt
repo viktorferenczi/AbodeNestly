@@ -1,6 +1,7 @@
 package com.abodenestly.shopping
 
 import com.abodenestly.sync.DatabaseRegistry
+import com.abodenestly.sync.HouseholdScope
 import com.abodenestly.sync.ListItemRecord
 import com.abodenestly.sync.syncStamp
 import com.abodenestly.sync.upsert
@@ -101,6 +102,11 @@ object QuickAdd {
     }
 }
 
+private const val LIST_ITEM_TABLE = "list_item"
+
 /** Adds an unchecked row through the outbox (local row and queued upsert in one transaction). Callers kick sync. */
 suspend fun addItem(database: DatabaseRegistry, householdId: UUID, row: JsonObject, now: Instant) =
-    database.upsert(householdId, "list_item", row, now)
+    database.upsert(householdId, LIST_ITEM_TABLE, row, now)
+
+/** [addItem] for a caller already inside `DatabaseRegistry.openAndRun`: the same write, without taking the lock again. */
+fun addItem(scope: HouseholdScope, row: JsonObject, now: Instant) = scope.upsert(LIST_ITEM_TABLE, row, now)

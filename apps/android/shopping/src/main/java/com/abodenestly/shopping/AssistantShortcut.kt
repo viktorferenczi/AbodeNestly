@@ -2,8 +2,6 @@ package com.abodenestly.shopping
 
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.ListRecord
-import com.abodenestly.sync.shoppingListRecords
-import com.abodenestly.sync.shoppingModuleEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -64,16 +62,18 @@ object AssistantShortcut {
         // The write finishes even if the activity goes away meanwhile.
         return withContext(NonCancellable) {
             try {
-                registry.open(householdId)
-                // A household row that has not been pulled yet is trusted: the server rejects a write with `module_disabled`.
-                if (registry.shoppingModuleEnabled(householdId) == false) return@withContext AssistantResult.ShoppingOff
-                val list = pickList(registry.shoppingListRecords(householdId)) ?: return@withContext AssistantResult.NoList
-                addItem(
-                    registry, householdId,
-                    QuickAdd.row(newId(), list.id, spoken.name, userId, now, quantity = spoken.quantity, unit = spoken.unit),
-                    now,
-                )
-                AssistantResult.Added(spoken.name, list.name.trim())
+                // Open, check, look up and write under one registry lock: a switch or sign-out cannot land in between.
+                registry.openAndRun(householdId) { scope ->
+                    // A household row that has not been pulled yet is trusted: the server rejects a write with `module_disabled`.
+                    if (scope.shoppingModuleEnabled() == false) return@openAndRun AssistantResult.ShoppingOff
+                    val list = pickList(scope.shoppingListRecords()) ?: return@openAndRun AssistantResult.NoList
+                    addItem(
+                        scope,
+                        QuickAdd.row(newId(), list.id, spoken.name, userId, now, quantity = spoken.quantity, unit = spoken.unit),
+                        now,
+                    )
+                    AssistantResult.Added(spoken.name, list.name.trim())
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

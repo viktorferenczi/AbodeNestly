@@ -52,12 +52,17 @@ data class FailedChange(val seq: Long, val table: String, val op: String, val ro
  */
 suspend fun DatabaseRegistry.upsert(householdId: UUID, table: String, row: JsonObject, now: Instant = Instant.now()) {
     requireWritable(table)
+    rowIdOf(row) // fail on a row without an id before the lock is taken
+    withOpenFor(householdId) { db -> upsertIn(db, householdId, table, row, now) }
+}
+
+/** The one [upsert] write, on an open database: [DatabaseRegistry.upsert] and [HouseholdScope.upsert] both end here. */
+internal fun upsertIn(db: HouseholdDatabase, householdId: UUID, table: String, row: JsonObject, now: Instant) {
+    requireWritable(table)
     val rowId = rowIdOf(row)
-    withOpenFor(householdId) { db ->
-        db.runInTransaction(Callable {
-            storeUpsert(db.openHelper.writableDatabase, table, householdId, rowId, row, now)
-        })
-    }
+    db.runInTransaction(Callable {
+        storeUpsert(db.openHelper.writableDatabase, table, householdId, rowId, row, now)
+    })
 }
 
 /**

@@ -2,12 +2,17 @@ package com.abodenestly.shopping
 
 import android.content.Context
 import com.abodenestly.sync.DatabaseRegistry
+import com.abodenestly.sync.HouseholdScope
 import com.abodenestly.sync.ListRecord
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -221,10 +226,43 @@ class AssistantShortcutTest {
     @Test
     fun `SHOP-15 a failing database answers with the failed reply`() = runBlocking<Unit> {
         val failing = object : DatabaseRegistry(context) {
-            override suspend fun open(id: java.util.UUID, isCurrent: () -> Boolean): Boolean = throw IllegalStateException("disk full")
+            override suspend fun <T> openAndRun(id: java.util.UUID, block: suspend (HouseholdScope) -> T): T = throw IllegalStateException("disk full")
         }
 
         assertEquals(AssistantResult.Failed, AssistantShortcut.add("milk", household, user, failing, now, locale = Locale.US) { "i1" })
+    }
+
+    @Test
+    fun `SHOP-15 a close racing the add waits for the one lock and cannot split it`() = runBlocking<Unit> {
+        registry.open(household)
+        registry.pullHousehold(household, true, pulledList("l1", "Groceries"))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        // The add holds the registry lock between its reads and its write...
+        val adding = async(Dispatchers.IO) {
+            registry.openAndRun(household) { scope ->
+                assertEquals(true, scope.shoppingModuleEnabled())
+                entered.complete(Unit)
+                release.await()
+                addItem(scope, QuickAdd.row("i1", "l1", "Milk", user, now), now)
+            }
+        }
+        entered.await()
+        // ...so a sign-out close() arriving now has to queue behind it.
+        val closing = async(Dispatchers.IO) { registry.close() }
+        Thread.sleep(200)
+        assertTrue(closing.isActive)
+        assertEquals(household, registry.current.value)
+
+        release.complete(Unit)
+        adding.await()
+        closing.await()
+
+        assertEquals(null, registry.current.value)
+        registry.open(household)
+        assertEquals(listOf("i1"), listItemOutbox().map { it.rowId })
+        assertEquals(listOf("Milk"), itemsOn("l1").map { it.name })
     }
 
     @Test
