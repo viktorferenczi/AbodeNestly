@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
@@ -11,6 +11,7 @@ export function PantryOverview() {
   const { status, db, household, modules } = useHousehold();
   const householdId = household?.id;
   const [params, setParams] = useSearchParams();
+  const radios = useRef<(HTMLButtonElement | null)[]>([]);
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
@@ -32,6 +33,23 @@ export function PantryOverview() {
   const pick = (id: string | null) => setParams(id ? { location: id } : {}, { replace: true });
   const segments = [{ id: null as string | null, name: 'All' }, ...rows];
 
+  // WAI-ARIA radio group: roving tabindex, arrows move and select, Home/End jump to the ends.
+  const onSegmentKey = (e: KeyboardEvent, index: number) => {
+    const last = segments.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    pick(segments[next]!.id);
+    radios.current[next]?.focus();
+  };
+
   return (
     <div className={styles.pantry} data-testid="pantry">
       <div className={styles.head}>
@@ -41,14 +59,19 @@ export function PantryOverview() {
         </Link>
       </div>
       <div role="radiogroup" aria-label="Location" className={styles.segments}>
-        {segments.map((s) => (
+        {segments.map((s, index) => (
           <button
             key={s.id ?? 'all'}
+            ref={(el) => {
+              radios.current[index] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={s.id === selected}
+            tabIndex={s.id === selected ? 0 : -1}
             className={styles.segment}
             onClick={() => pick(s.id)}
+            onKeyDown={(e) => onSegmentKey(e, index)}
           >
             {s.name}
           </button>

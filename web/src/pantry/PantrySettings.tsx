@@ -70,8 +70,9 @@ export function PantrySettings() {
           editing={sheet.mode === 'rename' ? { id: sheet.id, name: sheet.name } : undefined}
           onClose={() => setSheet(null)}
           onSave={async ({ name, kind }) => {
-            if (sheet.mode === 'rename') await renameLocation(db, deps, sheet.id, name);
-            else await createLocation(db, deps, { householdId, name, kind });
+            if (sheet.mode === 'rename') {
+              if (name.trim() !== sheet.name) await renameLocation(db, deps, sheet.id, name);
+            } else await createLocation(db, deps, { householdId, name, kind });
             setSheet(null);
           }}
         />

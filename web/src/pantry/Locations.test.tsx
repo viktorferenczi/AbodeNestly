@@ -138,6 +138,34 @@ describe('PANT-01: Pantry settings (D4)', () => {
     expect(await outbox()).toHaveLength(0);
   });
 
+  it('saving an unchanged rename writes nothing, kicks nothing and closes the sheet', async () => {
+    await seed();
+    const { sync } = await renderAt('/pantry/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fridge' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
+    expect(await outbox()).toHaveLength(0);
+    expect(sync.kicks).toBe(0);
+  });
+
+  it('Tab from Name reaches the Kind select in the new-location sheet while Save is disabled', async () => {
+    await seed();
+    await renderAt('/pantry/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add location' }));
+    const name = await screen.findByLabelText('Name');
+    name.focus();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    const dialog = screen.getByRole('dialog');
+    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'));
+    expect(focusable).toContain(screen.getByLabelText('Kind'));
+    // Tab wraps within the sheet: from the last focusable it goes to the first, so Kind must not be skipped.
+    const select = screen.getByLabelText('Kind');
+    select.focus();
+    fireEvent.keyDown(select, { key: 'Tab' });
+    expect(document.activeElement).toBe(focusable[0]);
+    expect(focusable[focusable.length - 1]).toBe(select);
+  });
+
   it('empty and duplicate names show an inline error, disable Save and write nothing', async () => {
     await seed();
     await renderAt('/pantry/settings');
@@ -185,6 +213,31 @@ describe('PANT-01: Pantry overview (D1) location segment', () => {
     cleanup();
     await renderAt('/pantry?location=p');
     expect((await screen.findByRole('radio', { name: 'Pantry' })).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('arrow keys move and select with a roving tabindex; Home and End jump to the ends', async () => {
+    await seed();
+    const { router } = await renderAt('/pantry');
+    const all = await screen.findByRole('radio', { name: 'All' });
+    const tabIndexes = () => within(screen.getByRole('radiogroup', { name: 'Location' })).getAllByRole('radio').map((r) => r.tabIndex);
+    expect(tabIndexes()).toEqual([0, -1, -1, -1]);
+    all.focus();
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    await waitFor(() => expect(router.state.location.search).toBe('?location=f'));
+    const fridge = screen.getByRole('radio', { name: 'Fridge' });
+    expect(document.activeElement).toBe(fridge);
+    expect(tabIndexes()).toEqual([-1, 0, -1, -1]);
+    fireEvent.keyDown(fridge, { key: 'ArrowLeft' });
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'All' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    await waitFor(() => expect(router.state.location.search).toBe('?location=p'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    await waitFor(() => expect(router.state.location.search).toBe('?location=p'));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
   it('an unknown location id falls back to All', async () => {

@@ -86,8 +86,8 @@
   padding: 0 var(--space-6);
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--color-pantry);
-  color: #fff;
+  background: var(--color-accent);
+  color: var(--color-bg);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
