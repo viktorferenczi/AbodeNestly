@@ -4,6 +4,7 @@ import type {
   AttachmentEntity,
   ItemPrice,
   ListItem,
+  Location,
   NotificationPref,
   ShoppingList,
   Store,
@@ -50,13 +51,13 @@ export class HouseholdDb extends Dexie {
   shopping_list!: Table<ShoppingList, string>;
   activity!: Table<Activity, string>;
   list_item!: Table<ListItem, string>;
-  pantry_item!: Table<NamedRow, string>;
+  pantry_item!: Table<NamedRow & { location_id?: string | null }, string>;
   recipe!: Table<NamedRow, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;
-  location!: Table<NamedRow, string>;
+  location!: Table<Location, string>;
   contractor!: Table<NamedRow, string>;
   attachment!: Table<Attachment, string>;
   attachment_outbox!: Table<AttachmentOutboxRow, string>;

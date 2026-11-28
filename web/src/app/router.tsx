@@ -12,6 +12,7 @@ import { Landing } from '../core/auth/Landing.tsx';
 import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, Stores } from '../shopping/index.ts';
+import { PantryOverview, PantrySettings } from '../pantry/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -53,13 +54,18 @@ export function createAppRouter() {
                 { path: '/shopping/:listId', element: <ListDetail /> },
               ],
             },
-            { path: '/pantry', element: <Placeholder /> },
+            {
+              element: <RequireModule module="pantry" />,
+              children: [
+                { path: '/pantry', element: <PantryOverview /> },
+                { path: '/pantry/settings', element: <PantrySettings /> },
+              ],
+            },
             { path: '/maintenance', element: <Placeholder /> },
             { path: '/search', element: <Search /> },
             { path: '/deleted', element: <RecentlyDeleted /> },
             // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
             ...[
-              '/pantry/settings',
               '/pantry/recipes/:id',
               '/maintenance/assets/:id',
               '/maintenance/tasks/:id',
