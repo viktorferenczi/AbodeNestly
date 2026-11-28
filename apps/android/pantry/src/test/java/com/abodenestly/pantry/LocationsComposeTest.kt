@@ -139,7 +139,7 @@ class LocationsComposeTest {
     // --- D1 ---
 
     @Test
-    fun `AC1 the overview shows the Pantry heading, All and the three seeded places, and the empty state`() {
+    fun `PANT-01 AC1 the overview shows the Pantry heading, All and the three seeded places, and the empty state`() {
         show()
         await("pantry.chip.Pantry")
         rule.onNodeWithTag("pantry.title").assertTextEquals("Pantry")
@@ -187,7 +187,7 @@ class LocationsComposeTest {
     // --- D4 ---
 
     @Test
-    fun `AC1 settings with only the defaults lists Fridge, Freezer and Pantry in that order with the caption and no item counts`() {
+    fun `PANT-01 AC1 settings with only the defaults lists Fridge, Freezer and Pantry in that order with the caption and no item counts`() {
         show()
         openSettings()
         await("pantrysettings.row.Pantry")
@@ -202,7 +202,7 @@ class LocationsComposeTest {
     }
 
     @Test
-    fun `AC2 adding Garage shelf as Other shows the row, drops the caption and adds the chip on the overview`() {
+    fun `PANT-01 AC2 adding Garage shelf as Other shows the row, drops the caption and adds the chip on the overview`() {
         show()
         openSettings()
         await("pantrysettings.caption")
@@ -245,7 +245,7 @@ class LocationsComposeTest {
     }
 
     @Test
-    fun `AC3 renaming Fridge to Big fridge shows on the settings row and on the overview chip, queuing only the name`() {
+    fun `PANT-01 AC3 renaming Fridge to Big fridge shows on the settings row and on the overview chip, queuing only the name`() {
         show()
         openSettings()
         await("pantrysettings.row.Fridge")

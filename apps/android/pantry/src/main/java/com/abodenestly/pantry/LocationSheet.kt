@@ -24,6 +24,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +77,7 @@ internal fun LocationSheetContent(rows: List<LocationRow>, editing: LocationRow?
     var touched by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var failureCount by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val save by rememberUpdatedState(onSave)
     val problem = Locations.validate(name, rows, exceptId = editing?.id)
@@ -91,6 +94,7 @@ internal fun LocationSheetContent(rows: List<LocationRow>, editing: LocationRow?
             val saved = save(name, kind)
             saving = false
             failed = !saved
+            if (!saved) failureCount++
         }
     }
 
@@ -140,10 +144,13 @@ internal fun LocationSheetContent(rows: List<LocationRow>, editing: LocationRow?
             }
         }
         if (failed) {
-            Text(
-                "Could not save the location. Try again.", color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("locationsheet.error").semantics { liveRegion = LiveRegionMode.Assertive },
-            )
+            // A fresh node per failure, so TalkBack announces a repeat failure again.
+            key(failureCount) {
+                Text(
+                    "Could not save the location. Try again.", color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("locationsheet.error").semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(

@@ -165,7 +165,7 @@ class LocationsTest {
     }
 
     @Test
-    fun `AC4 createLocation stores the row and queues exactly one location upsert with the trimmed name and the kind`() = runBlocking<Unit> {
+    fun `PANT-01 AC4 createLocation stores the row and queues exactly one location upsert with the trimmed name and the kind`() = runBlocking<Unit> {
         registry.open(household)
 
         val id = registry.createLocation(household, "  Garage shelf ", "other", now, "n1")

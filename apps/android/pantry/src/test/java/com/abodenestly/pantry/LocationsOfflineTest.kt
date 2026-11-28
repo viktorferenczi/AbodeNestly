@@ -63,7 +63,7 @@ class LocationsOfflineTest {
     }
 
     @Test
-    fun `AC4 a location added offline shows at once with one outbox upsert, and the next sync pushes exactly it`() = runBlocking<Unit> {
+    fun `PANT-01 AC4 a location added offline shows at once with one outbox upsert, and the next sync pushes exactly it`() = runBlocking<Unit> {
         registry.open(household)
         seedDefaults(registry, hid)
         val transport = LocationsTransport()
@@ -96,7 +96,7 @@ class LocationsOfflineTest {
     }
 
     @Test
-    fun `AC4 a rename made offline is kept when the push fails, and goes out as a name-only patch once back online`() = runBlocking<Unit> {
+    fun `PANT-01 AC4 a rename made offline is kept when the push fails, and goes out as a name-only patch once back online`() = runBlocking<Unit> {
         registry.open(household)
         seedDefaults(registry, hid)
         val transport = LocationsTransport()
