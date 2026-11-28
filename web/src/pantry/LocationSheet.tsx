@@ -23,6 +23,7 @@ export function LocationSheet({ locations, editing, onSave, onClose }: Props) {
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
+    if (problem) setDirty(true);
     if (problem || busy) return;
     setBusy(true);
     setFailed(false);

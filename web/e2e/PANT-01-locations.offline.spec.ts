@@ -15,6 +15,13 @@ test.describe('PANT-01: locations offline', () => {
     householdId = data.id as string;
     const { error: memberError } = await admin.from('member').insert({ household_id: householdId, user_id: user.id, role: 'owner' });
     if (memberError) throw memberError;
+    // The direct inserts bypass create_household, so seed its default locations here.
+    const { error: locError } = await admin.from('location').insert([
+      { household_id: householdId, name: 'Fridge', kind: 'fridge' },
+      { household_id: householdId, name: 'Freezer', kind: 'freezer' },
+      { household_id: householdId, name: 'Pantry', kind: 'pantry' },
+    ]);
+    if (locError) throw locError;
   });
 
   test.afterAll(async () => {

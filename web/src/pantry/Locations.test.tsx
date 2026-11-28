@@ -127,6 +127,17 @@ describe('PANT-01: Pantry settings (D4)', () => {
     await waitFor(() => expect(segmentNames()).toEqual(['All', 'Big fridge', 'Freezer', 'Pantry']));
   });
 
+  it('pressing Enter on an untouched empty name shows "Enter a name" and writes nothing', async () => {
+    await seed();
+    await renderAt('/pantry/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add location' }));
+    const name = await screen.findByLabelText('Name');
+    expect(screen.queryByText('Enter a name')).toBeNull();
+    fireEvent.submit(name.closest('form')!);
+    expect(await screen.findByText('Enter a name')).toBeTruthy();
+    expect(await outbox()).toHaveLength(0);
+  });
+
   it('empty and duplicate names show an inline error, disable Save and write nothing', async () => {
     await seed();
     await renderAt('/pantry/settings');
