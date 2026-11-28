@@ -472,6 +472,17 @@ open class DatabaseRegistry(
     }
 
     /**
+     * The household's live locations (PANT-01), re-emitted when one changes. Follows the open database like
+     * [observeStores]; nothing is emitted while [id] is not the open household.
+     */
+    fun locationRows(id: UUID): Flow<List<LocationRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        // The database may close under the collector during a switch.
+        else db.search().locations(id.toString()).map { rows -> rows.map { LocationRecord(it.id, it.name, it.kind) } }.catch { }
+    }
+
+    /**
      * What the C2 list detail shows: the list, its live items, the household's item history and the list's store name,
      * re-emitted when any of them changes. Follows the open database like [observeListOverview]; nothing is emitted
      * while [householdId] is not the open household.
