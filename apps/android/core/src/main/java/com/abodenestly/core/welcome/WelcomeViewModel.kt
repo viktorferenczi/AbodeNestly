@@ -2,9 +2,11 @@ package com.abodenestly.core.welcome
 
 import androidx.lifecycle.ViewModel
 import com.abodenestly.contract.models.Household
+import com.abodenestly.contract.models.Member
 import com.abodenestly.core.api.ApiFailure
 import com.abodenestly.core.api.ApiResult
 import com.abodenestly.core.api.ApiService
+import com.abodenestly.core.api.HouseholdWithRole
 import com.abodenestly.core.auth.AppTab
 import com.abodenestly.core.auth.Destination
 import com.abodenestly.core.auth.LandingHousehold
@@ -37,7 +39,11 @@ sealed interface WelcomeOutcome {
 /** Hands a Welcome outcome to the session: a new household opens on Home, a joined one reloads then opens on Home. */
 fun SessionViewModel.land(outcome: WelcomeOutcome) = when (outcome) {
     is WelcomeOutcome.Created -> with(outcome.household) {
-        enter(LandingHousehold(id, moduleShopping, modulePantry, moduleMaintenance))
+        enter(
+            LandingHousehold(id, moduleShopping, modulePantry, moduleMaintenance),
+            // The creator is the owner; the next list read replaces this entry with the server's.
+            HouseholdWithRole(this, Member.Role.owner),
+        )
     }
     is WelcomeOutcome.Joined -> enterJoined(outcome.householdId)
 }

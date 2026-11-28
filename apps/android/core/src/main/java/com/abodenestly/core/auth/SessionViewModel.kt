@@ -128,8 +128,12 @@ class SessionViewModel(
         userId?.let(::load)
     }
 
-    /** A household was just created: open its database, then open it on Home without another round trip (CORE-02 AC2). */
-    fun enter(household: LandingHousehold) {
+    /**
+     * A household was just created: open its database, then open it on Home without another round trip (CORE-02 AC2).
+     * [entry] is cached for the user so every reader of the household list (the Assistant add, the switcher, the TopBar
+     * name) knows it right away, without waiting for the next list read.
+     */
+    fun enter(household: LandingHousehold, entry: HouseholdWithRole? = null) {
         loadJob?.cancel()
         val user = userId
         // The shell must leave Welcome on this turn, before the file open suspends, or the idle form is tappable again
@@ -144,6 +148,7 @@ class SessionViewModel(
                 mutableState.update { it.copy(loadFailed = true) }
                 return@launch
             }
+            if (user != null && entry != null && entry.household.id == household.id) householdsCache.upsert(user, entry)
             mutableState.update {
                 it.copy(household = household, householdName = cachedName(user, household.id), loadFailed = false)
                     .landed(Destination.Household(household.id, AppTab.Home))

@@ -20,6 +20,7 @@ import com.abodenestly.core.auth.LandingHousehold
 import com.abodenestly.core.auth.LastHouseholdStore
 import com.abodenestly.core.auth.SessionStatus
 import com.abodenestly.core.auth.SessionViewModel
+import com.abodenestly.core.switcher.InMemoryHouseholdsCache
 import com.abodenestly.core.welcome.WelcomeOutcome
 import com.abodenestly.core.welcome.WelcomeState
 import com.abodenestly.core.welcome.WelcomeViewModel
@@ -117,6 +118,22 @@ class WelcomeTest {
         val session = session()
         session.land(WelcomeOutcome.Created(Fixtures.household(3)))
         assertEquals(Destination.Household(id(3), AppTab.Home), session.state.value.destination)
+    }
+
+    @Test
+    fun `AC2 land caches the created household for the user`() {
+        val cache = InMemoryHouseholdsCache()
+        val session = SessionViewModel(
+            FakeAuthService(Fixtures.session), InMemoryLastHouseholdStore(), isOnline = { true },
+            householdsCache = cache, scope = scope(),
+        )
+        session.start()
+        val household = Fixtures.household(3)
+        session.land(WelcomeOutcome.Created(household))
+
+        val cached = runBlocking { cache.read(Fixtures.session.userId) }
+        assertEquals(listOf(household.id), cached.map { it.household.id })
+        assertEquals(household.name, session.state.value.householdName)
     }
 
     // ---- AC3: failure keeps the typed name ----

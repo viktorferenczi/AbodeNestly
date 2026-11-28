@@ -9,7 +9,7 @@ import java.util.UUID
  * the registry lock. Exposes just the reads and the write SHOP-15 needs, so Room stays inside :sync.
  */
 class HouseholdScope internal constructor(val householdId: UUID, private val db: HouseholdDatabase) {
-    /** The local household row's `module_shopping`; null when not pulled yet (see [DatabaseRegistry.shoppingModuleEnabled]). */
+    /** The local household row's `module_shopping`; null when not pulled yet. */
     suspend fun shoppingModuleEnabled(): Boolean? = db.shoppingLists().moduleShopping(householdId.toString())
 
     /** The household's live lists, read once. */
