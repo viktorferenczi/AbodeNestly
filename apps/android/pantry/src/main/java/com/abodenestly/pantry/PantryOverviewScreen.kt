@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -107,6 +108,6 @@ private fun LocationChip(label: String, isSelected: Boolean, tag: String, onClic
             containerColor = tokens.surface2, labelColor = tokens.text,
             selectedContainerColor = tokens.accentBg, selectedLabelColor = tokens.accent,
         ),
-        modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).semantics { selected = isSelected }.testTag(tag),
+        modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).semantics { selected = isSelected }.testTag(tag),
     )
 }
