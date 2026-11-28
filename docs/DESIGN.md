@@ -291,6 +291,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Interactions: tap → D2; swipe right reveals Stepper (−/+ writes delta `used`/`added`); swipe left delete (`discarded` movement + soft delete) with undo; quick add parses "2 kg chicken breast" and prompts for location and expiry (prefilled from category shelf days).
 - Offline: full. · Gating: tab hidden when off.
 - Web (PANT-01-web): the Shell bar owns the h1, so the screen shows an h2 "Pantry", a "Settings" link to D4 and the location segmented control (`role="radiogroup"`: All, then the locations, defaults first in kind order, then custom ones by name). The selection is held in the URL (`?location=<id>`), so a reload keeps it; an unknown id falls back to All. Until PANT-02 adds items the body is the `empty` state "Add what's in your fridge". Items will show their location by id lookup, so a rename appears everywhere.
+- iOS (PANT-01-ios): same rules as web. The Pantry tab root has the inline title "Pantry" and a gear button ("Pantry settings") that pushes D4. The location segment is a horizontally scrolling row of capsule buttons (All, then the locations; the selected one carries the selected trait) rather than a segmented `Picker`, which truncates names past about four places. The selection is held in `@SceneStorage("pantry.location")`, so it survives a relaunch; an unknown id falls back to All. Offline shows a note under the title.
 
 ### D2. Pantry item detail / edit
 - Route: sheet · Purpose: PANT-02, 04, 07, 10.
@@ -310,6 +311,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `defaults-only` · `custom`.
 - Offline: full.
 - Web (PANT-01-web): the Shell bar owns the h1, so the screen shows a back link "Pantry", an h2 "Pantry settings" and an h3 "Locations" with a "+" ("Add location"). Rows show the name, a kind chip (text, not an icon; omitted when it would repeat the name) and "N items" only when N > 0; defaults first in kind order, then custom ones by name. `defaults-only` adds the caption "Add a place like the garage shelf or the wine fridge."; `custom` has none. A row tap opens the sheet to rename (name only, only `name` is queued); "+" opens it with a Kind select (default Other). Save is disabled while the name is empty or a case-insensitive duplicate, with "Enter a name" / "You already have a location called X" inline. There is no delete: items reference locations (PANT-02).
+- iOS (PANT-01-ios): same rules as web. Pushed on the Pantry stack from the gear on D1; "Pantry settings" is the inline navigation title, with a "Locations" section and a "+" ("Add location") in the bar. Rows show the name, an SF Symbol for the kind (`refrigerator`, `snowflake`, `cabinet`, `shippingbox` for other; the symbol is labelled with the kind for VoiceOver, so there is no text chip) and "N items" only when N > 0. The `defaults-only` caption is the section footer. The sheet's Kind is a `Picker`; Return on an empty name shows "Enter a name". One model serves D1 and D4, so a rename shows on the segment at once.
 
 ### D5. Usage stats
 - Route: `/pantry/usage` · Purpose: PANT-11.

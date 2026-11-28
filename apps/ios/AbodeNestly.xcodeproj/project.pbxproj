@@ -24,6 +24,7 @@
 		A10000000000000000000E22 /* Shared in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000E21 /* Shared */; };
 		A10000000000000000000E24 /* Sync in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000E23 /* Sync */; };
 		A10000000000000000000E32 /* Shopping in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000E31 /* Shopping */; };
+		A10000000000000000000E34 /* Pantry in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000E33 /* Pantry */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -111,6 +112,7 @@
 				A10000000000000000000E22 /* Shared in Frameworks */,
 				A10000000000000000000E24 /* Sync in Frameworks */,
 				A10000000000000000000E32 /* Shopping in Frameworks */,
+				A10000000000000000000E34 /* Pantry in Frameworks */,
 				A10000000000000000000E03 /* ViewInspector in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -214,6 +216,7 @@
 				A10000000000000000000E21 /* Shared */,
 				A10000000000000000000E23 /* Sync */,
 				A10000000000000000000E31 /* Shopping */,
+				A10000000000000000000E33 /* Pantry */,
 				A10000000000000000000E02 /* ViewInspector */,
 			);
 			productName = AbodeNestlyTests;
@@ -693,6 +696,10 @@
 		A10000000000000000000E31 /* Shopping */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Shopping;
+		};
+		A10000000000000000000E33 /* Pantry */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Pantry;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
