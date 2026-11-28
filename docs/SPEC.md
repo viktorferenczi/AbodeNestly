@@ -1460,7 +1460,9 @@ create table location (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint location_name_not_blank check (btrim(name) <> ''),
+  constraint location_id_household_uk unique (id, household_id)  -- target of pantry_item's same-household FK
 );
 call setup_scoped('location');
 

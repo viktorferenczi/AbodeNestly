@@ -189,6 +189,14 @@ export interface NotificationPref {
   enabled: boolean;
 }
 
+// ---------- pantry (SPEC §8) ----------
+export type LocationKind = 'fridge' | 'freezer' | 'pantry' | 'other';
+
+export interface Location extends Synced {
+  name: string;
+  kind: LocationKind;
+}
+
 // ---------- sync (SPEC §6.2, §6.3) ----------
 export type MovementReason = 'added' | 'used' | 'restocked' | 'discarded' | 'adjusted';
 
