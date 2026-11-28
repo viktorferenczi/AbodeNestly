@@ -1,6 +1,7 @@
 import Contract
 import Core
 import Foundation
+import Pantry
 import Shopping
 import SwiftUI
 import Sync
@@ -383,6 +384,8 @@ private struct MainTabs: View {
             }
         } else if tab == .shopping, let householdId = household?.id ?? session.currentHouseholdId {
             ShoppingScreen(householdId: householdId, userId: session.userId, environment: environment)
+        } else if tab == .pantry, let householdId = household?.id ?? session.currentHouseholdId {
+            PantryScreen(householdId: householdId, environment: environment)
         } else {
             Text(title(tab))
                 .foregroundStyle(Tokens.text)
@@ -466,6 +469,40 @@ private struct ShoppingScreen: View {
                     )
                 case .stores:
                     StoresView(model: stores, isOnline: environment.network.isOnline)
+                }
+            }
+        }
+    }
+}
+
+/// The Pantry tab: the location segment (PANT-01, D1) with Pantry settings (D4) pushed on its own stack. One
+/// `PantrySettingsModel` serves both screens, so a rename shows on the segment at once.
+private struct PantryScreen: View {
+    @State private var model: PantrySettingsModel
+    @State private var path: [PantryRoute] = []
+    let environment: AppEnvironment
+
+    enum PantryRoute: Hashable {
+        case settings
+    }
+
+    init(householdId: UUID, environment: AppEnvironment) {
+        self.environment = environment
+        let sync = environment.sync
+        _model = State(initialValue: PantrySettingsModel(
+            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        ))
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            PantryOverviewView(
+                model: model, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
+            )
+            .navigationDestination(for: PantryRoute.self) { route in
+                switch route {
+                case .settings:
+                    PantrySettingsView(model: model, isOnline: environment.network.isOnline)
                 }
             }
         }
