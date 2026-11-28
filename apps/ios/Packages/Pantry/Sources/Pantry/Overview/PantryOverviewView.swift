@@ -89,7 +89,7 @@ struct PantryOverviewContent: View {
                 .background(isSelected ? Tokens.accentBg : Tokens.surface2, in: Capsule())
                 .overlay(Capsule().stroke(isSelected ? Tokens.accent : Tokens.line, lineWidth: 1))
         }
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isSelected ? "Selected" : "")
         .accessibilityIdentifier("pantry.segment")
     }
 

@@ -10,8 +10,17 @@ private func settings(_ h: LocationsHarness, online: Bool = true) throws -> Insp
 }
 
 @MainActor
-private func overview(_ h: LocationsHarness, selected: UUID? = nil, opened: @escaping () -> Void = {}) throws -> InspectableView<ViewType.ClassifiedView> {
-    try PantryOverviewContent(model: h.model, isOnline: true, selected: selected, onSelect: { _ in }, onOpenSettings: opened).inspect()
+private func overview(
+    _ h: LocationsHarness, selected: UUID? = nil, online: Bool = true, onSelect: @escaping (UUID?) -> Void = { _ in },
+    opened: @escaping () -> Void = {}
+) throws -> InspectableView<ViewType.ClassifiedView> {
+    try PantryOverviewContent(model: h.model, isOnline: online, selected: selected, onSelect: onSelect, onOpenSettings: opened).inspect()
+}
+
+/// Collects what `onSelect` was called with; `nil` inside means All.
+@MainActor
+private final class Picked {
+    var ids: [UUID?] = []
 }
 
 @MainActor
@@ -74,6 +83,19 @@ struct LocationsViewTests {
         let labels = try view.findAll(ViewType.Button.self) { try $0.accessibilityIdentifier() == "pantry.segment" }
             .map { try $0.labelView().text().string() }
         #expect(labels == ["All", "Fridge", "Freezer", "Pantry"])
+
+        // Only the selected segment says so to VoiceOver.
+        let buttons = try view.findAll(ViewType.Button.self) { try $0.accessibilityIdentifier() == "pantry.segment" }
+        let values = try buttons.map { try $0.accessibilityValue().string() }
+        #expect(values == ["", "", "Selected", ""])
+
+        // Tapping a segment reports its id, and All reports nil.
+        let picked = Picked()
+        let tappable = try overview(h, onSelect: { picked.ids.append($0) })
+            .findAll(ViewType.Button.self) { try $0.accessibilityIdentifier() == "pantry.segment" }
+        try tappable[2].tap()
+        try tappable[0].tap()
+        #expect(picked.ids == [freezer.id, nil])
     }
 
     @Test("PANT-01: until PANT-02 the Pantry body is the empty state and the gear opens settings")
@@ -92,6 +114,8 @@ struct LocationsViewTests {
         let h = try await LocationsHarness(seed: seedDefaultLocations)
         #expect(!has(try settings(h), "offline-banner"))
         #expect(has(try settings(h, online: false), "offline-banner"))
+        #expect(!has(try overview(h), "offline-banner"))
+        #expect(has(try overview(h, online: false), "offline-banner"))
     }
 
     @Test("PANT-01: the sheet blocks a duplicate with an inline message and disables Save")

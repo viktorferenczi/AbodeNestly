@@ -195,6 +195,33 @@ struct LocationsModelTests {
         #expect(try await h.outbox().count == 1)
     }
 
+    @Test("PANT-01: two start calls share one observation, which outlives the first caller")
+    func sharedObservation() async throws {
+        let h = try await LocationsHarness(seed: seedDefaultLocations)
+        let model = PantrySettingsModel(householdId: h.household, database: h.db, kick: {})
+        let first = Task { await model.start() }
+        let second = Task { await model.start() }
+        await h.settle { model.rows.count == 3 }
+        #expect(model.observationsStarted == 1)
+
+        // The first caller going away leaves the shared observation running for the second.
+        first.cancel()
+        await first.value
+        try await h.db.upsert(table: "location", row: locationRow(name: "Garage shelf"))
+        await h.settle { model.rows.count == 4 }
+        #expect(model.rows.count == 4)
+        #expect(model.observationsStarted == 1)
+
+        // Once every caller is gone, a later start follows the rows again.
+        second.cancel()
+        await second.value
+        let third = Task { await model.start() }
+        await h.settle { model.observationsStarted == 2 }
+        #expect(model.observationsStarted == 2)
+        third.cancel()
+        await third.value
+    }
+
     @Test("PANT-01: a deleted location is not listed and a row without a kind reads as other")
     func observe() async throws {
         let gone = UUID()

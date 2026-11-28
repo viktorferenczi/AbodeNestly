@@ -25,7 +25,11 @@ struct LocationsOfflineTests {
         let h = try await LocationsHarness(seed: seedDefaultLocations)
         let engine = LiveSyncEngine(transport: makeSyncHttpService(stub: LocationStubProtocol.self), database: h.db, isOnline: { true })
         let model = PantrySettingsModel(householdId: h.household, database: h.db, kick: { await engine.kick() })
-        await h.settle { h.model.rows.count == 3 }
+        // This model writes, so it follows the seeded rows too: its duplicate check must see the defaults.
+        let follower = Task { await model.start() }
+        defer { follower.cancel() }
+        await h.settle { h.model.rows.count == 3 && model.rows.count == 3 }
+        #expect(model.rows.count == 3)
 
         let id = try #require(await model.create(name: "Garage shelf", kind: .other))
         #expect(await engine.currentPhase == .offline)
