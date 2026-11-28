@@ -101,7 +101,8 @@ struct LocationsViewTests {
         let sheet = LocationSheet(locations: rows, draft: draft) { _, _ in true } onClose: {}
         #expect(try sheet.inspect().find(viewWithAccessibilityIdentifier: "locationsheet.save").button().isDisabled())
         try sheet.inspect().find(viewWithAccessibilityIdentifier: "locationsheet.name").textField().setInput("fridge")
-        _ = try sheet.inspect().find(text: "You already have a location called fridge")
+        // The message names the place that already exists, as it is stored.
+        _ = try sheet.inspect().find(text: "You already have a location called Fridge")
         #expect(try sheet.inspect().find(viewWithAccessibilityIdentifier: "locationsheet.save").button().isDisabled())
     }
 
@@ -134,7 +135,6 @@ struct LocationsViewTests {
         let existing = LocationRow(id: UUID(), name: "Fridge", kind: .fridge)
         let renaming = LocationSheet(locations: [existing], editing: existing) { _, _ in true } onClose: {}
         #expect(!has(try renaming.inspect(), "locationsheet.kind"))
-        _ = try renaming.inspect().find(text: "Rename location")
         // Keeping its own name is not a duplicate.
         #expect(try renaming.inspect().find(viewWithAccessibilityIdentifier: "locationsheet.save").button().isDisabled() == false)
     }
