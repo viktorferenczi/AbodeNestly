@@ -70,16 +70,18 @@ fun HouseholdSettingsScreen(
     onHouseholdChanged: (Household) -> Unit,
     onLeft: () -> Unit,
     modifier: Modifier = Modifier,
+    onModulesChanged: () -> Unit = {},
 ) {
     // Held by the activity's ViewModelStore, so a pending save survives rotation, font scale and theme changes.
     val vm: HouseholdSettingsViewModel = viewModel(key = "settings.$householdId.$userId") {
-        HouseholdSettingsViewModel(householdId, userId, api, cache, { isOnline }, onHouseholdChanged, onLeft)
+        HouseholdSettingsViewModel(householdId, userId, api, cache, { isOnline }, onHouseholdChanged, onLeft, onModulesChanged = onModulesChanged)
     }
     // The instance outlives this composition, so give it the current connectivity and callbacks each time.
     SideEffect {
         vm.isOnline = { isOnline }
         vm.onHouseholdChanged = onHouseholdChanged
         vm.onLeft = onLeft
+        vm.onModulesChanged = onModulesChanged
     }
     val state by vm.state.collectAsState()
     // Loads on entry and again when connectivity changes.

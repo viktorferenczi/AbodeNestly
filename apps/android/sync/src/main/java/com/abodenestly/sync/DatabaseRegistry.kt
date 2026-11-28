@@ -111,28 +111,43 @@ open class DatabaseRegistry(
      * caller is stale (signed out, another account) the new file is closed and the open one stays; returns `false`.
      */
     open suspend fun open(id: UUID, isCurrent: () -> Boolean = { true }): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock { openLocked(id, isCurrent) }
+    }
+
+    /**
+     * SHOP-15: opens [id] (as [open] does) and runs [block] on it under the one registry lock, so a concurrent switch or
+     * sign-out `close()` cannot land between the open and the reads and write in [block]. The lock is not reentrant:
+     * [block] must use only the given [HouseholdScope] and never call another registry method.
+     */
+    open suspend fun <T> openAndRun(id: UUID, block: suspend (HouseholdScope) -> T): T = withContext(Dispatchers.IO) {
         mutex.withLock {
-            if (mutableCurrent.value == id && database != null) return@withLock isCurrent()
-            val db = Room.databaseBuilder(context.applicationContext, HouseholdDatabase::class.java, fileName(id)).addMigrations(*MIGRATIONS).build()
-            try {
-                db.meta().putIfAbsent(MetaEntity(CURSOR, "0"))
-                val seed = seedLists[id]
-                if (seed != null && db.shoppingLists().all().isEmpty()) {
-                    db.shoppingLists().upsert(ShoppingListEntity(UUID.randomUUID().toString(), id.toString(), seed))
-                }
-            } catch (e: Throwable) {
-                db.close()
-                throw e
-            }
-            if (!isCurrent()) {
-                db.close()
-                return@withLock false
-            }
-            closeLocked()
-            database = db
-            mutableCurrent.value = id
-            true
+            openLocked(id) { true }
+            block(HouseholdScope(id, database ?: throw DatabaseNotOpenException()))
         }
+    }
+
+    /** The body of [open]; the caller holds [mutex]. */
+    private suspend fun openLocked(id: UUID, isCurrent: () -> Boolean): Boolean {
+        if (mutableCurrent.value == id && database != null) return isCurrent()
+        val db = Room.databaseBuilder(context.applicationContext, HouseholdDatabase::class.java, fileName(id)).addMigrations(*MIGRATIONS).build()
+        try {
+            db.meta().putIfAbsent(MetaEntity(CURSOR, "0"))
+            val seed = seedLists[id]
+            if (seed != null && db.shoppingLists().all().isEmpty()) {
+                db.shoppingLists().upsert(ShoppingListEntity(UUID.randomUUID().toString(), id.toString(), seed))
+            }
+        } catch (e: Throwable) {
+            db.close()
+            throw e
+        }
+        if (!isCurrent()) {
+            db.close()
+            return false
+        }
+        closeLocked()
+        database = db
+        mutableCurrent.value = id
+        return true
     }
 
     /** Releases the open database. Safe to call when nothing is open. */
