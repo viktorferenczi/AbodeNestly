@@ -75,7 +75,7 @@ internal fun PantryOverviewContent(ui: PantryUiState, selected: String?, onSelec
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LocationChip("All", selected == null, "pantry.chip.all") { onSelect(null) }
-                ui.rows.forEach { row -> LocationChip(row.name, selected == row.id, "pantry.chip.${row.name}") { onSelect(row.id) } }
+                ui.rows.forEach { row -> LocationChip(row.name, selected == row.id, "pantry.chip.loc.${row.id}") { onSelect(row.id) } }
             }
             Column(
                 Modifier.fillMaxWidth().padding(Tokens.ScreenPadding).testTag("pantry.empty"),

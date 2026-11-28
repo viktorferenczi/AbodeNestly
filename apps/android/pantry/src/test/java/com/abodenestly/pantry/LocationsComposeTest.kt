@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -141,10 +144,10 @@ class LocationsComposeTest {
     @Test
     fun `PANT-01 AC1 the overview shows the Pantry heading, All and the three seeded places, and the empty state`() {
         show()
-        await("pantry.chip.Pantry")
+        await("pantry.chip.loc.l3")
         rule.onNodeWithTag("pantry.title").assertTextEquals("Pantry")
         rule.onNodeWithTag("pantry.settings").assertContentDescriptionEquals("Pantry settings")
-        val order = listOf("pantry.chip.all", "pantry.chip.Fridge", "pantry.chip.Freezer", "pantry.chip.Pantry")
+        val order = listOf("pantry.chip.all", "pantry.chip.loc.l1", "pantry.chip.loc.l2", "pantry.chip.loc.l3")
         val lefts = order.map { rule.onNodeWithTag(it).fetchSemanticsNode().positionInRoot.x }
         assertEquals(lefts.sorted(), lefts)
         rule.onNodeWithText("Add what's in your fridge").assertIsDisplayed()
@@ -155,15 +158,15 @@ class LocationsComposeTest {
     @Test
     fun `PANT-01 the segment starts on All, a tap selects a place, and every chip is at least 48 dp`() {
         show()
-        await("pantry.chip.Fridge")
+        await("pantry.chip.loc.l1")
         rule.onNodeWithTag("pantry.chip.all").assertIsSelected()
-        rule.onNodeWithTag("pantry.chip.Fridge").assertIsNotSelected()
+        rule.onNodeWithTag("pantry.chip.loc.l1").assertIsNotSelected()
 
-        rule.onNodeWithTag("pantry.chip.Fridge").performClick()
+        rule.onNodeWithTag("pantry.chip.loc.l1").performClick()
 
-        rule.onNodeWithTag("pantry.chip.Fridge").assertIsSelected()
+        rule.onNodeWithTag("pantry.chip.loc.l1").assertIsSelected()
         rule.onNodeWithTag("pantry.chip.all").assertIsNotSelected()
-        for (tag in listOf("pantry.chip.all", "pantry.chip.Fridge", "pantry.chip.Freezer", "pantry.chip.Pantry")) {
+        for (tag in listOf("pantry.chip.all", "pantry.chip.loc.l1", "pantry.chip.loc.l2", "pantry.chip.loc.l3")) {
             rule.onNodeWithTag(tag).assertHeightIsAtLeast(48.dp)
             rule.onNodeWithTag(tag).assertWidthIsAtLeast(48.dp)
         }
@@ -172,15 +175,15 @@ class LocationsComposeTest {
     @Test
     fun `PANT-01 a saved selection that names no live location falls back to All`() {
         show(stored = "gone")
-        await("pantry.chip.Fridge")
+        await("pantry.chip.loc.l1")
         rule.onNodeWithTag("pantry.chip.all").assertIsSelected()
     }
 
     @Test
     fun `PANT-01 a saved selection that names a live location is selected on open`() {
         show(stored = "l2")
-        await("pantry.chip.Freezer")
-        rule.onNodeWithTag("pantry.chip.Freezer").assertIsSelected()
+        await("pantry.chip.loc.l2")
+        rule.onNodeWithTag("pantry.chip.loc.l2").assertIsSelected()
         rule.onNodeWithTag("pantry.chip.all").assertIsNotSelected()
     }
 
@@ -223,9 +226,10 @@ class LocationsComposeTest {
         assertTrue(top("pantrysettings.row.Pantry") < top("pantrysettings.row.Garage shelf"))
 
         backToOverview()
-        await("pantry.chip.Garage shelf")
-        rule.onNodeWithTag("pantry.chip.Garage shelf").performClick()
-        rule.onNodeWithTag("pantry.chip.Garage shelf").assertIsSelected()
+        val garageChip = "pantry.chip.loc.${locationOutbox().single().rowId}"
+        await(garageChip)
+        rule.onNodeWithTag(garageChip).performClick()
+        rule.onNodeWithTag(garageChip).assertIsSelected()
     }
 
     @Test
@@ -265,8 +269,9 @@ class LocationsComposeTest {
         assertEquals(JsonObject(mapOf("name" to JsonPrimitive("Big fridge"))), Json.parseToJsonElement(queued.data).jsonObject)
 
         backToOverview()
-        await("pantry.chip.Big fridge")
-        assertFalse(exists("pantry.chip.Fridge"))
+        await("pantry.chip.loc.l1")
+        rule.onNode(hasTestTag("pantry.chip.loc.l1").and(hasText("Big fridge"))).assertExists()
+        assertFalse(rule.onAllNodes(hasTestTag("pantry.chip.loc.l1").and(hasText("Fridge"))).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -381,6 +386,16 @@ class LocationsComposeTest {
         rule.onNodeWithTag("locationsheet.error").assertTextEquals("Could not save the location. Try again.")
         rule.onNodeWithTag("locationsheet.save").assertIsEnabled()
         assertEquals(1, tries)
+        val message = "Could not save the location. Try again."
+        rule.onAllNodesWithText(message).assertCountEquals(1)
+
+        rule.onNodeWithTag("locationsheet.save").performClick()
+        rule.waitUntil(15_000) { tries == 2 }
+        await("locationsheet.error")
+        rule.onNodeWithTag("locationsheet.error").assertTextEquals(message)
+        rule.onNodeWithTag("locationsheet.save").assertIsEnabled()
+        rule.onAllNodesWithText(message).assertCountEquals(1)
+        assertEquals(2, tries)
     }
 
     // --- offline (D1 and D4) ---
@@ -388,7 +403,7 @@ class LocationsComposeTest {
     @Test
     fun `PANT-01 offline shows the note on the overview and on settings, and the places still list and add`() {
         show(isOnline = false)
-        await("pantry.chip.Fridge")
+        await("pantry.chip.loc.l1")
         rule.onNodeWithText("You're offline. Changes will sync when you reconnect.").assertIsDisplayed()
 
         openSettings()
@@ -402,7 +417,7 @@ class LocationsComposeTest {
         await("pantrysettings.row.Garage shelf")
         assertEquals(1, locationOutbox().size)
         backToOverview()
-        await("pantry.chip.Garage shelf")
+        await("pantry.chip.loc.${locationOutbox().single().rowId}")
         rule.onNodeWithText("You're offline. Changes will sync when you reconnect.").assertIsDisplayed()
     }
 }

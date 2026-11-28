@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,8 +75,8 @@ fun LocationSheet(rows: List<LocationRow>, editing: LocationRow?, onSave: suspen
 internal fun LocationSheetContent(rows: List<LocationRow>, editing: LocationRow?, onSave: suspend (String, LocationKind) -> Boolean, onClose: () -> Unit) {
     val tokens = LocalTokens.current
     var name by rememberSaveable(editing?.id) { mutableStateOf(editing?.name.orEmpty()) }
-    var kind by rememberSaveable { mutableStateOf(LocationKind.OTHER) }
-    var touched by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable(editing?.id) { mutableStateOf(LocationKind.OTHER) }
+    var touched by rememberSaveable(editing?.id) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var failureCount by remember { mutableIntStateOf(0) }
@@ -99,7 +101,7 @@ internal fun LocationSheetContent(rows: List<LocationRow>, editing: LocationRow?
     }
 
     Column(
-        Modifier.fillMaxWidth().imePadding().padding(horizontal = Tokens.ScreenPadding).padding(bottom = Tokens.ScreenPadding).testTag("locationsheet"),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Tokens.ScreenPadding).padding(bottom = Tokens.ScreenPadding).testTag("locationsheet"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
