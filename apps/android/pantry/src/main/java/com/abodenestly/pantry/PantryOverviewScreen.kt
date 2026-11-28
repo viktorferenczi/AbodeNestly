@@ -96,7 +96,7 @@ internal fun PantryOverviewContent(ui: PantryUiState, selected: String?, onSelec
     }
 }
 
-/** One segment: at least 48 dp tall, and TalkBack announces whether it is selected. */
+/** One segment: at least 48 × 48 dp, and TalkBack announces whether it is selected. */
 @Composable
 private fun LocationChip(label: String, isSelected: Boolean, tag: String, onClick: () -> Unit) {
     val tokens = LocalTokens.current
