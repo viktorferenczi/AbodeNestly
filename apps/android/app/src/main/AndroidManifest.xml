@@ -52,7 +52,9 @@
             android:name=".AssistantAddActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 

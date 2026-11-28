@@ -1,5 +1,6 @@
 package com.abodenestly.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -18,13 +19,37 @@ import java.util.UUID
 class AssistantAddActivity : ComponentActivity() {
     private val graph get() = (application as AbodeNestlyApp).graph
 
+    /** Invocations whose add has not finished yet; the activity finishes only when this drops back to zero. */
+    private var inFlight = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val item = intent.getStringExtra(EXTRA_ITEM).orEmpty()
-        lifecycleScope.launch {
-            val result = run(item)
-            Toast.makeText(applicationContext, result.reply, Toast.LENGTH_LONG).show()
+        if (savedInstanceState == null) {
+            handle(intent)
+        } else {
+            // Recreated (e.g. a configuration change): the original intent was already handled, so never add again.
             finish()
+        }
+    }
+
+    // singleInstance: a second Assistant invocation while this activity is alive arrives here, not in onCreate.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        val item = intent.getStringExtra(EXTRA_ITEM).orEmpty()
+        inFlight++
+        lifecycleScope.launch {
+            try {
+                val result = run(item)
+                Toast.makeText(applicationContext, result.reply, Toast.LENGTH_LONG).show()
+            } finally {
+                inFlight--
+                if (inFlight == 0) finish()
+            }
         }
     }
 
