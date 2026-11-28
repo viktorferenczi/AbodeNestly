@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What the network does: refuses (as `HttpApiService` reports an `IOException`) or accepts everything. */
@@ -70,7 +71,7 @@ class AssistantShortcutOfflineTest {
         val transport = AssistantTransport()
         val engine = LiveSyncEngine(transport, registry, isOnline = { true }, scope = scope)
 
-        val result = AssistantShortcut.add("2 litres of milk", household, uuid(7), registry, now) { "i1" }
+        val result = AssistantShortcut.add("2 litres of milk", household, uuid(7), registry, now, locale = Locale.US) { "i1" }
         assertEquals(AssistantResult.Added("Milk", "Groceries"), result)
         engine.run()
 

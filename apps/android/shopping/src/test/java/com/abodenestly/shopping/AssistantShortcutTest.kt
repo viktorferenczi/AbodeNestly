@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.Locale
 
 /** SHOP-15: the assistant shortcut's rules and replies. Twin: iOS `AssistantShortcutTests`. */
 @RunWith(RobolectricTestRunner::class)
@@ -28,8 +29,8 @@ class AssistantShortcutTest {
     @After
     fun tearDown() = runBlocking { registry.close() }
 
-    private suspend fun add(text: String, id: java.util.UUID? = household): AssistantResult =
-        AssistantShortcut.add(text, id, user, registry, now) { "i1" }
+    private suspend fun add(text: String, id: java.util.UUID? = household, cachedShopping: Boolean? = null): AssistantResult =
+        AssistantShortcut.add(text, id, user, registry, now, moduleShopping = cachedShopping, locale = Locale.US) { "i1" }
 
     private suspend fun itemsOn(listId: String) = registry.observeListDetail(household, listId).first().items
 
@@ -98,6 +99,44 @@ class AssistantShortcutTest {
 
         assertEquals(emptyList<Any>(), itemsOn("l1"))
         assertEquals(0, listItemOutbox().size)
+    }
+
+    @Test
+    fun `SHOP-15 the cached flag being off beats a local flag that is still on`() = runBlocking<Unit> {
+        registry.open(household)
+        registry.pullHousehold(household, true, pulledList("l1", "Groceries"))
+
+        assertEquals(AssistantResult.ShoppingOff, add("milk", cachedShopping = false))
+
+        assertEquals(emptyList<Any>(), itemsOn("l1"))
+        assertEquals(0, listItemOutbox().size)
+    }
+
+    @Test
+    fun `SHOP-15 the local flag being off beats a cached flag that is on`() = runBlocking<Unit> {
+        registry.open(household)
+        registry.pullHousehold(household, false, pulledList("l1", "Groceries"))
+
+        assertEquals(AssistantResult.ShoppingOff, add("milk", cachedShopping = true))
+
+        assertEquals(0, listItemOutbox().size)
+    }
+
+    @Test
+    fun `SHOP-15 a cached flag that is on lets the add through`() = runBlocking<Unit> {
+        registry.open(household)
+        registry.pullHousehold(household, null, pulledList("l1", "Groceries"))
+
+        assertEquals(AssistantResult.Added("Milk", "Groceries"), add("milk", cachedShopping = true))
+    }
+
+    @Test
+    fun `SHOP-15 householdFor only accepts a household of the signed in person`() {
+        val mine = listOf(uuid(1), uuid(2))
+        assertEquals(uuid(2), AssistantShortcut.householdFor(uuid(2), mine))
+        assertNull(AssistantShortcut.householdFor(uuid(9), mine))
+        assertNull(AssistantShortcut.householdFor(uuid(1), emptyList()))
+        assertNull(AssistantShortcut.householdFor(null, mine))
     }
 
     @Test
@@ -185,7 +224,7 @@ class AssistantShortcutTest {
             override suspend fun open(id: java.util.UUID, isCurrent: () -> Boolean): Boolean = throw IllegalStateException("disk full")
         }
 
-        assertEquals(AssistantResult.Failed, AssistantShortcut.add("milk", household, user, failing, now) { "i1" })
+        assertEquals(AssistantResult.Failed, AssistantShortcut.add("milk", household, user, failing, now, locale = Locale.US) { "i1" })
     }
 
     @Test

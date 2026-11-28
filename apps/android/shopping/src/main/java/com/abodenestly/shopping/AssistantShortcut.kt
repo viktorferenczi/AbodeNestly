@@ -43,7 +43,10 @@ object AssistantShortcut {
 
     /**
      * Adds what the person said to the default list of [householdId]. [householdId] is null when nobody is signed in or
-     * no household was opened yet. Nothing is written for any result but [AssistantResult.Added].
+     * no household was opened yet. [moduleShopping] is the shopping flag from the person's cached household (the
+     * Settings toggle updates it at once, while the local database only learns it on the next pull); shopping is off
+     * when either that or the local flag is false, and a null in both is trusted. [locale] steers the quantity and
+     * unit parsing. Nothing is written for any result but [AssistantResult.Added].
      */
     suspend fun add(
         text: String,
@@ -51,10 +54,13 @@ object AssistantShortcut {
         userId: UUID?,
         registry: DatabaseRegistry,
         now: Instant = Instant.now(),
+        moduleShopping: Boolean? = null,
+        locale: Locale? = null,
         newId: () -> String = { UUID.randomUUID().toString() },
     ): AssistantResult {
-        val spoken = text.trim().takeIf { it.isNotEmpty() }?.let { VoiceAdd.parse(it) } ?: return AssistantResult.NoItem
+        val spoken = text.trim().takeIf { it.isNotEmpty() }?.let { VoiceAdd.parse(it, locale) } ?: return AssistantResult.NoItem
         if (householdId == null) return AssistantResult.NoHousehold
+        if (moduleShopping == false) return AssistantResult.ShoppingOff
         // The write finishes even if the activity goes away meanwhile.
         return withContext(NonCancellable) {
             try {
@@ -75,6 +81,13 @@ object AssistantShortcut {
             }
         }
     }
+
+    /**
+     * The last opened household, but only if it is one of the signed-in person's: the last-household store is not
+     * per user, so another account on the device must never write into it. Null means reply [AssistantResult.NoHousehold].
+     */
+    fun householdFor(lastHousehold: UUID?, userHouseholdIds: Collection<UUID>): UUID? =
+        lastHousehold?.takeIf { it in userHouseholdIds }
 
     /** "Groceries" (any case) if the household has one, else its oldest list; archived lists and templates never. */
     fun pickList(lists: List<ListRecord>): ListRecord? {

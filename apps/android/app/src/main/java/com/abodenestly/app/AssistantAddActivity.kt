@@ -9,6 +9,7 @@ import com.abodenestly.shopping.AssistantResult
 import com.abodenestly.shopping.AssistantShortcut
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -56,8 +57,17 @@ class AssistantAddActivity : ComponentActivity() {
     private suspend fun run(item: String): AssistantResult = try {
         val session = graph.auth.currentSession()
         // Signed out, or no household opened yet: the no-household reply, never a crash.
-        val household: UUID? = if (session == null) null else graph.lastHousehold.read()
-        val result = AssistantShortcut.add(item, household, session?.userId, graph.database)
+        // The last household is one global key, so it only counts when it is one of this user's households.
+        val mine = if (session == null) emptyList() else graph.householdsCache.read(session.userId)
+        val household: UUID? = if (session == null) null else {
+            AssistantShortcut.householdFor(graph.lastHousehold.read(), mine.map { it.household.id })
+        }
+        // The cached flag is fresher than the local database's, which only learns it on the next pull.
+        val cachedShopping = mine.firstOrNull { it.household.id == household }?.household?.moduleShopping
+        val result = AssistantShortcut.add(
+            item, household, session?.userId, graph.database,
+            moduleShopping = cachedShopping, locale = Locale.getDefault(),
+        )
         if (result is AssistantResult.Added) graph.sync.kick()
         result
     } catch (e: CancellationException) {
