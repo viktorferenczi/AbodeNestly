@@ -405,6 +405,7 @@ private fun Tabs(
                 onHouseholdChanged = onHouseholdChanged,
                 onLeft = { showSettings = false; onLeft() },
                 modifier = Modifier.weight(1f),
+                onModulesChanged = { sync.kick() },
             )
         }
         return

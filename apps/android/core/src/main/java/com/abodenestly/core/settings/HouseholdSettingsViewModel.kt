@@ -85,6 +85,8 @@ class HouseholdSettingsViewModel(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** Runs the blur commit; never immediate, so the tap that took the focus is handled first. */
     private val blurDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    /** Called after a save that changed a module flag, so the sync pull refreshes the local household row. */
+    var onModulesChanged: () -> Unit = {},
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(HouseholdSettingsUiState())
     val state: StateFlow<HouseholdSettingsUiState> = mutableState.asStateFlow()
@@ -200,10 +202,13 @@ class HouseholdSettingsViewModel(
             is ApiResult.Success -> {
                 val saved = result.value
                 val role = mutableState.value.role
+                val before = mutableState.value.household
                 mutableState.update { it.copy(nameDraft = null, household = saved, status = SettingsStatus.Idle) }
                 // Without a known role the snapshot would be unreadable offline, so write only when it is known.
                 if (role != null) cache.write(userId, HouseholdWithRole(saved, role))
                 onHouseholdChanged(saved)
+                // The household is not a realtime table, so a module flip reaches Room (and the Assistant) only through a pull.
+                if (before != null && modulesDiffer(before, saved)) onModulesChanged()
             }
             is ApiResult.Failure -> {
                 mutableState.update { it.copy(status = SettingsStatus.Error(result.failure)) }
@@ -212,6 +217,9 @@ class HouseholdSettingsViewModel(
             }
         }
     }
+
+    private fun modulesDiffer(a: Household, b: Household) =
+        a.moduleShopping != b.moduleShopping || a.modulePantry != b.modulePantry || a.moduleMaintenance != b.moduleMaintenance
 
     private fun beginLeave() {
         if (mutableState.value.isBusy) return

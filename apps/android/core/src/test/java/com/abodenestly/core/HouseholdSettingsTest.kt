@@ -119,6 +119,25 @@ class HouseholdSettingsTest {
     }
 
     @Test
+    fun `a module change that saves refreshes the household and a failed one or a rename does not`() = runTest {
+        var refreshes = 0
+        val vm = loaded()
+        vm.onModulesChanged = { refreshes++ }
+
+        api.updateModulesResult = ApiResult.Failure(ApiFailure.Network)
+        vm.toggle(ModuleKey.Shopping, on = false)
+        assertEquals(0, refreshes)
+
+        api.updateModulesResult = ApiResult.Success(home.copy(moduleShopping = false))
+        vm.toggle(ModuleKey.Shopping, on = false)
+        assertEquals(1, refreshes)
+
+        api.updateHouseholdResult = ApiResult.Success(home.copy(moduleShopping = false, currency = "EUR"))
+        vm.setCurrency("EUR")
+        assertEquals(1, refreshes)
+    }
+
+    @Test
     fun `Forbidden shows the owners-only copy and reloads the role`() = runTest {
         val vm = loaded()
         api.updateModulesResult = ApiResult.Failure(ApiFailure.Forbidden)
