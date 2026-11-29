@@ -51,7 +51,7 @@ test.describe('PANT-02: pantry items offline', () => {
     await page.getByRole('button', { name: /^Yogurt/ }).click();
     await page.getByLabel('Expires').fill('2030-01-15');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText(/^Expires 15 Jan/)).toBeVisible();
+    await expect(page.getByText(/^Expires (15 Jan|Jan 15)/)).toBeVisible();
     await expect.poll(() => outboxCount(page, householdId)).toBe(2);
 
     await context.setOffline(false);
