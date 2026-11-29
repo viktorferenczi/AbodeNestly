@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -323,7 +322,7 @@ private fun RowStepper(item: PantryItemRecord, quantity: String, onMinus: (Strin
             enabled = canUse,
             modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.item.${item.id}.minus"),
         ) {
-            Icon(Icons.Filled.Remove, contentDescription = "Use one ${item.name}", tint = if (canUse) tokens.accent else tokens.text2)
+            Icon(MinusIcon, contentDescription = "Use one ${item.name}", tint = if (canUse) tokens.accent else tokens.text2)
         }
         Text(
             quantity, style = MaterialTheme.typography.bodyMedium, color = tokens.text,
