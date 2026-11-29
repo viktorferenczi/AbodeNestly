@@ -254,8 +254,8 @@ class PantryItemComposeTest {
         rule.onAllNodes(hasSetTextAction().and(hasText("Quantity"))).assertCountEquals(0)
         rule.onNodeWithTag("itemsheet.quantity", useUnmergedTree = true).assertTextEquals("2 l")
         rule.onNodeWithTag("itemsheet.quantity", useUnmergedTree = true).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.SetText))
-        // The editable fields are exactly Name, Unit, Note and (PANT-04) the low stock threshold.
-        rule.onAllNodes(hasSetTextAction()).assertCountEquals(4)
+        // The editable fields are exactly Name, Unit, Note and (PANT-04) the low stock threshold, and (PANT-06) D1's search field under the sheet.
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(5)
     }
 
     @Test

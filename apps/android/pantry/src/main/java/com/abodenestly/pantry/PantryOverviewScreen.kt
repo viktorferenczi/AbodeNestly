@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -27,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -34,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -79,8 +87,8 @@ internal typealias ItemSheetSlot = @Composable (
 
 /**
  * DESIGN D1 (PANT-01, PANT-02): the Pantry tab root, with the D2 item sheet over it. [stored] is the saved selection (a
- * location id, or "" for All); an id that names no live location falls back to All. The count chips, search and quick
- * add arrive with PANT-06; D3 opens from the Eat soon button. [shoppingOn] is the household's Shopping module flag: the D2 auto-add switch shows only then.
+ * location id, or "" for All); an id that names no live location falls back to All. The search field (PANT-06) filters the
+ * rows by name beside the chips; [storedSearch] is its saved text, restored into the view model once, and [onSearchChange] saves each edit. D3 opens from the Eat soon button. [shoppingOn] is the household's Shopping module flag: the D2 auto-add switch shows only then.
  */
 @Composable
 fun PantryOverviewScreen(
@@ -91,8 +99,10 @@ fun PantryOverviewScreen(
     modifier: Modifier = Modifier,
     shoppingOn: Boolean = false,
     onOpenEatSoon: () -> Unit = {},
+    storedSearch: String = "",
+    onSearchChange: (String) -> Unit = {},
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon) { sheet, places, today, onSave, onDelete, onClose, shopping ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange) { sheet, places, today, onSave, onDelete, onClose, shopping ->
         PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping)
     }
 }
@@ -106,9 +116,14 @@ internal fun PantryOverviewHost(
     modifier: Modifier = Modifier,
     shoppingOn: Boolean = false,
     onOpenEatSoon: () -> Unit = {},
+    storedSearch: String = "",
+    onSearchChange: (String) -> Unit = {},
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
+    val searchText by viewModel.searchText.collectAsState()
+    // After process death the saved text comes back; while the process lives the view model already has it.
+    LaunchedEffect(viewModel) { if (storedSearch.isNotEmpty() && viewModel.searchText.value.isEmpty()) viewModel.setSearch(storedSearch) }
     val adjusting by viewModel.adjusting.collectAsState()
     // A configuration change (rotation, font scale) is not leaving: the same view model keeps its timers, so the undo
     // window stays open. A real stop, or leaving the overview for Pantry settings, writes the deletes that are waiting.
@@ -123,6 +138,7 @@ internal fun PantryOverviewHost(
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
         adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
         onOpenEatSoon = onOpenEatSoon,
+        searchText = searchText, onSearch = { viewModel.setSearch(it); onSearchChange(it) },
     )
     ui.sheet?.let { open ->
         // A new sheet for another item (or a new item) starts from its own fields.
@@ -146,7 +162,7 @@ internal fun PantryOverviewHost(
 }
 
 /**
- * DESIGN D1 states: `empty` (no items at all), `filtered-empty` (a place with none), `populated` and `offline`. [selected]
+ * DESIGN D1 states: `empty` (no items at all), `filtered-empty` (a place or a search with none), `populated` and `offline`. [selected]
  * is a location id, or null for All. Pure of the view model, so component tests drive it with plain state.
  */
 @Composable
@@ -164,6 +180,8 @@ internal fun PantryOverviewContent(
     onMinus: (String) -> Unit = {},
     onPlus: (String) -> Unit = {},
     onOpenEatSoon: () -> Unit = {},
+    searchText: String = "",
+    onSearch: (String) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
@@ -197,7 +215,9 @@ internal fun PantryOverviewContent(
                     LocationChip("All", selected == null, "pantry.chip.all") { onSelect(null) }
                     ui.rows.forEach { row -> LocationChip(row.name, selected == row.id, "pantry.chip.loc.${row.id}") { onSelect(row.id) } }
                 }
-                val groups = PantryItems.rows(ui.items, ui.rows, selected)
+                // The search narrows the rows before they are grouped, so it combines with the chips; D3 reads ui.items whole.
+                val groups = PantryItems.rows(PantryItems.filter(ui.items, ui.query), ui.rows, selected)
+                if (ui.items.isNotEmpty()) SearchField(searchText, onSearch)
                 if (ui.items.isEmpty()) {
                     EmptyState(
                         "Add what's in your fridge", "Add item", onAdd, Modifier.testTag("pantry.empty"),
@@ -206,10 +226,17 @@ internal fun PantryOverviewContent(
                 } else if (groups.isEmpty() || groups.all { it.items.isEmpty() }) {
                     // Items exist, but not in this place.
                     val place = ui.rows.firstOrNull { it.id == selected }?.name
-                    Text(
-                        PantryItems.filteredEmptyTitle(place), style = MaterialTheme.typography.titleMedium, color = tokens.text, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(Tokens.ScreenPadding).testTag("pantry.filtered-empty").semantics { heading() },
-                    )
+                    val searching = ui.query.isNotEmpty()
+                    Column(Modifier.fillMaxWidth().padding(Tokens.ScreenPadding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (searching) PantryItems.noMatchTitle(ui.query) else PantryItems.filteredEmptyTitle(place),
+                            style = MaterialTheme.typography.titleMedium, color = tokens.text, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().testTag("pantry.filtered-empty").semantics { heading() },
+                        )
+                        if (searching) {
+                            Text(PantryItems.NO_MATCH_HINT, style = MaterialTheme.typography.bodyMedium, color = tokens.text2, textAlign = TextAlign.Center, modifier = Modifier.testTag("pantry.filtered-empty.hint"))
+                        }
+                    }
                 } else {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("pantry.list"), contentPadding = PaddingValues(bottom = 96.dp)) {
                         groups.forEach { group ->
@@ -230,6 +257,36 @@ internal fun PantryOverviewContent(
             }
         }
     }
+}
+
+/**
+ * DESIGN D1 search field, under the chips: at least 48 dp, a search icon, and a clear button while it has text. The keyboard's
+ * Search action only puts the keyboard away: the list already follows the text.
+ */
+@Composable
+private fun SearchField(text: String, onChange: (String) -> Unit) {
+    val tokens = LocalTokens.current
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).padding(horizontal = Tokens.ScreenPadding).testTag("pantry.search"),
+        placeholder = { Text("Search pantry") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = tokens.text2) },
+        trailingIcon = if (text.isEmpty()) {
+            null
+        } else {
+            @Composable {
+                IconButton(
+                    onClick = { onChange("") },
+                    modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.search.clear"),
+                ) { Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = tokens.text2) }
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+    )
 }
 
 @Composable
