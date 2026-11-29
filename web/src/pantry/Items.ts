@@ -202,10 +202,16 @@ export function consumeOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: strin
 /** Plus on a row: one unit as `added`. */
 export const addOne = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => mutate(db, deps).delta(id, 1, 'added');
 
-/** Delete: what is left is `discarded` first (none when nothing is), then the soft delete, in one transaction. */
-export function deleteItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<void> {
+/**
+ * Finishes an item (DESIGN D1 delete, D3 Used/Discard): what is left is a movement of `reason` first (none when nothing is),
+ * then the soft delete, in one transaction.
+ */
+export function finishItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: string, reason: 'used' | 'discarded'): Promise<void> {
   return atomically(db, deps, async (inner) => {
     const q = (await db.pantry_item.get(id))?.quantity ?? 0;
-    await mutate(db, inner).removeWithDelta(id, q > 0 ? -round3(q) : 0, 'discarded');
+    await mutate(db, inner).removeWithDelta(id, q > 0 ? -round3(q) : 0, reason);
   });
 }
+
+/** Delete: what is left is `discarded` first, then the soft delete. */
+export const deleteItem = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => finishItem(db, deps, id, 'discarded');

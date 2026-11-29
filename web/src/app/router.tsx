@@ -12,7 +12,7 @@ import { Landing } from '../core/auth/Landing.tsx';
 import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, Stores } from '../shopping/index.ts';
-import { PantryOverview, PantrySettings } from '../pantry/index.ts';
+import { EatSoon, PantryOverview, PantrySettings } from '../pantry/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -58,6 +58,7 @@ export function createAppRouter() {
               element: <RequireModule module="pantry" />,
               children: [
                 { path: '/pantry', element: <PantryOverview /> },
+                { path: '/pantry/eat-soon', element: <EatSoon /> },
                 { path: '/pantry/settings', element: <PantrySettings /> },
               ],
             },

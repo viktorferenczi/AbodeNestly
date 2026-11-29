@@ -42,6 +42,7 @@ void sync.kick();
 - Helper `mutate()` in `sync/outbox.ts` does this for `upsert`, `delete` and `delta`. UI code never calls `fetch` for data writes.
 - Pantry quantity: `mutate.delta('pantry_item', id, -1, 'used')` and update the local `quantity` optimistically.
   - Row +/− (PANT-03): `consumeOne`/`addOne` in `pantry/Items.ts` queue `used` (-min(1, q)) and `added` (+1); `deleteItem` queues `discarded` then the soft delete in one transaction via `mutate().removeWithDelta`. The swipe right and the "Adjust" button toggle one open row stepper.
+  - Eat soon (PANT-05): `finishItem(db, deps, id, 'used' | 'discarded')` generalises `deleteItem`; `useDeferredFinish` (`pantry/`) holds the 5 s undo, pending list and flush on leave for D1 delete and D3 Used/Discard. Grouping is the pure `eatSoonGroups(items, today)` in `pantry/EatSoon.ts`.
 - Core settings (create household, invites, module toggles, members) call the API directly; they require network and show a "needs connection" state when offline.
 
 ## Sync loop (`sync/sync.ts`)

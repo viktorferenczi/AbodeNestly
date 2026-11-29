@@ -7,10 +7,11 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 import { ListRow } from '../ui/ListRow.tsx';
 import { UndoToast } from '../ui/UndoToast.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
-import { addOne, createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem, consumeOne } from './Items.ts';
+import { addOne, createItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, updateItem, consumeOne } from './Items.ts';
 import { locationRows } from './Locations.ts';
 import { PantryItemSheet } from './PantryItemSheet.tsx';
 import { PantryQuantityStepper } from './PantryQuantityStepper.tsx';
+import { useDeferredFinish } from './useDeferredFinish.ts';
 import styles from './Pantry.module.css';
 
 // DESIGN D1, location part only (PANT-01). Items, chips, search and quick add arrive with PANT-02, -05 and -06.
@@ -25,8 +26,6 @@ export function PantryOverview() {
   const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; item: PantryItem } | null>(null);
   // One row's stepper is open at a time (DESIGN D1).
   const [openId, setOpenId] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
-  const timers = useRef(new Map<string, { entry: { id: string; name: string }; timer: ReturnType<typeof setTimeout> }>());
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
@@ -39,24 +38,8 @@ export function PantryOverview() {
 
   const rows = useMemo(() => (data ? locationRows(data.locations, data.items) : null), [data]);
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
-
-  // A delete is written after the undo window. Leaving the screen (or the page) writes what is still waiting.
-  useEffect(() => {
-    if (!db) return;
-    const flush = () => {
-      for (const { entry, timer } of timers.current.values()) {
-        clearTimeout(timer);
-        void deleteItem(db, deps, entry.id).catch(() => undefined);
-      }
-      timers.current.clear();
-      setPending([]);
-    };
-    window.addEventListener('pagehide', flush);
-    return () => {
-      window.removeEventListener('pagehide', flush);
-      flush();
-    };
-  }, [db, deps]);
+  // A delete is written after the undo window; leaving the screen writes what is still waiting.
+  const { pending, defer: deferFinish, undo } = useDeferredFinish(db, deps);
 
   useEffect(() => {
     if (!openId) return;
@@ -91,23 +74,7 @@ export function PantryOverview() {
   const today = todayISO();
   const selectedName = rows.find((r) => r.id === selected)?.name;
 
-  const defer = (entry: { id: string; name: string }) => {
-    const old = timers.current.get(entry.id);
-    if (old) clearTimeout(old.timer);
-    const timer = setTimeout(() => {
-      timers.current.delete(entry.id);
-      setPending((p) => p.filter((x) => x.id !== entry.id));
-      void deleteItem(db, deps, entry.id).catch(() => undefined);
-    }, UNDO_MS);
-    timers.current.set(entry.id, { entry, timer });
-    setPending((p) => [entry, ...p.filter((x) => x.id !== entry.id)]);
-  };
-  const undo = (id: string) => {
-    const t = timers.current.get(id);
-    if (t) clearTimeout(t.timer);
-    timers.current.delete(id);
-    setPending((p) => p.filter((x) => x.id !== id));
-  };
+  const defer = (entry: { id: string; name: string }) => deferFinish({ ...entry, reason: 'discarded' });
   const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
   const pick = (id: string | null) => setParams(id ? { location: id } : {}, { replace: true });
   const segments = [{ id: null as string | null, name: 'All' }, ...rows];
@@ -134,6 +101,9 @@ export function PantryOverview() {
       <div className={styles.head}>
         <h2 className={styles.heading}>Pantry</h2>
         <div className={styles.headActions}>
+          <Link to="/pantry/eat-soon" className={styles.link}>
+            Eat soon
+          </Link>
           <Link to="/pantry/settings" className={styles.link}>
             Settings
           </Link>
