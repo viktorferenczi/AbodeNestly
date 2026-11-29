@@ -1481,8 +1481,8 @@ call setup_scoped('category');
 create table pantry_item (
   id              uuid primary key default gen_random_uuid(),
   household_id    uuid not null references household(id) on delete cascade,
-  location_id     uuid references location(id),
-  category_id     uuid references category(id),
+  location_id     uuid,
+  category_id     uuid,                              -- FK to category added by PANT-08-db
   name            text not null,
   name_key        text generated always as (name_key(name)) stored,
   quantity        numeric not null default 1,
@@ -1496,10 +1496,23 @@ create table pantry_item (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
-  sync_seq        bigint not null default nextval('sync_seq_global')
+  sync_seq        bigint not null default nextval('sync_seq_global'),
+  constraint pantry_item_name_not_blank check (btrim(name) <> ''),
+  constraint pantry_item_id_household_uk unique (id, household_id),  -- target of same-household FKs
+  foreign key (location_id, household_id) references location(id, household_id) on delete set null (location_id)
 );
 call setup_scoped('pantry_item');
 create index pantry_item_expires_idx on pantry_item(household_id, expires_at) where deleted_at is null;
+
+-- Members never write quantity (SPEC §5): table-level insert/update is revoked and granted per column
+-- without it, so a direct write fails with 42501. A new column must be added to these grants.
+revoke insert, update on pantry_item from anon, authenticated;
+grant insert (id, household_id, location_id, category_id, name, unit, low_threshold, auto_add, barcode,
+              added_at, expires_at, note, deleted_at)
+  on pantry_item to authenticated;
+grant update (household_id, location_id, category_id, name, unit, low_threshold, auto_add, barcode,
+              added_at, expires_at, note, deleted_at)
+  on pantry_item to authenticated;
 
 alter table list_item add constraint list_item_pantry_fk
   foreign key (pantry_item_id) references pantry_item(id) on delete set null;
