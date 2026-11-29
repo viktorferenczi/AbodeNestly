@@ -7,6 +7,7 @@ import type {
   Location,
   NotificationPref,
   PantryItem,
+  PantryMovement,
   ShoppingList,
   Store,
   SyncRejection,
@@ -53,6 +54,7 @@ export class HouseholdDb extends Dexie {
   activity!: Table<Activity, string>;
   list_item!: Table<ListItem, string>;
   pantry_item!: Table<PantryItem, string>;
+  pantry_movement!: Table<PantryMovement, string>;
   recipe!: Table<NamedRow, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;
@@ -113,6 +115,11 @@ export class HouseholdDb extends Dexie {
     // SHOP-12: price observations per store and name. A pulled table, so the cursor resets like version 6.
     this.version(7)
       .stores({ item_price: 'id, household_id, [store_id+name_key], name_key, sync_seq' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // PANT-07: the pantry history. Pull-only (never in the outbox) and a pulled table, so the cursor resets like version 6.
+    // A local store only; the server schema is unchanged.
+    this.version(8)
+      .stores({ pantry_movement: 'id, household_id, [pantry_item_id+created_at], sync_seq' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

@@ -4,6 +4,7 @@ import { Stepper } from '../ui/Stepper.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { expiryState, formFrom, isLow, parseThreshold, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
 import { locationRows } from './Locations.ts';
+import { ItemHistory } from './ItemHistory.tsx';
 import styles from './Pantry.module.css';
 
 type Props = {
@@ -163,6 +164,7 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
           Note
           <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} />
         </label>
+        {item ? <ItemHistory itemId={item.id} unit={item.unit} /> : null}
         {/* Enter in a single-line field submits; the visible Save lives in the footer. */}
         <button type="submit" hidden />
         {failed ? <p role="alert">Could not save the item. Try again.</p> : null}
