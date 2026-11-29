@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -192,5 +193,22 @@ class PantryQuantityTest {
 
         assertTrue(deltas().isEmpty())
         assertEquals(2.0, quantity(), 0.0)
+    }
+
+    @Test
+    fun `PANT-03 a NULL quantity counts as 1 for minus and for delete`() = runBlocking<Unit> {
+        registry.open(household)
+        item(1.0, "n1")
+        item(1.0, "n2")
+        for (id in listOf("n1", "n2")) registry.patch(household, "pantry_item", id, buildJsonObject { put("quantity", JsonNull) }, now, localOnly = true)
+
+        assertTrue(registry.consumePantryItem(household, "n1", now))
+        registry.deletePantryItem(household, "n2", now)
+
+        val sent = queued().filter { it.op == "delta" }.map { it.rowId to Json.parseToJsonElement(it.data).jsonObject }
+        assertEquals(listOf("n1", "n2"), sent.map { it.first })
+        assertEquals(listOf(-1.0, -1.0), sent.map { it.second.delta() })
+        assertEquals(listOf("used", "discarded"), sent.map { it.second.reason() })
+        assertEquals(0.0, quantity("n1"), 0.0)
     }
 }

@@ -189,7 +189,7 @@ suspend fun DatabaseRegistry.delta(householdId: UUID, pantryItemId: String, delt
 internal fun applyDelta(raw: SupportSQLiteDatabase, pantryItemId: String, delta: Double, reason: String, now: Instant) {
     val rounded = round3(delta)
     if ("quantity" in columnsOf(raw, "pantry_item")) {
-        raw.execSQL("UPDATE pantry_item SET quantity = ROUND(COALESCE(quantity, 0) + ?, 3) WHERE id = ?", arrayOf<Any>(rounded, pantryItemId))
+        raw.execSQL("UPDATE pantry_item SET quantity = ROUND(COALESCE(quantity, 1) + ?, 3) WHERE id = ?", arrayOf<Any>(rounded, pantryItemId))
     }
     val data = buildJsonObject { put("field", "quantity"); put("delta", rounded); put("reason", reason) }
     queue(raw, "pantry_item", "delta", pantryItemId, data, now)
@@ -198,9 +198,9 @@ internal fun applyDelta(raw: SupportSQLiteDatabase, pantryItemId: String, delta:
 /** Rounds to 3 decimals, the precision of `pantry_item.quantity`. */
 internal fun round3(value: Double): Double = Math.round(value * 1000.0) / 1000.0
 
-/** The stored quantity of a pantry row, 0 when there is no such row or no quantity. Read inside the caller's transaction. */
+/** The stored quantity of a pantry row: 0 when there is no such row, 1 when the row has no quantity yet (as [PantryItemRecord] reads it). Read inside the caller's transaction. */
 internal fun pantryQuantity(raw: SupportSQLiteDatabase, id: String): Double =
-    raw.query("SELECT quantity FROM pantry_item WHERE id = ?", arrayOf(id)).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getDouble(0) else 0.0 }
+    raw.query("SELECT quantity FROM pantry_item WHERE id = ?", arrayOf(id)).use { c -> if (!c.moveToFirst()) 0.0 else if (c.isNull(0)) 1.0 else c.getDouble(0) }
 
 private fun requireWritable(table: String) = require(table in WRITABLE_TABLES) { "Not a syncable table: $table" }
 
