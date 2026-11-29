@@ -20,10 +20,10 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tables the server accepts in `POST /sync` today (SHOP-08-api). Everything else stays queued and is never sent. */
-val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price")
+val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item")
 
 /** The household-scoped tables SPEC §6.2 lets a client write. Names go into SQL, so [Outbox] checks against this set. */
-internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("pantry_item", "recipe", "asset", "maint_task", "contractor")
+internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("recipe", "asset", "maint_task", "contractor")
 
 /** Columns the server owns; they never go out in `data` (SPEC §6.2). */
 internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token")
@@ -31,11 +31,18 @@ internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "creat
 /** Tables whose `name_key` is a real, client-sent column (the item_price key); elsewhere the server derives it. Mirrors push.ts. */
 internal val CLIENT_NAME_KEY_TABLES: Set<String> = setOf("item_price")
 
-/** The fields of a write for [table] that may go to the server: [fields] minus the columns the server owns. */
+/**
+ * Columns a client never sends for a table, whatever the caller put in the row: the server rejects the push (PANT-02).
+ * `pantry_item.quantity` only changes through a movement or delta (SPEC §5), so the local row may carry its default of 1
+ * but the outbox never does. Mirrors web `NEVER_SENT` and iOS `SyncTables.neverSent`.
+ */
+internal val NEVER_SENT: Map<String, Set<String>> = mapOf("pantry_item" to setOf("quantity"))
+
+/** The fields of a write for [table] that may go to the server: [fields] minus the columns the server owns and the ones never sent. */
 internal fun sendableFields(table: String, fields: JsonObject): JsonObject {
-    val dropped: Set<String> =
+    val owned: Set<String> =
         if (table in CLIENT_NAME_KEY_TABLES) SERVER_OWNED_KEYS - "name_key" else SERVER_OWNED_KEYS
-    return fields.without(dropped)
+    return fields.without(owned + NEVER_SENT[table].orEmpty())
 }
 
 /** The chip's numbers: queued writes the server accepts, and failed ones. */

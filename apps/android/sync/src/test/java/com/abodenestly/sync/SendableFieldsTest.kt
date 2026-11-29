@@ -24,4 +24,16 @@ class SendableFieldsTest {
     fun `a list_item upsert still drops name_key`() {
         assertEquals(setOf("price"), sendableFields("list_item", row).keys)
     }
+
+    @Test
+    fun `PANT-02 a pantry_item upsert never carries quantity, whatever the caller put in the row`() {
+        val item = JsonObject(row + mapOf("quantity" to JsonPrimitive(1), "name" to JsonPrimitive("Rice"), "auto_add" to JsonPrimitive(true)))
+
+        assertEquals(setOf("price", "name", "auto_add"), sendableFields("pantry_item", item).keys)
+    }
+
+    @Test
+    fun `PANT-02 quantity is only dropped for pantry_item`() {
+        assertEquals(setOf("quantity"), sendableFields("list_item", JsonObject(mapOf("quantity" to JsonPrimitive(2)))).keys)
+    }
 }

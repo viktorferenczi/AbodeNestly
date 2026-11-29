@@ -1,0 +1,155 @@
+package com.abodenestly.pantry
+
+import com.abodenestly.sync.PantryItemFields
+import com.abodenestly.sync.PantryItemRecord
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** Why an item cannot be saved. */
+enum class ItemProblem(val message: String) {
+    Empty("Enter a name"),
+}
+
+/** How close an item's expiry is (DESIGN D1): [Soon] is today up to 7 days ahead, [Expired] is before today. */
+enum class ExpiryState { Soon, Expired }
+
+/** One heading of D1 with its rows. [id] is null for the trailing "No location" group. */
+data class ItemGroup(val id: String?, val name: String, val items: List<PantryItemRecord>) {
+    /** A stable list identity, since the "No location" group has no id. */
+    val key: String get() = id ?: "none"
+}
+
+/**
+ * What the D2 sheet edits, as typed. Dates are `YYYY-MM-DD`; [expiresAt] is null for no expiry. Quantity is not here:
+ * only movements change it (SPEC §5).
+ */
+data class ItemDraft(
+    val name: String = "",
+    val unit: String = "",
+    val locationId: String? = null,
+    val addedAt: String = "",
+    val expiresAt: String? = null,
+    val note: String = "",
+)
+
+/** DESIGN D1 and D2 logic, kept apart from the screens so it is table-testable. Twins: web `Items.ts`, iOS `PantryItems`. */
+object PantryItems {
+    /** DESIGN D1: warn at 7 days or fewer. */
+    const val SOON_DAYS = 7L
+
+    /**
+     * DESIGN A6: how long a delete can be undone. Same value as `UNDO_MILLIS` in `:shopping`, which a module cannot
+     * import (SPEC §2 principle 2).
+     */
+    const val UNDO_MILLIS = 5_000L
+
+    /** A stored `YYYY-MM-DD`, or null when the text is not a date. */
+    fun parse(iso: String?): LocalDate? = iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    /** `soon`: today up to 7 days ahead; `expired`: before today; null with no date. */
+    fun expiryState(expiresAt: String?, today: LocalDate): ExpiryState? {
+        val day = parse(expiresAt) ?: return null
+        val days = ChronoUnit.DAYS.between(today, day)
+        return when {
+            days < 0 -> ExpiryState.Expired
+            days <= SOON_DAYS -> ExpiryState.Soon
+            else -> null
+        }
+    }
+
+    /**
+     * "Expires 3 Dec", "Expires 3 Dec · soon" or "Expired 1 Dec"; null with no date. Said in words, as colour alone is not
+     * enough (DESIGN Part G). [locale] is a parameter so a test is not at the mercy of the machine's.
+     */
+    fun expiryCaption(expiresAt: String?, today: LocalDate, locale: Locale = Locale.getDefault()): String? {
+        val day = parse(expiresAt) ?: return null
+        val text = DateTimeFormatter.ofPattern("d MMM", locale).format(day)
+        return when (expiryState(expiresAt, today)) {
+            ExpiryState.Expired -> "Expired $text"
+            ExpiryState.Soon -> "Expires $text · soon"
+            null -> "Expires $text"
+        }
+    }
+
+    /** A stored date as the sheet shows it ("3 Dec 2026"); the text itself when it is not a date. */
+    fun dateLabel(iso: String, locale: Locale = Locale.getDefault()): String =
+        parse(iso)?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it) } ?: iso
+
+    /** "2 kg", "1". Read-only on D2 until the stepper (PANT-03). */
+    fun quantityLabel(quantity: Double, unit: String?, locale: Locale = Locale.getDefault()): String {
+        val number = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 3 }.format(quantity)
+        val trimmed = unit?.trim().orEmpty()
+        return if (trimmed.isEmpty()) number else "$number $trimmed"
+    }
+
+    /**
+     * Live items by location in the D1 order, each group sorted by name ignoring case. [selected] null is All (a heading
+     * per group, empty groups left out); otherwise just that place, which may be empty. Items whose location is unset or
+     * gone land in a trailing "No location" group, under All only. [locations] are the live places in D1 order.
+     */
+    fun rows(items: List<PantryItemRecord>, locations: List<LocationRow>, selected: String?): List<ItemGroup> {
+        val places = Locations.sorted(locations)
+        val known = places.mapTo(HashSet()) { it.id }
+        val byName = compareBy<PantryItemRecord>({ it.name.lowercase() }, { it.id })
+        val live = Locations.itemsIn(items, selected) { it.locationId }
+        val groups = places
+            .filter { selected == null || it.id == selected }
+            .map { place -> ItemGroup(place.id, place.name, live.filter { it.locationId == place.id }.sortedWith(byName)) }
+        if (selected != null) return groups
+        val orphans = live.filter { it.locationId == null || it.locationId !in known }.sortedWith(byName)
+        return (groups + ItemGroup(null, "No location", orphans)).filter { it.items.isNotEmpty() }
+    }
+
+    fun validate(name: String): ItemProblem? = if (name.isBlank()) ItemProblem.Empty else null
+
+    /** "Nothing in Fridge yet" for D1's `filtered-empty`. */
+    fun filteredEmptyTitle(place: String?): String = "Nothing in ${place ?: "this place"} yet"
+
+    /** The draft the sheet starts from: the item as it is, or a new one in [defaultLocationId] added [today]. */
+    fun draftFor(item: PantryItemRecord?, defaultLocationId: String?, today: LocalDate): ItemDraft =
+        if (item == null) {
+            ItemDraft(locationId = defaultLocationId, addedAt = today.toString())
+        } else {
+            ItemDraft(
+                name = item.name, unit = item.unit.orEmpty(), locationId = item.locationId,
+                addedAt = item.addedAt.ifEmpty { today.toString() }, expiresAt = item.expiresAt, note = item.note.orEmpty(),
+            )
+        }
+
+    /**
+     * What gets stored: trimmed, blank text as null. A location that is no longer offered ([places]) reads "No location";
+     * a blank added date means [today].
+     */
+    fun fields(draft: ItemDraft, places: List<LocationRow>, today: LocalDate): PantryItemFields = PantryItemFields(
+        name = draft.name.trim(),
+        unit = draft.unit.trim().ifEmpty { null },
+        locationId = draft.locationId?.takeIf { id -> places.any { it.id == id } },
+        addedAt = draft.addedAt.ifEmpty { today.toString() },
+        expiresAt = draft.expiresAt?.ifEmpty { null },
+        note = draft.note.trim().ifEmpty { null },
+    )
+
+    /**
+     * The columns of [before] that [to] changes, ready for a patch: only these are written and queued, so an untouched
+     * column is never overwritten (empty when nothing changed). Names are the server's.
+     */
+    fun changes(before: PantryItemRecord, to: PantryItemFields): JsonObject {
+        val changed = LinkedHashMap<String, JsonElement>()
+        fun text(value: String?) = if (value == null) JsonNull else JsonPrimitive(value)
+        if (to.name != before.name) changed["name"] = JsonPrimitive(to.name)
+        if (to.unit != before.unit) changed["unit"] = text(to.unit)
+        if (to.locationId != before.locationId) changed["location_id"] = text(to.locationId)
+        if (to.addedAt != before.addedAt) changed["added_at"] = JsonPrimitive(to.addedAt)
+        if (to.expiresAt != before.expiresAt) changed["expires_at"] = text(to.expiresAt)
+        if (to.note != before.note) changed["note"] = text(to.note)
+        return JsonObject(changed)
+    }
+}
