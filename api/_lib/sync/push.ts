@@ -86,7 +86,9 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
   if (!def) throw new Reject('unknown_table', `Unknown table ${m.table}`);
   if (!def.push) throw new Reject('validation', `${m.table} is read-only through sync`);
   if (m.op === 'delta') {
-    if (m.table !== 'pantry_item') throw new Reject('validation', 'delta is only allowed on pantry_item.quantity');
+    // The contract types delta as pantry_item-only, but the guard leaves the table to us; widen to compare.
+    const table: string = m.table;
+    if (table !== 'pantry_item') throw new Reject('validation', 'delta is only allowed on pantry_item.quantity');
     // An item in another household or one that does not exist fails the composite FK (23503), and a
     // zero or NaN delta fails the check (23514); classifyError turns both into `validation`.
     await client.query(DELTA_SQL, [m.id, householdId, m.row_id, m.data.delta, m.data.reason]);

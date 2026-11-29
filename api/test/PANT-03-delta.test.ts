@@ -27,7 +27,7 @@ function fakeClient(failInsert?: { code: string; message: string }) {
 }
 
 describe('PANT-03 delta push', () => {
-  it('AC1: a pantry_item delta issues exactly one pantry_movement insert with the mutation id', async () => {
+  it('PANT-03: AC1: a pantry_item delta issues exactly one pantry_movement insert with the mutation id', async () => {
     const c = fakeClient();
     const m = delta(1, 'pantry_item', -1, 'used');
     const res = await pushMutations(c, HID, [m]);
@@ -39,7 +39,7 @@ describe('PANT-03 delta push', () => {
     expect(c.calls.some((q) => /update pantry_item/.test(q.text))).toBe(false);
   });
 
-  it('AC2: a delta on another table is validation and issues no insert', async () => {
+  it('PANT-03: AC2: a delta on another table is validation and issues no insert', async () => {
     const c = fakeClient();
     const res = await pushMutations(c, HID, [delta(1, 'store'), delta(2, 'list_item')]);
     expect(res.applied).toEqual([]);
@@ -50,14 +50,14 @@ describe('PANT-03 delta push', () => {
     expect(c.calls.some((q) => q.text.startsWith('insert'))).toBe(false);
   });
 
-  it('a delta aimed at the pull-only pantry_movement table is validation', async () => {
+  it('PANT-03: a delta aimed at the pull-only pantry_movement table is validation', async () => {
     const c = fakeClient();
     const res = await pushMutations(c, HID, [delta(1, 'pantry_movement')]);
     expect(res.rejected).toMatchObject([{ id: id(1), reason: 'validation' }]);
     expect(c.calls.some((q) => q.text.startsWith('insert'))).toBe(false);
   });
 
-  it('a direct upsert to pantry_movement is validation (pull-only)', async () => {
+  it('PANT-03: a direct upsert to pantry_movement is validation (pull-only)', async () => {
     const c = fakeClient();
     const m = {
       id: id(1), table: 'pantry_movement', op: 'upsert', row_id: id(101),
@@ -68,25 +68,25 @@ describe('PANT-03 delta push', () => {
     expect(c.calls.some((q) => q.text.startsWith('insert'))).toBe(false);
   });
 
-  it('maps a foreign-key failure (item missing or in another household) to validation and continues', async () => {
+  it('PANT-03: maps a foreign-key failure (item missing or in another household) to validation and continues', async () => {
     const c = fakeClient({ code: '23503', message: 'violates foreign key' });
     const res = await pushMutations(c, HID, [delta(1)]);
     expect(res.rejected).toEqual([{ id: id(1), reason: 'validation', detail: 'violates foreign key' }]);
     expect(c.calls.some((q) => q.text.startsWith('rollback to savepoint'))).toBe(true);
   });
 
-  it('maps the non-zero check failure to validation', async () => {
+  it('PANT-03: maps the non-zero check failure to validation', async () => {
     const c = fakeClient({ code: '23514', message: 'pantry_movement_delta_nonzero' });
     const res = await pushMutations(c, HID, [delta(1, 'pantry_item', 0)]);
     expect(res.rejected).toMatchObject([{ id: id(1), reason: 'validation' }]);
   });
 
-  it('rethrows an unexpected database error', async () => {
+  it('PANT-03: rethrows an unexpected database error', async () => {
     const c = fakeClient({ code: '08006', message: 'boom' });
     await expect(pushMutations(c, HID, [delta(1)])).rejects.toThrow('boom');
   });
 
-  it('the request guard rejects a malformed delta for the whole request, and lets a zero delta through', () => {
+  it('PANT-03: the request guard rejects a malformed delta for the whole request, and lets a zero delta through', () => {
     const req = (data: unknown) => ({
       household_id: HID,
       mutations: [{ ...delta(1), data }],

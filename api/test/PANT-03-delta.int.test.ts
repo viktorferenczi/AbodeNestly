@@ -90,7 +90,7 @@ afterAll(async () => {
 });
 
 describe('PANT-03 pantry quantity delta', () => {
-  it('AC1: pushed deltas insert movements, the trigger applies them, and a pull returns both', async () => {
+  it('PANT-03: AC1: pushed deltas insert movements, the trigger applies them, and a pull returns both', async () => {
     const rowId = crypto.randomUUID();
     await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Flour' })]);
     const restock = delta(rowId, 3, 'restocked');
@@ -110,12 +110,12 @@ describe('PANT-03 pantry quantity delta', () => {
     expect(pulled.map((r) => r.reason).sort()).toEqual(['restocked', 'used']);
   });
 
-  it('AC3: no JWT is 401', async () => {
+  it('PANT-03: AC3: no JWT is 401', async () => {
     const res = await call('POST', '/sync', null, { household_id: aliceHome, mutations: [delta(crypto.randomUUID(), 1, 'added')] });
     expect(res.status).toBe(401);
   });
 
-  it('AC4: the same delta id pushed twice applies once, in one request and across two', async () => {
+  it('PANT-03: AC4: the same delta id pushed twice applies once, in one request and across two', async () => {
     const rowId = crypto.randomUUID();
     await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Oats' })]);
     const m = delta(rowId, 2, 'restocked');
@@ -125,7 +125,7 @@ describe('PANT-03 pantry quantity delta', () => {
     expect(await quantity(rowId)).toBe(3);
   });
 
-  it('rejects a delta on another household\'s item as validation and leaves its quantity alone', async () => {
+  it('PANT-03: rejects a delta on another household\'s item as validation and leaves its quantity alone', async () => {
     const bob = await signUp();
     const bobHome = await createHousehold(bob);
     const rowId = crypto.randomUUID();
@@ -138,13 +138,13 @@ describe('PANT-03 pantry quantity delta', () => {
     expect(await movements(rowId)).toEqual([]);
   });
 
-  it('rejects a delta on an item that does not exist as validation', async () => {
+  it('PANT-03: rejects a delta on an item that does not exist as validation', async () => {
     const m = delta(crypto.randomUUID(), 1, 'added');
     const res = await push(alice.token, aliceHome, [m]);
     expect(res.rejected).toMatchObject([{ id: m.id, reason: 'validation' }]);
   });
 
-  it('a zero delta passes the request guard and is rejected as validation by the database check', async () => {
+  it('PANT-03: a zero delta passes the request guard and is rejected as validation by the database check', async () => {
     const rowId = crypto.randomUUID();
     await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Salt' })]);
     const m = delta(rowId, 0, 'adjusted');
@@ -154,18 +154,45 @@ describe('PANT-03 pantry quantity delta', () => {
     expect(await movements(rowId)).toEqual([]);
   });
 
-  it('a malformed delta (field name) fails the whole request with 400', async () => {
+  it('PANT-03: a malformed delta (field name) fails the whole request with 400', async () => {
     const bad = { ...delta(crypto.randomUUID(), 1, 'added'), data: { field: 'name', delta: 1, reason: 'added' } };
     const res = await call('POST', '/sync', alice.token, { household_id: aliceHome, mutations: [bad] });
     expect(res.status).toBe(400);
   });
 
-  it('rejects a direct upsert to pantry_movement', async () => {
+  it('PANT-03: rejects a direct upsert to pantry_movement', async () => {
     const rowId = crypto.randomUUID();
     await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Sugar' })]);
     const m = upsert('pantry_movement', crypto.randomUUID(), { pantry_item_id: rowId, delta: 9, reason: 'added' });
     const res = await push(alice.token, aliceHome, [m]);
     expect(res.rejected).toMatchObject([{ id: m.id, reason: 'validation' }]);
     expect(await quantity(rowId)).toBe(1);
+  });
+
+  it('PANT-03: a delta on another table is a per-mutation validation rejection, not a 400 for the whole push', async () => {
+    const rowId = crypto.randomUUID();
+    await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Rice' })]);
+    const bad = { ...delta(crypto.randomUUID(), 1, 'added'), table: 'store' };
+    const good = delta(rowId, 2, 'restocked');
+    const res = await push(alice.token, aliceHome, [bad, good]);
+    expect(res.applied).toEqual([good.id]);
+    expect(res.rejected).toMatchObject([{ id: bad.id, reason: 'validation' }]);
+    expect(await quantity(rowId)).toBe(3);
+    expect(await movements(rowId)).toHaveLength(1);
+  });
+
+  it('PANT-03: concurrent delta pushes from two members both persist and the quantity is the sum', async () => {
+    const carol = await signUp();
+    const invite = (await (await call('POST', `/households/${aliceHome}/invites`, alice.token, {})).json()) as { code: string };
+    expect((await call('POST', `/invites/${invite.code}/accept`, carol.token)).status).toBe(200);
+    const rowId = crypto.randomUUID();
+    await push(alice.token, aliceHome, [upsert('pantry_item', rowId, { name: 'Beans' })]);
+    const a = delta(rowId, 4, 'restocked');
+    const c = delta(rowId, 2, 'added');
+    const [ra, rc] = await Promise.all([push(alice.token, aliceHome, [a]), push(carol.token, aliceHome, [c])]);
+    expect(ra).toEqual({ applied: [a.id], rejected: [] });
+    expect(rc).toEqual({ applied: [c.id], rejected: [] });
+    expect((await movements(rowId)).map((r) => r.delta)).toEqual([2, 4]);
+    expect(await quantity(rowId)).toBe(7);
   });
 });
