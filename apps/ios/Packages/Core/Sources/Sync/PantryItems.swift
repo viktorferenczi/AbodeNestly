@@ -121,8 +121,11 @@ extension HouseholdDatabase {
         return true
     }
 
-    /// Soft delete. The `discarded` movement joins it with PANT-03/X5, once `pantry_movement` is a server table.
-    public func deletePantryItem(id: UUID, now: Date = Date()) throws {
+    /// Soft delete. The `discarded` movement joins it with PANT-03/X5, once `pantry_movement` is a server table. A delete
+    /// delayed by an undo window can arrive after a household switch, so it names the household it belongs to and
+    /// throws `notOpen`, touching nothing, when another one is open.
+    public func deletePantryItem(householdId: UUID, id: UUID, now: Date = Date()) throws {
+        guard handle?.householdId == householdId else { throw HouseholdDatabaseError.notOpen }
         try remove(table: "pantry_item", id: id, now: now)
     }
 

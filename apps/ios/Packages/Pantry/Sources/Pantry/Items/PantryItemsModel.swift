@@ -199,7 +199,7 @@ public final class PantryItemsModel {
         var wrote = false
         for id in waiting {
             do {
-                try await database.deletePantryItem(id: id, now: now())
+                try await database.deletePantryItem(householdId: householdId, id: id, now: now())
                 wrote = true
             } catch {
                 // Swallowed, as in `commit`: the toast ends and the row comes back.
@@ -218,7 +218,7 @@ public final class PantryItemsModel {
         writing.insert(id)
         let wrote: Bool
         do {
-            try await database.deletePantryItem(id: id, now: now())
+            try await database.deletePantryItem(householdId: householdId, id: id, now: now())
             wrote = true
         } catch {
             wrote = false

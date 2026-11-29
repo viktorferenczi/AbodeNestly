@@ -415,4 +415,45 @@ struct PantryItemsModelTests {
         #expect(local.count == 2 && local.allSatisfy { $0["deleted_at"] != "NULL" })
         #expect(await h.kickCount == 1)
     }
+
+    @Test("PANT-02: a delete still inside its window is committed to its own household when the flush runs before the switch")
+    func flushBeforeSwitch() async throws {
+        let id = UUID(), other = UUID()
+        let h = try await LocationsHarness(seed: { db, _ in try await db.upsert(table: "pantry_item", row: pantryRow(id, name: "Milk")) })
+        await h.settle { h.items.stored.count == 1 }
+        h.items.delete(try #require(h.items.stored.first))
+
+        // The switcher awaits this before `session.switchTo` opens the next household.
+        await h.items.flush()
+        try await h.db.open(householdId: other)
+
+        // Back in the original household the delete is stored and queued, and nothing was written to the other one.
+        try await h.db.open(householdId: h.household)
+        let local = try await h.db.queryForTesting("SELECT deleted_at FROM pantry_item")
+        #expect(local.count == 1 && local[0]["deleted_at"] != "NULL")
+        let rows = try await queued(h)
+        #expect(rows.filter { $0.op == "delete" }.map(\.rowId) == [id.uuidString.lowercased()])
+        try await h.db.open(householdId: other)
+        #expect(try await h.db.outboxForTesting().isEmpty)
+    }
+
+    @Test("PANT-02: a delete scoped to household A never touches household B's database, even for the same row id")
+    func deleteIsScopedToItsHousehold() async throws {
+        let id = UUID(), other = UUID()
+        let h = try await LocationsHarness(seed: { db, _ in try await db.upsert(table: "pantry_item", row: pantryRow(id, name: "Milk")) })
+        await h.settle { h.items.stored.count == 1 }
+        try await h.db.open(householdId: other)
+        try await h.db.upsert(table: "pantry_item", row: pantryRow(id, name: "Milk"))
+        let queuedBefore = try await h.db.outboxForTesting().count
+
+        // The late write: the model's household is not the open one.
+        h.items.delete(PantryItemRow(id: id, name: "Milk"))
+        await h.items.flush()
+        var thrown: HouseholdDatabaseError?
+        do { try await h.db.deletePantryItem(householdId: h.household, id: id) } catch { thrown = error as? HouseholdDatabaseError }
+        #expect(thrown == .notOpen)
+        let local = try await h.db.queryForTesting("SELECT deleted_at FROM pantry_item")
+        #expect(local.count == 1 && local[0]["deleted_at"] == "NULL")
+        #expect(try await h.db.outboxForTesting().count == queuedBefore)
+    }
 }

@@ -35,7 +35,7 @@ extension HouseholdDatabase {
                 db,
                 sql: """
                 SELECT l.id AS id, l.name AS name, l.kind AS kind,
-                  (SELECT COUNT(*) FROM pantry_item p WHERE p.location_id = l.id AND p.deleted_at IS NULL) AS items
+                  (SELECT COUNT(*) FROM pantry_item p WHERE p.household_id = l.household_id AND p.location_id = l.id AND p.deleted_at IS NULL) AS items
                 FROM location l WHERE l.household_id = ? AND l.deleted_at IS NULL
                 """,
                 arguments: [key]
