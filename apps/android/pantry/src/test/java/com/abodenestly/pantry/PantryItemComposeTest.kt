@@ -48,6 +48,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -81,8 +83,18 @@ class PantryItemComposeTest {
     private val window = CompletableDeferred<Unit>()
     private lateinit var vm: PantryViewModel
 
+    private lateinit var savedLocale: Locale
+
+    // The screen formats captions and quantities with Locale.getDefault(); the assertions are English with dot decimals.
+    @Before
+    fun pinLocale() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.UK)
+    }
+
     @After
     fun tearDown() = runBlocking {
+        Locale.setDefault(savedLocale)
         scope.cancel()
         registry.close()
     }

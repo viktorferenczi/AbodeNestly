@@ -104,7 +104,7 @@ class SyncMigrationTest {
     }
 
     @Test
-    fun `7 to 8 widens pantry_item, keeps its row and the outbox and resets the cursor`() = runBlocking {
+    fun `PANT-02 7 to 8 widens pantry_item, keeps its row and the outbox and resets the cursor`() = runBlocking {
         // A real version-7 file, built from the committed schema export.
         val v7 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/7.json").readText())
             .jsonObject["database"]!!.jsonObject

@@ -114,6 +114,7 @@ internal fun PantryItemSheetContent(
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var failureCount by remember { mutableIntStateOf(0) }
+    var problemCount by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val save by rememberUpdatedState(onSave)
     val problem = PantryItems.validate(name)
@@ -125,6 +126,7 @@ internal fun PantryItemSheetContent(
     fun submit() {
         // The keyboard's action reaches here even while Save is off, so an empty name still says why.
         touched = true
+        if (problem != null) problemCount++
         if (problem != null || saving) return
         saving = true
         failed = false
@@ -166,10 +168,13 @@ internal fun PantryItemSheetContent(
             modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).focusRequester(focus).testTag("itemsheet.name"),
         )
         shown?.let {
-            Text(
-                it.message, color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("itemsheet.problem").semantics { liveRegion = LiveRegionMode.Assertive },
-            )
+            // A fresh node per submit attempt, so TalkBack announces a repeated Done on an empty name again.
+            key(problemCount) {
+                Text(
+                    it.message, color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("itemsheet.problem").semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
         }
         // Read-only text: the only quantity control will be PANT-03's stepper (AC5).
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
