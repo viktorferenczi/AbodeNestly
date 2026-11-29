@@ -5,7 +5,8 @@ import UI
 /// DESIGN D1, locations and items (PANT-01, PANT-02). The Pantry tab root: "+" (Add item) and a gear to Pantry
 /// settings (D4), the location segment (All, then the locations) and the items grouped by place, or the `empty` and
 /// `filtered-empty` states. The selection is held in `@SceneStorage`, so it survives a relaunch; an id that names no
-/// live location falls back to All. An "Eat soon" button opens D3 (PANT-05). The summary chips, search and quick add arrive later.
+/// live location falls back to All. An "Eat soon" button opens D3 (PANT-05). A native search field filters by name (PANT-06);
+/// its text is held in `@SceneStorage` too. The summary chips and quick add arrive later.
 public struct PantryOverviewView: View {
     @Bindable private var model: PantryItemsModel
     private let isOnline: Bool
@@ -13,6 +14,7 @@ public struct PantryOverviewView: View {
     private let onOpenSettings: () -> Void
     private let onOpenEatSoon: () -> Void
     @SceneStorage("pantry.location") private var stored = ""
+    @SceneStorage("pantry.query") private var storedQuery = ""
 
     /// `shoppingOn` is the household's shopping module flag: with it off the item sheet hides the auto-add switch.
     public init(
@@ -32,6 +34,8 @@ public struct PantryOverviewView: View {
             onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
             onOpenEatSoon: onOpenEatSoon
         )
+        .onAppear { if model.searchText.isEmpty { model.searchText = storedQuery } }
+        .onChange(of: model.searchText) { _, text in storedQuery = text }
     }
 }
 
@@ -70,6 +74,7 @@ struct PantryOverviewContent: View {
         .background(Tokens.bg)
         .navigationTitle("Pantry")
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(PantrySearch(text: $model.searchText, enabled: model.showsSearch))
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 ForEach(model.toasts) { delete in
@@ -258,11 +263,16 @@ struct PantryOverviewContent: View {
     }
 
     private var filteredEmptyState: some View {
-        VStack(spacing: 12) {
-            Text(PantryItems.filteredEmptyTitle(place: model.locationRows.first { $0.id == selected }?.name))
+        let searching = !model.query.isEmpty
+        return VStack(spacing: 12) {
+            Text(
+                searching
+                    ? PantryItems.noMatchTitle(query: model.query)
+                    : PantryItems.filteredEmptyTitle(place: model.locationRows.first { $0.id == selected }?.name)
+            )
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Tokens.text)
-            Text("Add an item here, or pick another place.")
+            Text(searching ? "Try another name or place." : "Add an item here, or pick another place.")
                 .foregroundStyle(Tokens.text2)
                 .multilineTextAlignment(.center)
         }
@@ -285,5 +295,19 @@ struct PantryOverviewContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pantry.empty")
+    }
+}
+
+/// The native search field (DESIGN D1, PANT-06), applied only while the household has items.
+private struct PantrySearch: ViewModifier {
+    @Binding var text: String
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search pantry")
+        } else {
+            content
+        }
     }
 }

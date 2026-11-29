@@ -31,6 +31,7 @@ final class LocationsHarness {
 
     init(
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = .seconds(30),
+        searchDebounce: Duration = .milliseconds(150),
         seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }
     ) async throws {
         let db = try await openSyncDatabase(household)
@@ -42,7 +43,7 @@ final class LocationsHarness {
         let model = model
         items = PantryItemsModel(
             householdId: household, database: db, locations: model, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId,
-            undoWindow: undoWindow
+            undoWindow: undoWindow, searchDebounce: searchDebounce
         )
         let items = items
         follower = Task { await model.start() }
