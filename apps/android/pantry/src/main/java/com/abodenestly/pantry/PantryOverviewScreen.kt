@@ -1,17 +1,25 @@
 package com.abodenestly.pantry
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -20,24 +28,45 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.abodenestly.sync.PantryItemRecord
+import com.abodenestly.ui.EmptyState
+import com.abodenestly.ui.ListRow
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.OfflineBanner
 import com.abodenestly.ui.Tokens
+import com.abodenestly.ui.UndoToast
+import java.time.LocalDate
+
+/** The D2 sheet as [PantryOverviewHost] mounts it; tests mount the sheet's body inline instead of a popup. */
+internal typealias ItemSheetSlot = @Composable (
+    sheet: ItemSheetState,
+    places: List<LocationRow>,
+    today: LocalDate,
+    onSave: suspend (ItemDraft) -> Boolean,
+    onDelete: (() -> Unit)?,
+    onClose: () -> Unit,
+) -> Unit
 
 /**
- * DESIGN D1, location part only (PANT-01): the Pantry tab root. [stored] is the saved selection (a location id, or ""
- * for All); an id that names no live location falls back to All. Items, the summary chips, search and quick add arrive
- * with PANT-02, -05 and -06.
+ * DESIGN D1 (PANT-01, PANT-02): the Pantry tab root, with the D2 item sheet over it. [stored] is the saved selection (a
+ * location id, or "" for All); an id that names no live location falls back to All. The summary chips, search and quick
+ * add arrive with PANT-05 and -06.
  */
 @Composable
 fun PantryOverviewScreen(
@@ -47,53 +76,172 @@ fun PantryOverviewScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ui by viewModel.state.collectAsState()
-    PantryOverviewContent(ui, Locations.selection(stored, ui.rows), { onSelect(it.orEmpty()) }, onOpenSettings, modifier)
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier) { sheet, places, today, onSave, onDelete, onClose ->
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose)
+    }
 }
 
-/** DESIGN D1 states: `empty` (until PANT-02 adds items) and `offline`. [selected] is a location id, or null for All. */
 @Composable
-internal fun PantryOverviewContent(ui: PantryUiState, selected: String?, onSelect: (String?) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
-    val tokens = LocalTokens.current
-    Column(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
-        Row(Modifier.fillMaxWidth().padding(start = Tokens.ScreenPadding, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
-                modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
+internal fun PantryOverviewHost(
+    viewModel: PantryViewModel,
+    stored: String,
+    onSelect: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheet: ItemSheetSlot,
+) {
+    val ui by viewModel.state.collectAsState()
+    // A configuration change (rotation, font scale) is not leaving: the same view model keeps its timers, so the undo
+    // window stays open. A real stop, or leaving the overview for Pantry settings, writes the deletes that are waiting.
+    val activity = LocalContext.current.findActivity()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP, LocalLifecycleOwner.current) {
+        if (activity?.isChangingConfigurations != true) viewModel.flush()
+    }
+    DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.flush() } }
+    val selected = Locations.selection(stored, ui.rows)
+    PantryOverviewContent(
+        ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
+        onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
+    )
+    ui.sheet?.let { open ->
+        // A new sheet for another item (or a new item) starts from its own fields.
+        key(if (open is ItemSheetState.Edit) open.item.id else "new") {
+            sheet(
+                open, ui.rows, ui.today,
+                { draft ->
+                    val saved = when (open) {
+                        is ItemSheetState.New -> viewModel.createItem(draft) != null
+                        is ItemSheetState.Edit -> viewModel.saveItem(open.item, draft)
+                    }
+                    if (saved) viewModel.closeSheet()
+                    saved
+                },
+                (open as? ItemSheetState.Edit)?.let { edit -> { viewModel.delete(edit.item) } },
+                viewModel::closeSheet,
             )
-            IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("pantry.settings")) {
-                Icon(Icons.Filled.Settings, contentDescription = "Pantry settings", tint = tokens.accent)
+        }
+    }
+}
+
+/**
+ * DESIGN D1 states: `empty` (no items at all), `filtered-empty` (a place with none), `populated` and `offline`. [selected]
+ * is a location id, or null for All. Pure of the view model, so component tests drive it with plain state.
+ */
+@Composable
+internal fun PantryOverviewContent(
+    ui: PantryUiState,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAdd: () -> Unit = {},
+    onOpen: (PantryItemRecord) -> Unit = {},
+    onUndo: (String) -> Unit = {},
+) {
+    val tokens = LocalTokens.current
+    Box(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = Tokens.ScreenPadding, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
+                    modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
+                )
+                IconButton(onClick = onAdd, modifier = Modifier.testTag("pantry.add")) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add item", tint = tokens.accent)
+                }
+                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("pantry.settings")) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Pantry settings", tint = tokens.accent)
+                }
+            }
+            if (!ui.online) {
+                OfflineBanner("You're offline. Changes will sync when you reconnect.", Modifier.padding(horizontal = Tokens.ScreenPadding))
+            }
+            if (ui.loaded) {
+                // A scrolling row of chips rather than a segmented control: a household can add any number of places, and a
+                // fixed control truncates their names past about four.
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Tokens.ScreenPadding, vertical = 8.dp).testTag("pantry.segments"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LocationChip("All", selected == null, "pantry.chip.all") { onSelect(null) }
+                    ui.rows.forEach { row -> LocationChip(row.name, selected == row.id, "pantry.chip.loc.${row.id}") { onSelect(row.id) } }
+                }
+                val groups = PantryItems.rows(ui.items, ui.rows, selected)
+                if (ui.items.isEmpty()) {
+                    EmptyState(
+                        "Add what's in your fridge", "Add item", onAdd, Modifier.testTag("pantry.empty"),
+                        hint = "Keep track of what you have at home, and what is about to run out.", actionTag = "pantry.empty.add",
+                    )
+                } else if (groups.isEmpty() || groups.all { it.items.isEmpty() }) {
+                    // Items exist, but not in this place.
+                    val place = ui.rows.firstOrNull { it.id == selected }?.name
+                    Text(
+                        PantryItems.filteredEmptyTitle(place), style = MaterialTheme.typography.titleMedium, color = tokens.text, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(Tokens.ScreenPadding).testTag("pantry.filtered-empty").semantics { heading() },
+                    )
+                } else {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("pantry.list"), contentPadding = PaddingValues(bottom = 96.dp)) {
+                        groups.forEach { group ->
+                            // Under a single place the chip already says where the rows are.
+                            if (selected == null) {
+                                item(key = "h.${group.key}") { GroupHeader(group.name, "pantry.group.${group.key}") }
+                            }
+                            items(group.items, key = { it.id }) { item -> ItemRow(item, ui.today, onOpen) }
+                        }
+                    }
+                }
             }
         }
-        if (!ui.online) {
-            OfflineBanner("You're offline. Changes will sync when you reconnect.", Modifier.padding(horizontal = Tokens.ScreenPadding))
-        }
-        if (ui.loaded) {
-            // A scrolling row of chips rather than a segmented control: a household can add any number of places, and a
-            // fixed control truncates their names past about four.
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Tokens.ScreenPadding, vertical = 8.dp).testTag("pantry.segments"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LocationChip("All", selected == null, "pantry.chip.all") { onSelect(null) }
-                ui.rows.forEach { row -> LocationChip(row.name, selected == row.id, "pantry.chip.loc.${row.id}") { onSelect(row.id) } }
-            }
-            Column(
-                Modifier.fillMaxWidth().padding(Tokens.ScreenPadding).testTag("pantry.empty"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "Add what's in your fridge", style = MaterialTheme.typography.titleMedium, color = tokens.text, textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    "Keep track of what you have at home, and what is about to run out.",
-                    style = MaterialTheme.typography.bodyMedium, color = tokens.text2, textAlign = TextAlign.Center,
-                )
+        // Newest on top (DESIGN A6).
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            ui.pending.forEach { action ->
+                key(action.id) { UndoToast(action.message, onUndo = { onUndo(action.id) }) }
             }
         }
     }
+}
+
+@Composable
+private fun GroupHeader(text: String, tag: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleSmall, color = LocalTokens.current.text2,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenPadding, vertical = 8.dp).testTag(tag).semantics { heading() },
+    )
+}
+
+/** One item: the name, the expiry caption in words (coloured as well), and "qty unit" trailing. A tap opens D2 for editing. */
+@Composable
+private fun ItemRow(item: PantryItemRecord, today: LocalDate, onOpen: (PantryItemRecord) -> Unit) {
+    val tokens = LocalTokens.current
+    val caption = PantryItems.expiryCaption(item.expiresAt, today)
+    // Text says it as well as colour (DESIGN Part G).
+    val color = when (PantryItems.expiryState(item.expiresAt, today)) {
+        ExpiryState.Expired -> tokens.danger
+        ExpiryState.Soon -> tokens.warn
+        null -> tokens.text2
+    }
+    ListRow(
+        title = item.name,
+        subtitle = caption?.let { text ->
+            @Composable {
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.testTag("pantry.item.${item.id}.expiry"))
+            }
+        },
+        trailing = {
+            Text(
+                PantryItems.quantityLabel(item.quantity, item.unit), style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
+                modifier = Modifier.testTag("pantry.item.${item.id}.quantity"),
+            )
+        },
+        onClick = { onOpen(item) },
+        modifier = Modifier.testTag("pantry.item.${item.id}"),
+    )
+}
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** One segment: at least 48 × 48 dp, and TalkBack announces whether it is selected. */

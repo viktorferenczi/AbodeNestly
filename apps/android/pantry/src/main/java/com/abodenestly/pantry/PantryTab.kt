@@ -30,7 +30,7 @@ fun PantryTab(
     modifier: Modifier = Modifier,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
-    // serves D1 and D4, so a rename shows on the segment at once and only one observation runs.
+    // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
     val pantry: PantryViewModel = viewModel(key = "pantry.locations.$householdId") {
         PantryViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
     }

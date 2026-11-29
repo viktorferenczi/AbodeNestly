@@ -3,42 +3,79 @@ package com.abodenestly.pantry
 import androidx.lifecycle.ViewModel
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
+import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.createLocation
+import com.abodenestly.sync.createPantryItem
+import com.abodenestly.sync.deletePantryItem
 import com.abodenestly.sync.renameLocation
+import com.abodenestly.sync.updatePantryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** The D2 sheet, when open. [Edit] holds the row as it was when the sheet opened, so a pull cannot change which columns the save writes. */
+sealed interface ItemSheetState {
+    /** A new item, starting in [locationId] (null: No location). */
+    data class New(val locationId: String?) : ItemSheetState
+
+    data class Edit(val item: PantryItemRecord) : ItemSheetState
+}
+
+/** A delete inside its undo window. The row is already hidden and is soft-deleted when the window ends (DESIGN A6). */
+data class PendingItemDelete(val id: String, val name: String) {
+    val message: String get() = "Deleted $name"
+}
+
 /**
- * What D1 and D4 show. [loaded] is false until the first read, so nothing flashes. [rows] are the live locations, defaults
- * first in kind order, then by name.
+ * What D1, D2 and D4 show. [loaded] is false until both the locations and the items were read, so nothing flashes.
+ * [rows] are the live locations, defaults first in kind order, then by name, each with its live item count. [items] are
+ * the live items without those waiting to be deleted. [pending] are the Undo toasts (newest first). [sheet] is the D2
+ * sheet, when open. [today] is the local date the expiry captions are read against.
  */
 data class PantryUiState(
     val rows: List<LocationRow> = emptyList(),
     val loaded: Boolean = false,
     val online: Boolean = true,
+    val items: List<PantryItemRecord> = emptyList(),
+    val pending: List<PendingItemDelete> = emptyList(),
+    val sheet: ItemSheetState? = null,
+    val today: LocalDate = LocalDate.of(1970, 1, 1),
 ) {
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
 }
 
+/** Deletes waiting out their window, and those whose write has begun: no toast and no Undo, row still hidden. */
+private data class Waiting(val pending: List<PendingItemDelete> = emptyList(), val writing: Set<String> = emptySet())
+
 /**
- * DESIGN D1 (location segment) and D4 (Locations). One view model serves both screens, so only one observation of the
- * local rows runs while Pantry settings is open over the overview, and a rename shows on the segment at once. Reads only
- * the local database, so it works offline; every write goes through the outbox in one local transaction and then [kick]s
- * sync. There is no delete: items reference locations (PANT-02). Twins: iOS `PantrySettingsModel`, web `PantrySettings.tsx`.
+ * DESIGN D1 (items and the location segment), D2 (item sheet) and D4 (Locations). One view model serves all three
+ * screens, so only one observation of the local rows runs while Pantry settings is open over the overview, and a rename
+ * shows on the segment at once. Reads only the local database, so it works offline; every write goes through the outbox in
+ * one local transaction and then [kick]s sync. A location cannot be deleted: items reference them. A delete of an item
+ * waits [PantryItems.UNDO_MILLIS] (through [delayer], so tests do not wait in real time) before it is written; Undo inside
+ * the window writes nothing. Twins: iOS `PantrySettingsModel` and `PantryItemsModel`, web `PantryOverview.tsx`.
  */
 class PantryViewModel(
     private val householdId: UUID,
@@ -47,10 +84,21 @@ class PantryViewModel(
     isOnline: StateFlow<Boolean>,
     private val now: () -> Instant = Instant::now,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val delayer: suspend (Long) -> Unit = { delay(it) },
+    private val today: () -> LocalDate = { LocalDate.now() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     /** A write is running: a second tap on Save does nothing. */
     private val busy = AtomicBoolean(false)
+
+    private val waiting = MutableStateFlow(Waiting())
+    private val sheet = MutableStateFlow<ItemSheetState?>(null)
+
+    /** Deletes still inside their window, by item id. A delete leaves this map when it is undone, flushed or written. */
+    private val timers = ConcurrentHashMap<String, Job>()
+
+    /** Ids whose write has begun, so the timer and a flush can never both queue it. */
+    private val committing = ConcurrentHashMap.newKeySet<String>()
 
     /** `null` until the first read of the open household's rows. */
     private val source: Flow<List<LocationRecord>?> = flow {
@@ -58,10 +106,46 @@ class PantryViewModel(
         emitAll(database.locationRows(householdId))
     }
 
+    private val itemSource: Flow<List<PantryItemRecord>?> = flow {
+        emit(null)
+        emitAll(database.pantryItemRows(householdId))
+    }
+
     /** One upstream however many screens collect it; it stops five seconds after the last one goes away. */
-    val state: StateFlow<PantryUiState> = combine(source, isOnline) { records, online ->
-        PantryUiState(rows = Locations.rows(records.orEmpty()), loaded = records != null, online = online)
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value))
+    val state: StateFlow<PantryUiState> = combine(source, itemSource, isOnline, waiting, sheet) { records, stored, online, wait, open ->
+        val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing
+        val items = stored.orEmpty().filter { it.id !in hidden }
+        // An open edit sheet closes when a pull (or anything else) soft-deletes its row; its own delete closed it already.
+        if (stored != null && open is ItemSheetState.Edit && stored.none { it.id == open.item.id }) sheet.compareAndSet(open, null)
+        val counts = items.groupingBy { it.locationId }.eachCount()
+        PantryUiState(
+            rows = Locations.rows(records.orEmpty()).map { it.copy(items = counts[it.id] ?: 0) },
+            loaded = records != null && stored != null,
+            online = online,
+            items = items,
+            pending = wait.pending.filter { it.id !in wait.writing },
+            sheet = open,
+            today = today(),
+        )
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value, today = today()))
+
+    // --- the D2 sheet ---
+
+    /** Opens D2 as `new`, starting in [selected] (the first location in D1 order under All). */
+    fun openNew(selected: String?) {
+        sheet.value = ItemSheetState.New(selected ?: state.value.rows.firstOrNull()?.id)
+    }
+
+    /** Opens D2 for [item], as it is now. */
+    fun open(item: PantryItemRecord) {
+        sheet.value = ItemSheetState.Edit(item)
+    }
+
+    fun closeSheet() {
+        sheet.value = null
+    }
+
+    // --- locations (D4) ---
 
     /**
      * Saves a new location and returns its id, or null when the name is not valid, a write is already running or the
@@ -100,6 +184,101 @@ class PantryViewModel(
         }
     }
 
+    // --- items (D1, D2) ---
+
+    /**
+     * Stores a new item and returns its id, or null when the name is blank, a write is already running or the write
+     * failed (the sheet then stays open with its own message). The item exists locally and in the outbox before this
+     * returns (AC4). The upsert carries no `quantity`: the server owns it.
+     */
+    suspend fun createItem(draft: ItemDraft): String? {
+        if (PantryItems.validate(draft.name) != null) return null
+        if (!busy.compareAndSet(false, true)) return null
+        try {
+            val id = newId()
+            val fields = PantryItems.fields(draft, state.value.rows, today())
+            if (!write { database.createPantryItem(householdId, fields, now(), id) }) return null
+            kick()
+            return id
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /**
+     * Saves an edit against [before], the row as the sheet opened. Only the changed columns are written and queued; an
+     * unchanged save writes nothing and does not kick sync. True when the sheet may close.
+     */
+    suspend fun saveItem(before: PantryItemRecord, draft: ItemDraft): Boolean {
+        if (PantryItems.validate(draft.name) != null) return false
+        val changes = PantryItems.changes(before, PantryItems.fields(draft, state.value.rows, today()))
+        if (changes.isEmpty()) return true
+        if (!busy.compareAndSet(false, true)) return false
+        try {
+            if (!write { database.updatePantryItem(householdId, before.id, changes, now()) }) return false
+            kick()
+            return true
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    // --- delete with undo (DESIGN A6) ---
+
+    /** The row leaves the list now and is soft-deleted after the undo window, unless [undo] comes first. Closes its sheet. */
+    fun delete(item: PantryItemRecord) {
+        sheet.update { open -> if (open is ItemSheetState.Edit && open.item.id == item.id) null else open }
+        // A delete whose write has begun has nothing left to wait for.
+        if (item.id in committing) return
+        // A second delete of the same item replaces the first, so only one write is ever queued.
+        timers.remove(item.id)?.cancel()
+        waiting.update { w -> w.copy(pending = listOf(PendingItemDelete(item.id, item.name)) + w.pending.filter { it.id != item.id }) }
+        // Lazy, so the job is registered before it can run (a dispatcher that runs it at once would otherwise finish first).
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            delayer(PantryItems.UNDO_MILLIS)
+            // A cancelled wait (Undo, flush, a second delete) must not write, whatever the injected delayer did.
+            ensureActive()
+            timers.remove(item.id)
+            commit(item.id)
+        }
+        timers[item.id] = job
+        job.start()
+    }
+
+    /** Undo inside the window: nothing was written. Once the window ends the write has begun and Undo is gone. */
+    fun undo(id: String) {
+        val job = timers.remove(id) ?: return
+        job.cancel()
+        waiting.update { w -> w.copy(pending = w.pending.filter { it.id != id }) }
+    }
+
+    /** Leaving the screen or the app writes what is still waiting rather than dropping it. */
+    fun flush() {
+        val ids = waiting.value.pending.map { it.id }.filter { it in timers }
+        if (ids.isEmpty()) return
+        ids.forEach { timers.remove(it)?.cancel() }
+        scope.launch { ids.forEach { commit(it) } }
+    }
+
+    private suspend fun commit(id: String) {
+        if (!committing.add(id)) return
+        try {
+            // A write that has started finishes even when the view model is cleared right after a flush (back out of the app).
+            val wrote = withContext(NonCancellable) {
+                waiting.update { w -> w.copy(writing = w.writing + id) }
+                // Scoped to this household: after a switch the registry refuses it and nothing is touched.
+                val stored = write { database.deletePantryItem(householdId, id, now()) }
+                // The row stays hidden until the write is done, so it never flickers back.
+                waiting.update { w -> w.copy(pending = w.pending.filter { it.id != id }, writing = w.writing - id) }
+                stored
+            }
+            if (wrote) kick()
+        } finally {
+            committing.remove(id)
+        }
+    }
+
+    /** Runs a local write; false when it could not be stored. Only a save in the sheet shows that, so the timer path swallows it. */
     private suspend fun write(block: suspend () -> Unit): Boolean = withContext(NonCancellable) {
         try {
             block()
