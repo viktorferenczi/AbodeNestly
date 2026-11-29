@@ -3,18 +3,22 @@ import type { PantryItem } from '@abodenestly/contract';
 import { Link, useSearchParams } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { useSync } from '../sync/SyncEngine.ts';
+import { SEARCH_DEBOUNCE_MS } from '../core/Search.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
 import { ListRow } from '../ui/ListRow.tsx';
+import { SearchField } from '../ui/SearchField.tsx';
 import { UndoToast } from '../ui/UndoToast.tsx';
+import { useDebounced } from '../ui/useDebounced.ts';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { addOne, createItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, updateItem, consumeOne } from './Items.ts';
+import { filterItems } from './PantryFilter.ts';
 import { locationRows } from './Locations.ts';
 import { PantryItemSheet } from './PantryItemSheet.tsx';
 import { PantryQuantityStepper } from './PantryQuantityStepper.tsx';
 import { useDeferredFinish } from './useDeferredFinish.ts';
 import styles from './Pantry.module.css';
 
-// DESIGN D1, location part only (PANT-01). Items, chips, search and quick add arrive with PANT-02, -05 and -06.
+// DESIGN D1: location segment, search (PANT-06) and the items. Category grouping waits for PANT-08.
 export function PantryOverview() {
   const { status, db, household, modules } = useHousehold();
   const householdId = household?.id;
@@ -26,6 +30,11 @@ export function PantryOverview() {
   const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; item: PantryItem } | null>(null);
   // One row's stepper is open at a time (DESIGN D1).
   const [openId, setOpenId] = useState<string | null>(null);
+  // The typed text starts from ?q= so a reload keeps the search; the debounced copy filters and is mirrored back to ?q=.
+  const [text, setText] = useState(() => params.get('q') ?? '');
+  const debounced = useDebounced(text, SEARCH_DEBOUNCE_MS);
+  // Clearing applies at once; typing waits for the debounce.
+  const query = text === '' ? '' : debounced.trim();
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
@@ -58,6 +67,20 @@ export function PantryOverview() {
     if (gone) setSheet(null);
   }, [gone]);
 
+  useEffect(() => {
+    const next = text === '' ? '' : debounced.trim();
+    if (next === (params.get('q') ?? '')) return;
+    setParams(
+      (cur) => {
+        const out = new URLSearchParams(cur);
+        if (next) out.set('q', next);
+        else out.delete('q');
+        return out;
+      },
+      { replace: true },
+    );
+  }, [text, debounced, params, setParams]);
+
   const visible = useMemo(() => {
     if (!data) return null;
     const hidden = new Set(pending.map((p) => p.id));
@@ -69,14 +92,23 @@ export function PantryOverview() {
   // An id that no longer names a live location (deleted elsewhere, or a stale link) falls back to All.
   const asked = params.get('location');
   const selected = rows.some((r) => r.id === asked) ? asked : null;
-  const groups = itemRows(visible, data.locations, selected);
+  const groups = itemRows(filterItems(visible, query), data.locations, selected);
   const hasItems = visible.some((i) => i.deleted_at == null);
   const today = todayISO();
   const selectedName = rows.find((r) => r.id === selected)?.name;
 
   const defer = (entry: { id: string; name: string }) => deferFinish({ ...entry, reason: 'discarded' });
   const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
-  const pick = (id: string | null) => setParams(id ? { location: id } : {}, { replace: true });
+  const pick = (id: string | null) =>
+    setParams(
+      (cur) => {
+        const out = new URLSearchParams(cur);
+        if (id) out.set('location', id);
+        else out.delete('location');
+        return out;
+      },
+      { replace: true },
+    );
   const segments = [{ id: null as string | null, name: 'All' }, ...rows];
 
   // WAI-ARIA radio group: roving tabindex, arrows move and select, Home/End jump to the ends.
@@ -131,10 +163,15 @@ export function PantryOverview() {
           </button>
         ))}
       </div>
+      {hasItems ? <SearchField value={text} onChange={setText} label="Search pantry" placeholder="Search pantry" /> : null}
       {!hasItems ? (
         <EmptyState title="Add what's in your fridge" text="Keep track of what you have at home, and what is about to run out." />
       ) : groups.length === 0 || groups.every((g) => g.items.length === 0) ? (
-        <EmptyState title={`Nothing in ${selectedName ?? 'this place'} yet`} text="Add an item here, or pick another place." />
+        query ? (
+          <EmptyState title={`No items match "${query}"`} text="Try another name or place." />
+        ) : (
+          <EmptyState title={`Nothing in ${selectedName ?? 'this place'} yet`} text="Add an item here, or pick another place." />
+        )
       ) : (
         groups.map((g) => (
           <section key={g.id ?? 'none'} className={styles.section} aria-label={g.name}>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { useDebounced } from '../ui/useDebounced.ts';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { useHousehold } from './household/HouseholdProvider.tsx';
 import {
@@ -15,16 +16,6 @@ import {
 import styles from './Search.module.css';
 
 export const SEARCH_DEBOUNCE_MS = 150;
-
-// No debounce library is allowed (SPEC §3), so this is a plain timer effect.
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return debounced;
-}
 
 // DESIGN B8. Reads only the local database, so it works offline; tables of disabled modules are not queried.
 export function Search() {
