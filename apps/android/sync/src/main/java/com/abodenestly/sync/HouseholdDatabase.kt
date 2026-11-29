@@ -103,12 +103,30 @@ data class ListItemEntity(
     @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
-@Entity(tableName = "pantry_item", indices = [Index(value = ["household_id"])])
+/**
+ * The server's `pantry_item` columns (PANT-02, widened in v8 like [LocationEntity]); every added column is nullable, so rows
+ * written before v8 read null until a pull replaces them. `quantity` is read-only here: it is never sent (see [NEVER_SENT]).
+ * Dates are `YYYY-MM-DD` text, as the server's `date` columns.
+ */
+@Entity(tableName = "pantry_item", indices = [Index(value = ["household_id"]), Index(value = ["household_id", "location_id"])])
 data class PantryItemEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "household_id") val householdId: String,
     val name: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "location_id") val locationId: String? = null,
+    @ColumnInfo(name = "category_id") val categoryId: String? = null,
+    val quantity: Double? = null,
+    val unit: String? = null,
+    @ColumnInfo(name = "low_threshold") val lowThreshold: Double? = null,
+    @ColumnInfo(name = "auto_add") val autoAdd: Boolean? = null,
+    val barcode: String? = null,
+    @ColumnInfo(name = "added_at") val addedAt: String? = null,
+    @ColumnInfo(name = "expires_at") val expiresAt: String? = null,
+    val note: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
 @Entity(tableName = "recipe", indices = [Index(value = ["household_id"])])
@@ -751,6 +769,36 @@ val MIGRATION_6_7_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v8 (PANT-02): widens `pantry_item` to the server columns, adds the `(household_id, location_id)` index the location
+ * counts read, and resets the pull cursor (same rule as v6), so the items already on the server are pulled again with
+ * their new columns. Twin: web and iOS v8.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_7_8_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/8.json.
+val MIGRATION_7_8_SQL = listOf(
+    "ALTER TABLE `pantry_item` ADD COLUMN `location_id` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `category_id` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `quantity` REAL",
+    "ALTER TABLE `pantry_item` ADD COLUMN `unit` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `low_threshold` REAL",
+    "ALTER TABLE `pantry_item` ADD COLUMN `auto_add` INTEGER",
+    "ALTER TABLE `pantry_item` ADD COLUMN `barcode` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `added_at` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `expires_at` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `note` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `created_at` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `updated_at` TEXT",
+    "ALTER TABLE `pantry_item` ADD COLUMN `sync_seq` INTEGER",
+    "CREATE INDEX IF NOT EXISTS `index_pantry_item_household_id_location_id` ON `pantry_item` (`household_id`, `location_id`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -759,7 +807,7 @@ val MIGRATION_6_7_SQL = listOf(
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
         ItemPriceEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

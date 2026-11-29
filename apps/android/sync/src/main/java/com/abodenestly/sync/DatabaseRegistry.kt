@@ -483,6 +483,17 @@ open class DatabaseRegistry(
     }
 
     /**
+     * The household's live pantry items (PANT-02), re-emitted when one changes. Follows the open database like
+     * [locationRows]; nothing is emitted while [id] is not the open household.
+     */
+    fun pantryItemRows(id: UUID): Flow<List<PantryItemRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        // The database may close under the collector during a switch.
+        else db.search().pantryItems(id.toString()).map { rows -> rows.map { PantryItemRecord.of(it) } }.catch { }
+    }
+
+    /**
      * What the C2 list detail shows: the list, its live items, the household's item history and the list's store name,
      * re-emitted when any of them changes. Follows the open database like [observeListOverview]; nothing is emitted
      * while [householdId] is not the open household.
@@ -549,7 +560,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 

@@ -17,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. */
+/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyncMigrationTest {
@@ -101,5 +101,48 @@ class SyncMigrationTest {
         assertEquals("1.2", price.price.toPlainString())
         assertEquals("2026-11-03T10:00:00.000Z", price.seenAt)
         assertEquals(1L, registry.readCursor())
+    }
+
+    @Test
+    fun `7 to 8 widens pantry_item, keeps its row and the outbox and resets the cursor`() = runBlocking {
+        // A real version-7 file, built from the committed schema export.
+        val v7 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/7.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v7["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO pantry_item (id, household_id, name) VALUES ('p1', '$household', 'Rice')")
+            db.execSQL("INSERT INTO outbox (id, table_name, op, row_id, data, client_ts) VALUES ('m1', 'location', 'upsert', 'l1', '{}', 't')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 7")
+        }
+
+        registry.open(household) // Room runs MIGRATION_7_8 and validates the result against the v8 entities.
+        val row = registry.pantryItemRows(household).first().single()
+        assertEquals("Rice", row.name)
+        // The new columns read as unset until a pull replaces the row: no location, quantity 1, no date.
+        assertEquals(PantryItemRecord("p1", "Rice", null, 1.0, null, "", null, null), row)
+        assertEquals(1, registry.pendingCount(household))
+        assertEquals(0L, registry.readCursor())
+        // A pulled row with the new columns lands (Room has already checked the table and its two indexes against the v8 entity).
+        registry.applyPull(household, SyncPullPage(cursor = 5, changes = mapOf("pantry_item" to listOf(kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("p1"))
+            put("household_id", JsonPrimitive(household.toString()))
+            put("name", JsonPrimitive("Rice"))
+            put("location_id", JsonPrimitive("l1"))
+            put("quantity", JsonPrimitive(3))
+            put("auto_add", JsonPrimitive(true))
+            put("expires_at", JsonPrimitive("2026-12-03"))
+        }))))
+        val pulled = registry.pantryItemRows(household).first().single()
+        assertEquals("l1", pulled.locationId)
+        assertEquals(3.0, pulled.quantity, 0.0)
+        assertEquals("2026-12-03", pulled.expiresAt)
+        assertEquals(5L, registry.readCursor())
     }
 }
