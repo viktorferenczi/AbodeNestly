@@ -22,12 +22,15 @@ private final class HistoryHarness {
 
     /// `movements` are pulled rows: (id, minutes after `base`, delta, reason, actor).
     init(_ movements: [(String, Int, Double, String, UUID?)] = [], me: UUID? = nil) async throws {
-        db = try await openSyncDatabase(household)
+        let householdId = household
+        let householdKey = household.uuidString.lowercased()
+        let itemKey = item.id.uuidString.lowercased()
+        db = try await openSyncDatabase(householdId)
         let rows = movements.map { m -> [String: JSONValue] in
             let when = (base.addingTimeInterval(Double(m.1) * 60)).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: .gmt))
             return [
-                "id": .string(m.0), "household_id": .string(household.uuidString.lowercased()),
-                "pantry_item_id": .string(item.id.uuidString.lowercased()), "delta": .double(m.2), "reason": .string(m.3),
+                "id": .string(m.0), "household_id": .string(householdKey),
+                "pantry_item_id": .string(itemKey), "delta": .double(m.2), "reason": .string(m.3),
                 "actor_id": m.4.map { JSONValue.string($0.uuidString.lowercased()) } ?? .null, "created_at": .string(when),
                 "sync_seq": .int(m.1),
             ]
