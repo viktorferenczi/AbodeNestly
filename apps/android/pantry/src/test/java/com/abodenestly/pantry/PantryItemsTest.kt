@@ -457,4 +457,30 @@ class PantryItemsTest {
         assertEquals(1, registry.pantryItemRows(household).first().size)
         assertEquals(0, outbox().size)
     }
+
+    @Test
+    fun `PANT-02 a delete still inside its window is committed to its household when the flush runs before the switch`() = runBlocking<Unit> {
+        val other = uuid(2)
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedItem(registry, hid, "p1", "Milk", locationId = "l1")
+        val flushes = com.abodenestly.ui.PendingFlushes()
+        val vm = viewModel().ready()
+        flushes.pantry = { vm.flushNow() }
+        awaitUntil { vm.state.value.items.size == 1 }
+        vm.delete(vm.state.value.items.single())
+        awaitUntil { vm.state.value.pending.size == 1 }
+
+        // What the app shell does: await the flush, then open the next household.
+        flushes.run()
+        // flushNow returns only after the local write: no polling needed.
+        assertEquals(listOf("delete"), outbox().map { it.op })
+        registry.open(other)
+
+        assertEquals(0, outbox().size)
+        assertTrue(vm.state.value.pending.isEmpty())
+        registry.open(household)
+        assertEquals(listOf("delete"), outbox().map { it.op })
+        assertTrue(registry.pantryItemRows(household).first().isEmpty())
+    }
 }

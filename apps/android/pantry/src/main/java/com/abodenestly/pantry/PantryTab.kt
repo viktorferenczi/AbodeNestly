@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
+import com.abodenestly.ui.LocalPendingFlushes
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
@@ -33,6 +35,14 @@ fun PantryTab(
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
     val pantry: PantryViewModel = viewModel(key = "pantry.locations.$householdId") {
         PantryViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+    }
+    // The household switch awaits this before it opens the next household's file, so a delete waiting out its undo window
+    // is written to this household and not dropped. The ON_STOP and dispose flush in the overview stays as the fallback.
+    val flushes = LocalPendingFlushes.current
+    DisposableEffect(pantry, flushes) {
+        val hook: suspend () -> Unit = { pantry.flushNow() }
+        flushes?.pantry = hook
+        onDispose { if (flushes != null && flushes.pantry === hook) flushes.pantry = null }
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     // The selected location, saved with the instance state so it survives process death ("" is All).

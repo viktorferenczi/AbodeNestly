@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -239,7 +240,7 @@ class PantryViewModel(
             // A cancelled wait (Undo, flush, a second delete) must not write, whatever the injected delayer did.
             ensureActive()
             timers.remove(item.id)
-            commit(item.id)
+            commit(item.id, kickAfter = true)
         }
         timers[item.id] = job
         job.start()
@@ -252,16 +253,31 @@ class PantryViewModel(
         waiting.update { w -> w.copy(pending = w.pending.filter { it.id != id }) }
     }
 
-    /** Leaving the screen or the app writes what is still waiting rather than dropping it. */
+    /** Leaving the screen or the app writes what is still waiting rather than dropping it. Fire and forget; see [flushNow]. */
     fun flush() {
-        val ids = waiting.value.pending.map { it.id }.filter { it in timers }
-        if (ids.isEmpty()) return
-        ids.forEach { timers.remove(it)?.cancel() }
-        scope.launch { ids.forEach { commit(it) } }
+        scope.launch { flushNow() }
     }
 
-    private suspend fun commit(id: String) {
-        if (!committing.add(id)) return
+    /**
+     * Writes every delete still inside its window and returns once the local writes are done (the kick that follows runs
+     * on its own, so a slow network never holds the caller). The household switch awaits this before it opens the next
+     * household's file: a delete that waited for the timer past the switch would find its own household closed and be
+     * dropped. A delete whose write has already begun is waited for rather than started twice.
+     */
+    suspend fun flushNow() {
+        val ids = waiting.value.pending.map { it.id }
+        ids.forEach { timers.remove(it)?.cancel() }
+        val wrote = ids.map { id -> commit(id) }
+        if (wrote.any { it }) scope.launch { kick() }
+    }
+
+    /** True when this call wrote the delete (so the caller kicks); false when it was already being written, or failed. */
+    private suspend fun commit(id: String, kickAfter: Boolean = false): Boolean {
+        if (!committing.add(id)) {
+            // The timer got there first: wait for its write instead of racing it.
+            waiting.first { w -> id !in w.writing && w.pending.none { it.id == id } }
+            return false
+        }
         try {
             // A write that has started finishes even when the view model is cleared right after a flush (back out of the app).
             val wrote = withContext(NonCancellable) {
@@ -272,7 +288,8 @@ class PantryViewModel(
                 waiting.update { w -> w.copy(pending = w.pending.filter { it.id != id }, writing = w.writing - id) }
                 stored
             }
-            if (wrote) kick()
+            if (wrote && kickAfter) kick()
+            return wrote
         } finally {
             committing.remove(id)
         }

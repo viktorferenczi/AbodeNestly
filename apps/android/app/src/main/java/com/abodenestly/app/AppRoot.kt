@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,8 +87,10 @@ import com.abodenestly.core.signin.SignInScreen
 import com.abodenestly.core.signin.SignInViewModel
 import com.abodenestly.core.welcome.WelcomeScreen
 import com.abodenestly.core.welcome.WelcomeViewModel
+import com.abodenestly.ui.LocalPendingFlushes
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.NetworkMonitor
+import com.abodenestly.ui.PendingFlushes
 import com.abodenestly.ui.Tokens
 import com.abodenestly.ui.TopBar
 import java.util.UUID
@@ -116,18 +119,26 @@ fun AppRoot(
     val online by network.isOnline.collectAsState()
     val inForeground by foreground.collectAsState()
     // Edge-to-edge is on (targetSdk 35): the background runs under the system bars, the content stays clear of them.
+    // Pending undo-window writes are committed before a household switch (see PendingFlushes).
+    val flushes = remember { PendingFlushes() }
+    val switchTo: suspend (UUID, Boolean) -> Unit = { id, settings ->
+        flushes.run()
+        session.switchTo(id, settings)
+    }
+    CompositionLocalProvider(LocalPendingFlushes provides flushes) {
     Box(Modifier.fillMaxSize().background(LocalTokens.current.bg).safeDrawingPadding()) {
         when (state.status) {
             SessionStatus.Loading -> Box(Modifier.fillMaxSize().testTag("session.loading"))
             SessionStatus.SignedOut -> SignInScreen(signIn, isOnline = online)
             SessionStatus.SignedIn -> SignedInShell(
                 state, welcome, api, lastHousehold, membersCache, householdCache, webBaseUrl, profileDeps, database, householdsCache, sync, recentSearches, network.isOnline, realtime, inForeground,
-                onSwitch = session::switchTo, onSelectTab = session::selectTab, onSettingsShown = session::settingsShown,
+                onSwitch = switchTo, onSelectTab = session::selectTab, onSettingsShown = session::settingsShown,
                 meId = session.userId, email = session.email, isOnline = online, onRetry = session::retry, onSignOut = session::signOut,
                 onLeft = session::leftHousehold, onHouseholdChanged = session::updateHousehold,
                 onProfileChanged = session::updateProfile,
             )
         }
+    }
     }
 }
 
