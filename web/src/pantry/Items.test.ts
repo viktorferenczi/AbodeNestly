@@ -204,6 +204,26 @@ describe('PANT-03: quick plus and minus', () => {
     await db.close();
   });
 
+  it('PANT-03: two consumeOne calls fired together at q = 1 write exactly one delta', async () => {
+    const db = await seedItem(1);
+    const onQueued = vi.fn();
+    const results = await Promise.all([consumeOne(db, { ...deps, onQueued }, 'i1'), consumeOne(db, { ...deps, onQueued }, 'i1')]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await outboxOf(db)).toHaveLength(1);
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
+    expect(onQueued).toHaveBeenCalledTimes(1);
+    await db.close();
+  });
+
+  it('PANT-03: q = 1.3 consumed twice queues -1 then -0.3 and leaves 0, with no float drift', async () => {
+    const db = await seedItem(1.3);
+    await consumeOne(db, deps, 'i1');
+    await consumeOne(db, deps, 'i1');
+    expect((await outboxOf(db)).map((r) => r.data?.delta)).toEqual([-1, -0.3]);
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
+    await db.close();
+  });
+
   it('minus from 0.5 is -0.5 (to 0, not below), and at 0 it writes nothing', async () => {
     const db = await seedItem(0.5);
     await consumeOne(db, deps, 'i1');

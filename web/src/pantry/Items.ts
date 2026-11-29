@@ -1,7 +1,7 @@
 import type { PantryItem } from '@abodenestly/contract';
 import { formatExpiry } from '../core/InviteSheet.ts';
 import { nameKey } from '../lib/nameKey.ts';
-import { quantityText } from '../lib/quantity.ts';
+import { quantityText, round3 } from '../lib/quantity.ts';
 import type { HouseholdDb } from '../sync/db.ts';
 import { mutate, type MutateDeps } from '../sync/outbox.ts';
 import { itemsIn, locationRows } from './Locations.ts';
@@ -174,21 +174,38 @@ export async function updateItem(db: HouseholdDb, deps: Partial<MutateDeps>, bef
 }
 
 /**
+ * Runs `fn` in one 'rw' transaction over pantry_item and outbox, so a read and the write it decides are atomic.
+ * mutate()'s own commit transaction (same tables, 'rw') nests inside. Its onQueued is held back until the outer
+ * transaction has committed, so the sync kick never sees an uncommitted outbox.
+ */
+async function atomically<T>(db: HouseholdDb, deps: Partial<MutateDeps>, fn: (inner: Partial<MutateDeps>) => Promise<T>): Promise<T> {
+  let queued = false;
+  const result = await db.transaction('rw', db.pantry_item, db.outbox, () => fn({ ...deps, onQueued: () => void (queued = true) }));
+  if (queued) deps.onQueued?.();
+  return result;
+}
+
+/**
  * Minus on a row (DESIGN D1): one unit as `used`, but never more than is left, so 0.5 goes to 0 and not below.
+ * The read and the write share one transaction, so two quick taps cannot both spend the last unit.
  * Returns false (and writes nothing) at 0 or less.
  */
-export async function consumeOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<boolean> {
-  const q = (await db.pantry_item.get(id))?.quantity ?? 0;
-  if (q <= 0) return false;
-  await mutate(db, deps).delta(id, -Math.min(1, q), 'used');
-  return true;
+export function consumeOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<boolean> {
+  return atomically(db, deps, async (inner) => {
+    const q = (await db.pantry_item.get(id))?.quantity ?? 0;
+    if (q <= 0) return false;
+    await mutate(db, inner).delta(id, -round3(Math.min(1, q)), 'used');
+    return true;
+  });
 }
 
 /** Plus on a row: one unit as `added`. */
 export const addOne = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => mutate(db, deps).delta(id, 1, 'added');
 
 /** Delete: what is left is `discarded` first (none when nothing is), then the soft delete, in one transaction. */
-export async function deleteItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<void> {
-  const q = (await db.pantry_item.get(id))?.quantity ?? 0;
-  await mutate(db, deps).removeWithDelta(id, q > 0 ? -q : 0, 'discarded');
+export function deleteItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<void> {
+  return atomically(db, deps, async (inner) => {
+    const q = (await db.pantry_item.get(id))?.quantity ?? 0;
+    await mutate(db, inner).removeWithDelta(id, q > 0 ? -round3(q) : 0, 'discarded');
+  });
 }

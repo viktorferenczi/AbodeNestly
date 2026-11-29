@@ -1,4 +1,5 @@
 import type { Mutation, MovementReason, SyncTable } from '@abodenestly/contract';
+import { round3 } from '../lib/quantity.ts';
 import type { HouseholdDb, OutboxRow } from './db.ts';
 
 /** Columns the server writes itself (SPEC §6.2); they never travel in an upsert's `data`. Mirrors api/_lib/sync/tables.ts. */
@@ -65,7 +66,7 @@ export function mutate(db: HouseholdDb, overrides: Partial<MutateDeps> = {}) {
   });
   const applyDelta = (id: string, delta: number) =>
     db.table('pantry_item').where('id').equals(id).modify((r: { quantity?: number }) => {
-      r.quantity = (r.quantity ?? 0) + delta;
+      r.quantity = round3((r.quantity ?? 0) + delta);
     });
 
   return {

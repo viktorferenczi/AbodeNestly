@@ -1,3 +1,4 @@
+// E2E-PANT-1 (PANT-03 part; the list-line step waits for X1-web) has its online spec in PANT-03-stepper.spec.ts; this file covers the offline path.
 import { expect, test } from '@playwright/test';
 import { adminClient, createUser, deleteUser, signInWithMagicLink, type E2eUser } from './helpers/auth.ts';
 import { outboxCount, outboxFailedCount } from './helpers/outbox.ts';
