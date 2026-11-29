@@ -275,6 +275,7 @@ class PantryItemComposeTest {
         assertFalse(exists("itemsheet.expired"))
         // An existing expiry can be cleared.
         assertTrue(exists("itemsheet.expires.clear"))
+        rule.onNodeWithTag("itemsheet.expires.clear").assert(hasContentDescription("Clear Expires"))
     }
 
     @Test

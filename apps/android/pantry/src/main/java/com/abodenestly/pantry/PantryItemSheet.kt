@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -266,12 +267,14 @@ private fun DateRow(label: String, value: String, tag: String, onPick: () -> Uni
         Text(label, color = tokens.text, modifier = Modifier.weight(1f))
         TextButton(
             onClick = onPick,
-            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag(tag),
+            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag(tag)
+                .semantics { contentDescription = "$label, $value" },
         ) { Text(value, color = tokens.accent) }
         if (onClear != null) {
             TextButton(
                 onClick = onClear,
-                modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("$tag.clear"),
+                modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("$tag.clear")
+                    .semantics { contentDescription = "Clear $label" },
             ) { Text("Clear", color = tokens.accent) }
         }
     }

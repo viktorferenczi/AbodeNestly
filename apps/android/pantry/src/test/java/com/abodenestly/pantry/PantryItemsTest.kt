@@ -483,4 +483,24 @@ class PantryItemsTest {
         assertEquals(listOf("delete"), outbox().map { it.op })
         assertTrue(registry.pantryItemRows(household).first().isEmpty())
     }
+
+    @Test
+    fun `PANT-02 cancelling the caller during a flush still writes every waiting delete`() = runBlocking<Unit> {
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedItem(registry, hid, "p1", "Milk", locationId = "l1")
+        seedItem(registry, hid, "p2", "Eggs", locationId = "l1")
+        val vm = viewModel().ready()
+        awaitUntil { vm.state.value.items.size == 2 }
+        vm.state.value.items.forEach { vm.delete(it) }
+        awaitUntil { vm.state.value.pending.size == 2 }
+
+        val flushing = scope.launch { vm.flushNow() }
+        flushing.cancel()
+        flushing.join()
+        awaitUntil { vm.state.value.pending.isEmpty() }
+
+        assertEquals(listOf("delete", "delete"), outbox().map { it.op })
+        assertTrue(registry.pantryItemRows(household).first().isEmpty())
+    }
 }

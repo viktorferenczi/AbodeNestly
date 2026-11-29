@@ -267,7 +267,8 @@ class PantryViewModel(
     suspend fun flushNow() {
         val ids = waiting.value.pending.map { it.id }
         ids.forEach { timers.remove(it)?.cancel() }
-        val wrote = ids.map { id -> commit(id) }
+        // Cancelling the caller (or the scope) mid-flush must not leave the rest of the deletes unwritten.
+        val wrote = withContext(NonCancellable) { ids.map { id -> commit(id) } }
         if (wrote.any { it }) scope.launch { kick() }
     }
 
