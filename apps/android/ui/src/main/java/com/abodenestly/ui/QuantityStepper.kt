@@ -37,13 +37,16 @@ object QuantityText {
 
     private val NUMBER = Regex("[0-9]+([.,][0-9]+)?")
 
-    /** Blank, or a number above 0 with at most 3 decimals; a comma works as the decimal mark. */
-    fun parse(text: String): Parse {
+    /**
+     * Blank, or a number above 0 with at most 3 decimals; a comma works as the decimal mark. [allowZero] (the low-stock
+     * threshold, where 0 means "low when out") also accepts 0.
+     */
+    fun parse(text: String, allowZero: Boolean = false): Parse {
         val t = text.trim()
         if (t.isEmpty()) return Parse.Blank
         if (!NUMBER.matches(t)) return Parse.Invalid
         val number = BigDecimal(t.replace(',', '.'))
-        if (number.signum() <= 0 || number.stripTrailingZeros().scale() > 3) return Parse.Invalid
+        if ((!allowZero && number.signum() <= 0) || number.stripTrailingZeros().scale() > 3) return Parse.Invalid
         val value = number.toDouble()
         return if (value.isFinite()) Parse.Valid(value) else Parse.Invalid
     }
@@ -54,39 +57,53 @@ object QuantityText {
         return BigDecimal.valueOf(quantity).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     }
 
-    /** Stepper arithmetic on the field text: + on empty gives 1, - from 1 or below clears. Unparseable text stays as it is. */
-    fun step(text: String, direction: Int): String {
-        val current = when (val p = parse(text)) {
+    /**
+     * Stepper arithmetic on the field text: + on empty gives 1, - from 1 or below clears. Unparseable text stays as it is.
+     * With [allowZero], "0" is a value: + gives 1, - from 1 gives 0, and - from 0 clears.
+     */
+    fun step(text: String, direction: Int, allowZero: Boolean = false): String {
+        val current = when (val p = parse(text, allowZero)) {
             Parse.Invalid -> return text
             Parse.Blank -> null
             is Parse.Valid -> p.value
         }
         if (direction >= 0) return format((current ?: 0.0) + 1)
-        if (current == null || current - 1 <= 0) return ""
-        return format(current - 1)
+        if (current == null) return ""
+        if (allowZero) return if (current <= 0.0) "" else format(maxOf(current - 1, 0.0))
+        return if (current - 1 <= 0) "" else format(current - 1)
     }
 }
 
 /**
  * DESIGN A6 Stepper: - value + . The value is an editable decimal field, so 0.5 kg works; the caller owns the text.
- * Tapping steps once (no long-press repeat on Android). Pantry reuses it.
+ * Tapping steps once (no long-press repeat on Android). Pantry reuses it. [label] names the field and both buttons
+ * ("Decrease low stock threshold"), so TalkBack says which field; [allowZero] makes 0 a value (the low-stock threshold).
+ * Both default to Shopping's quantity behaviour.
  */
 @Composable
-fun QuantityStepper(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false) {
+fun QuantityStepper(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    label: String = "Quantity",
+    allowZero: Boolean = false,
+) {
     val tokens = LocalTokens.current
+    val noun = label.replaceFirstChar { it.lowercase() }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StepButton("-", "Decrease quantity", "stepper.minus") { onValueChange(QuantityText.step(value, -1)) }
+        StepButton("-", "Decrease $noun", "stepper.minus") { onValueChange(QuantityText.step(value, -1, allowZero)) }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.widthIn(min = 96.dp).heightIn(min = Tokens.MinTouchTarget).testTag("stepper.field"),
-            label = { Text("Quantity") },
+            label = { Text(label) },
             singleLine = true,
             isError = isError,
             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center, color = tokens.text),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
-        StepButton("+", "Increase quantity", "stepper.plus") { onValueChange(QuantityText.step(value, 1)) }
+        StepButton("+", "Increase $noun", "stepper.plus") { onValueChange(QuantityText.step(value, 1, allowZero)) }
     }
 }
 

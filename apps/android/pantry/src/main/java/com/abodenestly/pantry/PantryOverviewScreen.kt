@@ -61,12 +61,13 @@ internal typealias ItemSheetSlot = @Composable (
     onSave: suspend (ItemDraft) -> Boolean,
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
+    shoppingOn: Boolean,
 ) -> Unit
 
 /**
  * DESIGN D1 (PANT-01, PANT-02): the Pantry tab root, with the D2 item sheet over it. [stored] is the saved selection (a
  * location id, or "" for All); an id that names no live location falls back to All. The summary chips, search and quick
- * add arrive with PANT-05 and -06.
+ * add arrive with PANT-05 and -06. [shoppingOn] is the household's Shopping module flag: the D2 auto-add switch shows only then.
  */
 @Composable
 fun PantryOverviewScreen(
@@ -75,9 +76,10 @@ fun PantryOverviewScreen(
     onSelect: (String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    shoppingOn: Boolean = false,
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier) { sheet, places, today, onSave, onDelete, onClose ->
-        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose)
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn) { sheet, places, today, onSave, onDelete, onClose, shopping ->
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping)
     }
 }
 
@@ -88,6 +90,7 @@ internal fun PantryOverviewHost(
     onSelect: (String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    shoppingOn: Boolean = false,
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -118,6 +121,7 @@ internal fun PantryOverviewHost(
                 },
                 (open as? ItemSheetState.Edit)?.let { edit -> { viewModel.delete(edit.item) } },
                 viewModel::closeSheet,
+                shoppingOn,
             )
         }
     }

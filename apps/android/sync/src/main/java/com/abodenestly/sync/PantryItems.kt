@@ -8,8 +8,8 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * A live `pantry_item` row as D1 and D2 read it (PANT-02). Category, threshold, barcode and photo arrive with PANT-04,
- * -08, -09 and -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns. Local projection, not a contract entity
+ * A live `pantry_item` row as D1 and D2 read it (PANT-02). Category, barcode and photo arrive with PANT-08, -09 and
+ * -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns. Local projection, not a contract entity
  * (same as [LocationRecord]).
  */
 data class PantryItemRecord(
@@ -23,11 +23,16 @@ data class PantryItemRecord(
     val addedAt: String,
     val expiresAt: String?,
     val note: String?,
+    /** At or under this quantity the item is low (PANT-04); null is no threshold, never low. */
+    val lowThreshold: Double? = null,
+    /** Whether a low item goes on the shopping list by itself (X1). A row not pulled since v8 reads the server default, true. */
+    val autoAdd: Boolean = true,
 ) {
     companion object {
         fun of(e: PantryItemEntity) = PantryItemRecord(
             id = e.id, name = e.name, locationId = e.locationId, quantity = e.quantity ?: 1.0, unit = e.unit,
             addedAt = e.addedAt.orEmpty(), expiresAt = e.expiresAt, note = e.note,
+            lowThreshold = e.lowThreshold, autoAdd = e.autoAdd ?: true,
         )
     }
 }
@@ -40,6 +45,8 @@ data class PantryItemFields(
     val addedAt: String,
     val expiresAt: String?,
     val note: String?,
+    val lowThreshold: Double? = null,
+    val autoAdd: Boolean = true,
 )
 
 // Writes (SPEC §6.1): the local row and the outbox row in one transaction. Callers kick sync.
@@ -47,7 +54,7 @@ data class PantryItemFields(
 /**
  * Creates an item and queues its upsert. The upsert carries no `quantity` ([NEVER_SENT] strips it: the server rejects a
  * push that names it and fills in its default of 1), so the local row shows 1 until the next pull brings the real value.
- * `auto_add` is the schema default, true. The server owns `updated_at` and `sync_seq`, so the local row carries
+ * The threshold and `auto_add` come from [fields] (null and true by default). The server owns `updated_at` and `sync_seq`, so the local row carries
  * placeholders until the next pull replaces it. Returns [id]. Throws [DatabaseNotOpenException] for another household.
  */
 suspend fun DatabaseRegistry.createPantryItem(
@@ -67,8 +74,8 @@ suspend fun DatabaseRegistry.createPantryItem(
         put("expires_at", text(fields.expiresAt))
         put("note", text(fields.note))
         put("category_id", JsonNull)
-        put("low_threshold", JsonNull)
-        put("auto_add", JsonPrimitive(true))
+        put("low_threshold", fields.lowThreshold?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("auto_add", JsonPrimitive(fields.autoAdd))
         put("barcode", JsonNull)
         put("quantity", JsonPrimitive(1)) // local only: never sent
         put("deleted_at", JsonNull)

@@ -199,12 +199,12 @@ class PantryViewModel(
     // --- items (D1, D2) ---
 
     /**
-     * Stores a new item and returns its id, or null when the name is blank, a write is already running or the write
+     * Stores a new item and returns its id, or null when the name is blank, the threshold is not a number, a write is already running or the write
      * failed (the sheet then stays open with its own message). The item exists locally and in the outbox before this
      * returns (AC4). The upsert carries no `quantity`: the server owns it.
      */
     suspend fun createItem(draft: ItemDraft): String? {
-        if (PantryItems.validate(draft.name) != null) return null
+        if (PantryItems.validate(draft.name) != null || PantryItems.validateThreshold(draft.lowThreshold) != null) return null
         if (!busy.compareAndSet(false, true)) return null
         try {
             val id = newId()
@@ -222,7 +222,7 @@ class PantryViewModel(
      * unchanged save writes nothing and does not kick sync. True when the sheet may close.
      */
     suspend fun saveItem(before: PantryItemRecord, draft: ItemDraft): Boolean {
-        if (PantryItems.validate(draft.name) != null) return false
+        if (PantryItems.validate(draft.name) != null || PantryItems.validateThreshold(draft.lowThreshold) != null) return false
         val changes = PantryItems.changes(before, PantryItems.fields(draft, state.value.rows, today()))
         if (changes.isEmpty()) return true
         if (!busy.compareAndSet(false, true)) return false
