@@ -75,11 +75,25 @@ export function buildUpsert(
   };
 }
 
+// A quantity delta is a movement, never an update of pantry_item.quantity: the X5 trigger applies it, so
+// concurrent offline edits add up. The movement takes the mutation id (a second replay guard) and the
+// trigger sets actor_id from auth.uid(). No clamp: quantity may go below zero (SPEC §5).
+const DELTA_SQL =
+  'insert into pantry_movement (id, household_id, pantry_item_id, delta, reason) values ($1, $2, $3, $4, $5)';
+
 async function apply(client: Queryable, householdId: string, m: Mutation): Promise<void> {
   const def = SYNC_TABLES[m.table];
   if (!def) throw new Reject('unknown_table', `Unknown table ${m.table}`);
   if (!def.push) throw new Reject('validation', `${m.table} is read-only through sync`);
-  if (m.op === 'delta') throw new Reject('validation', 'delta is not supported for this table');
+  if (m.op === 'delta') {
+    // The contract types delta as pantry_item-only, but the guard leaves the table to us; widen to compare.
+    const table: string = m.table;
+    if (table !== 'pantry_item') throw new Reject('validation', 'delta is only allowed on pantry_item.quantity');
+    // An item in another household or one that does not exist fails the composite FK (23503), and a
+    // zero or NaN delta fails the check (23514); classifyError turns both into `validation`.
+    await client.query(DELTA_SQL, [m.id, householdId, m.row_id, m.data.delta, m.data.reason]);
+    return;
+  }
   if (m.op === 'delete') {
     const res = await client.query(
       `update ${m.table} set deleted_at = now() where id = $1 and household_id = $2 returning id`,

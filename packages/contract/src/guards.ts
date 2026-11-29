@@ -60,6 +60,7 @@ const MOVEMENT_REASONS: readonly unknown[] = ['added', 'used', 'restocked', 'dis
 
 // Envelope shape only (SPEC §6.2). Whether the table exists or the columns are allowed is the
 // API's per-mutation `unknown_table` / `validation` rejection, so one bad mutation never fails the push.
+// That includes a delta on any table other than pantry_item (checked in pushMutations).
 export function isMutation(v: unknown): v is Mutation {
   if (!isRecord(v)) return false;
   if (!isUuidString(v.id) || !isUuidString(v.row_id) || typeof v.table !== 'string') return false;
@@ -69,7 +70,6 @@ export function isMutation(v: unknown): v is Mutation {
   if (v.op === 'delta') {
     const d = v.data;
     return (
-      v.table === 'pantry_item' &&
       isRecord(d) &&
       d.field === 'quantity' &&
       typeof d.delta === 'number' &&

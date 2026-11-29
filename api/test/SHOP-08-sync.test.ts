@@ -84,6 +84,7 @@ describe('pushMutations', () => {
 
   it('rejects a pull-only table and a delta as validation', async () => {
     const c = fakeClient();
+    // A delta on any table but pantry_item is validation (the PANT-03 unit tests cover the pantry path).
     const delta = { ...upsert(2, 'store'), op: 'delta' } as Mutation;
     const res = await pushMutations(c, HID, [upsert(1, 'invite'), delta]);
     expect(res.rejected.map((r) => [r.id, r.reason])).toEqual([

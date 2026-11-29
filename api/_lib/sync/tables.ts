@@ -26,7 +26,7 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   activity: { scope: 'household_id', push: false },
   attachment: { scope: 'household_id', push: false },
   store_item_order: { scope: 'household_id', push: false },
-  // Pull-only until PANT-03-api adds the quantity delta path; pushes for it stay rejected until then.
+  // Pull-only: members write it only through a `delta` mutation on pantry_item (push.ts), never an upsert.
   pantry_movement: { scope: 'household_id', push: false },
   store: { scope: 'household_id', push: true, columns: ['name', 'deleted_at'] },
   shopping_list: {
