@@ -42,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -276,6 +277,24 @@ class PantryItemComposeTest {
         // An existing expiry can be cleared.
         assertTrue(exists("itemsheet.expires.clear"))
         rule.onNodeWithTag("itemsheet.expires.clear").assert(hasContentDescription("Clear Expires"))
+    }
+
+    @Test
+    fun `PANT-02 clearing the expiry of an expired item drops the Expired line, and the save queues only expires_at as null`() {
+        show(seed = { seedItem(registry, hid, "p1", "Cream", locationId = "l1", expiresAt = "2026-11-20") })
+        await("pantry.item.p1")
+        rule.onNodeWithTag("pantry.item.p1").performClick()
+        await("itemsheet.expired")
+
+        rule.onNodeWithTag("itemsheet.expires.clear").performClick()
+        awaitGone("itemsheet.expired")
+        assertFalse(exists("itemsheet.expires.clear"))
+        rule.onNodeWithTag("itemsheet.save").performClick()
+        awaitGone("itemsheet")
+
+        val sent = Json.parseToJsonElement(itemOutbox().single().data).jsonObject
+        assertEquals(setOf("expires_at"), sent.keys)
+        assertEquals(JsonNull, sent["expires_at"])
     }
 
     @Test

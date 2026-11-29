@@ -398,6 +398,33 @@ class PantryItemsTest {
     }
 
     @Test
+    fun `PANT-02 a committed delete never shows the row again, and stops hiding it once the read has dropped it`() = runBlocking<Unit> {
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedItem(registry, hid, "p1", "Milk", locationId = "l1")
+        val undo = CompletableDeferred<Unit>()
+        val vm = viewModel(undo = undo).ready()
+        awaitUntil { vm.state.value.items.size == 1 }
+        val seen = java.util.Collections.synchronizedList(mutableListOf<PantryUiState>())
+        scope.launch { vm.state.collect { seen.add(it) } }
+
+        vm.delete(vm.state.value.items.single())
+        awaitUntil { vm.state.value.pending.size == 1 }
+        seen.clear()
+        undo.complete(Unit)
+        awaitUntil { outbox().size == 1 && vm.state.value.pending.isEmpty() }
+        delay(200)
+
+        // Not one state between the commit and the read dropping the row listed it again.
+        assertTrue(seen.none { s -> s.items.any { it.id == "p1" } })
+        assertTrue(vm.state.value.items.isEmpty())
+
+        // Settling was cleared once the read dropped the row: the same id coming back from a pull shows again.
+        seedItem(registry, hid, "p1", "Milk", locationId = "l1")
+        awaitUntil { vm.state.value.items.size == 1 }
+    }
+
+    @Test
     fun `PANT-02 flush writes a waiting delete once, and the timer finishing later does not write it again`() = runBlocking<Unit> {
         registry.open(household)
         seedDefaults(registry, hid)

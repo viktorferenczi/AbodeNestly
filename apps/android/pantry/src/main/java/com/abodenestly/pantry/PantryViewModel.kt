@@ -67,8 +67,15 @@ data class PantryUiState(
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
 }
 
-/** Deletes waiting out their window, and those whose write has begun: no toast and no Undo, row still hidden. */
-private data class Waiting(val pending: List<PendingItemDelete> = emptyList(), val writing: Set<String> = emptySet())
+/**
+ * Deletes waiting out their window, those whose write has begun (no toast and no Undo, row still hidden), and those
+ * [settling]: written, but the item read has not re-emitted without the row yet, so the row stays hidden until it does.
+ */
+private data class Waiting(
+    val pending: List<PendingItemDelete> = emptyList(),
+    val writing: Set<String> = emptySet(),
+    val settling: Set<String> = emptySet(),
+)
 
 /**
  * DESIGN D1 (items and the location segment), D2 (item sheet) and D4 (Locations). One view model serves all three
@@ -114,7 +121,11 @@ class PantryViewModel(
 
     /** One upstream however many screens collect it; it stops five seconds after the last one goes away. */
     val state: StateFlow<PantryUiState> = combine(source, itemSource, isOnline, waiting, sheet) { records, stored, online, wait, open ->
-        val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing
+        val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing + wait.settling
+        // A settling delete is done once the read no longer has the row; clearing re-runs this combine, harmlessly.
+        if (stored != null && wait.settling.any { id -> stored.none { it.id == id } }) {
+            waiting.update { w -> w.copy(settling = w.settling.filterTo(HashSet()) { id -> stored.any { it.id == id } }) }
+        }
         val items = stored.orEmpty().filter { it.id !in hidden }
         // An open edit sheet closes when a pull (or anything else) soft-deletes its row; its own delete closed it already.
         if (stored != null && open is ItemSheetState.Edit && stored.none { it.id == open.item.id }) sheet.compareAndSet(open, null)
@@ -285,8 +296,15 @@ class PantryViewModel(
                 waiting.update { w -> w.copy(writing = w.writing + id) }
                 // Scoped to this household: after a switch the registry refuses it and nothing is touched.
                 val stored = write { database.deletePantryItem(householdId, id, now()) }
-                // The row stays hidden until the write is done, so it never flickers back.
-                waiting.update { w -> w.copy(pending = w.pending.filter { it.id != id }, writing = w.writing - id) }
+                // The row stays hidden until the write is done and the read has dropped it, so it never flickers back.
+                // A failed write settles nothing: the row reappears.
+                waiting.update { w ->
+                    w.copy(
+                        pending = w.pending.filter { it.id != id },
+                        writing = w.writing - id,
+                        settling = if (stored) w.settling + id else w.settling,
+                    )
+                }
                 stored
             }
             if (wrote && kickAfter) kick()
