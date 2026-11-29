@@ -213,6 +213,13 @@ export interface PantryItem extends Synced {
   note: string | null;
 }
 
+export interface PantryMovement extends Synced {
+  pantry_item_id: UUID;
+  delta: number;
+  reason: MovementReason;
+  actor_id: UUID | null;
+}
+
 // ---------- sync (SPEC §6.2, §6.3) ----------
 export type MovementReason = 'added' | 'used' | 'restocked' | 'discarded' | 'adjusted';
 
