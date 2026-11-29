@@ -303,6 +303,31 @@ describe('SHOP-08: failed changes', () => {
   });
 });
 
+describe('PANT-07: pantry_movement', () => {
+  it('stores pulled movements', async () => {
+    const { api, db, engine } = await setup();
+    api.syncPullResults = [
+      { ok: true, value: { cursor: 3, has_more: false, changes: { pantry_movement: [{ id: 'm1', household_id: 'h1', pantry_item_id: 'i1', delta: -1, reason: 'used', actor_id: null, created_at: '2026-11-29T10:00:00Z', sync_seq: 3, deleted_at: null }] } as never } },
+    ];
+    await engine.kick();
+    expect((await db.pantry_movement.get('m1'))?.delta).toBe(-1);
+    expect(await readCursor(db)).toBe(3);
+  });
+
+  it('db version 8 resets the pull cursor when upgrading from version 7', async () => {
+    const old = new Dexie('abodenestly-h1');
+    old.version(1).stores({ shopping_list: 'id, household_id', outbox: '++seq', meta: 'key' });
+    old.version(7).stores({ activity: 'id' });
+    await old.open();
+    await old.table('meta').put({ key: 'cursor', value: 42 });
+    old.close();
+    const upgraded = new HouseholdDb('h1');
+    await upgraded.open();
+    expect((await upgraded.meta.get('cursor'))?.value).toBe(0);
+    upgraded.close();
+  });
+});
+
 describe('SHOP-08: db version 6', () => {
   it('resets the pull cursor when upgrading from version 5', async () => {
     const old = new Dexie('abodenestly-h1');
