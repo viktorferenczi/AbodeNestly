@@ -179,7 +179,7 @@
 
 .hint {
   margin: 0;
-  opacity: 0.75;
+  color: var(--color-text-2);
   font-size: var(--font-secondary);
 }
 
