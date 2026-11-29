@@ -143,7 +143,10 @@ describe('PANT-02 pantry_item sync', () => {
     expect((await admin.query('select 1 from pantry_item where id = $1', [rowId])).rows).toEqual([]);
   });
 
-  it('still rejects an upsert onto a row id that belongs to another household as rls_denied', async () => {
+  // The full row reaches the insert's conflict check and is rls_denied. The partial patch never gets that far:
+  // RLS hides Bob's row from the update, and the insert fails NOT NULL on name first, the same validation a
+  // partial patch for an id that exists nowhere gets, so the reason does not reveal that the row exists.
+  it('still rejects an upsert onto a row id that belongs to another household, leaving the row unchanged', async () => {
     const bob = await signUp();
     const bobHome = await createHousehold(bob);
     const rowId = crypto.randomUUID();
@@ -153,7 +156,7 @@ describe('PANT-02 pantry_item sync', () => {
     const res = await push(alice.token, aliceHome, [patch, full]);
     expect(res.applied).toEqual([]);
     expect(res.rejected.map((r) => [r.id, r.reason])).toEqual([
-      [patch.id, 'rls_denied'],
+      [patch.id, 'validation'],
       [full.id, 'rls_denied'],
     ]);
     const row = (await admin.query('select household_id, name, low_threshold from pantry_item where id = $1', [rowId])).rows[0];
