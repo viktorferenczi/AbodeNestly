@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import com.abodenestly.core.members.MembersCache
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
 import com.abodenestly.ui.LocalPendingFlushes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
@@ -50,9 +52,16 @@ fun PantryTab(
         onDispose { if (flushes != null && flushes.pantry === hook) flushes.pantry = null }
     }
     // D2's History names who moved the stock from the cached members list; without it, "Member" (PANT-07).
-    val people by produceState(PantryPeople(meId), householdId, meId, membersCache) {
-        val cached = if (membersCache == null) null else runCatching { membersCache.read(householdId) }.getOrNull()
-        value = PantryPeople.of(meId, cached)
+    var people by remember(householdId, meId, membersCache) { mutableStateOf(PantryPeople(meId)) }
+    LaunchedEffect(householdId, meId, membersCache) {
+        val cached = if (membersCache == null) null else try {
+            membersCache.read(householdId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        people = PantryPeople.of(meId, cached)
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
