@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.ui.AbodeTheme
@@ -134,13 +135,13 @@ class HistoryComposeTest {
         rule.onNodeWithTag("itemsheet.history.older").assertTextEquals("Show older")
         rule.onNodeWithTag("itemsheet.history.older").assertHeightIsAtLeast(48.dp)
 
-        rule.onNodeWithTag("itemsheet.history.older").performClick()
+        rule.onNodeWithTag("itemsheet.history.older").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(exists("itemsheet.history.row.r39"))
         assertFalse(exists("itemsheet.history.row.r40"))
         assertTrue(exists("itemsheet.history.older"))
 
-        rule.onNodeWithTag("itemsheet.history.older").performClick()
+        rule.onNodeWithTag("itemsheet.history.older").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(exists("itemsheet.history.row.r44"))
         assertFalse(exists("itemsheet.history.older"))
