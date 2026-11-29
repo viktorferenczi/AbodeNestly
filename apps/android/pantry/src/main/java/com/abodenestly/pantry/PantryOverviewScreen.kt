@@ -146,10 +146,10 @@ internal fun PantryOverviewContent(
                     "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
                     modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
                 )
-                IconButton(onClick = onAdd, modifier = Modifier.testTag("pantry.add")) {
+                IconButton(onClick = onAdd, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.add")) {
                     Icon(Icons.Filled.Add, contentDescription = "Add item", tint = tokens.accent)
                 }
-                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("pantry.settings")) {
+                IconButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.settings")) {
                     Icon(Icons.Filled.Settings, contentDescription = "Pantry settings", tint = tokens.accent)
                 }
             }
