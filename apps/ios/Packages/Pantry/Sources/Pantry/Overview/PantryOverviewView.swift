@@ -97,6 +97,7 @@ struct PantryOverviewContent: View {
             case .edit(let snapshot):
                 PantryItemSheet(
                     item: snapshot, locations: model.locationRows, defaultLocationId: nil, today: model.today, shoppingOn: shoppingOn,
+                    history: model.historyModel(for: snapshot),
                     onSave: { fields in
                         guard await model.save(snapshot, fields) else { return false }
                         model.closeSheet()

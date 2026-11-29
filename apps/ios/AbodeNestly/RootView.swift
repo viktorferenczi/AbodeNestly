@@ -403,7 +403,8 @@ private struct MainTabs: View {
             ShoppingScreen(householdId: householdId, userId: session.userId, environment: environment)
         } else if tab == .pantry, let householdId = household?.id ?? session.currentHouseholdId {
             PantryScreen(
-                householdId: householdId, shoppingOn: household?.moduleShopping == true, environment: environment, flushes: flushes
+                householdId: householdId, userId: session.userId, shoppingOn: household?.moduleShopping == true,
+                environment: environment, flushes: flushes
             )
         } else {
             Text(title(tab))
@@ -512,7 +513,7 @@ private struct PantryScreen: View {
         case eatSoon
     }
 
-    init(householdId: UUID, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
+    init(householdId: UUID, userId: UUID?, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
         self.flushes = flushes
         self.shoppingOn = shoppingOn
         self.environment = environment
@@ -522,7 +523,13 @@ private struct PantryScreen: View {
         )
         _model = State(initialValue: settings)
         _items = State(initialValue: PantryItemsModel(
-            householdId: householdId, database: environment.database, locations: settings, kick: { await sync.kick() }
+            householdId: householdId, database: environment.database, locations: settings, kick: { await sync.kick() },
+            // D2 History names who made a movement from the last members list read (PANT-07); "You" is the signed-in user.
+            people: {
+                var names: [UUID: String] = [:]
+                for row in MembersCache().read(householdId: householdId) ?? [] { names[row.id] = MembersModel.displayName(row) }
+                return PantryPeople(meId: userId, names: names)
+            }
         ))
     }
 

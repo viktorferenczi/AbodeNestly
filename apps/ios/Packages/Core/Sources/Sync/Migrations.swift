@@ -242,6 +242,27 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-07: the server's `pantry_movement` columns, pulled only (the table is not in `SyncTables.pushable`; a delta
+        // queued here becomes the movement on the server, with the mutation id as its id). `delta` is REAL like
+        // `pantry_item.quantity`; the stamps are nullable like v6. The (item, time) index serves D2's History. Cursor reset per
+        // the v6 rule, or movements below the old cursor never arrive.
+        migrator.registerMigration("v9") { db in
+            try db.create(table: "pantry_movement") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("pantry_item_id", .text).notNull()
+                t.column("delta", .double).notNull()
+                t.column("reason", .text).notNull()
+                t.column("actor_id", .text)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("deleted_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX pantry_movement_item_idx ON pantry_movement (pantry_item_id, created_at)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }
