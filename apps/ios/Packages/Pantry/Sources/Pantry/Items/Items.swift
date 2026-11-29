@@ -46,6 +46,23 @@ public struct ItemGroup: Equatable {
     public var key: String { id?.uuidString ?? "none" }
 }
 
+/// One heading of D3 (PANT-05).
+public struct EatSoonGroup: Equatable, Identifiable {
+    public enum Key: String, Equatable, Sendable { case today, tomorrow, week }
+
+    public var key: Key
+    public var title: String
+    public var items: [PantryItemRow]
+
+    public init(key: Key, title: String, items: [PantryItemRow]) {
+        self.key = key
+        self.title = title
+        self.items = items
+    }
+
+    public var id: String { key.rawValue }
+}
+
 extension PantryItemRow: LocationScoped {}
 
 /// DESIGN D1 and D2 logic, kept apart from the views so it is table-testable. Web twin: `web/src/pantry/Items.ts`.
@@ -107,6 +124,34 @@ public enum PantryItems {
         let days = day - now
         if days < 0 { return .expired }
         return days <= soonDays ? .soon : nil
+    }
+
+    /// DESIGN D3: items expiring on or before today + 7 days, grouped Today (including already expired), Tomorrow and
+    /// This week (today + 2 to today + 7), each sorted by expiry and then by name ignoring case. Items with no expiry (or
+    /// an unreadable one) are never listed and empty groups are left out. The rows are already live: the local read skips
+    /// soft-deleted ones. Web twin: `eatSoonGroups` in `web/src/pantry/EatSoon.ts`.
+    public static func eatSoonGroups(_ items: [PantryItemRow], today: String) -> [EatSoonGroup] {
+        guard let now = dayNumber(today) else { return [] }
+        var dated: [(item: PantryItemRow, days: Int)] = []
+        for item in items {
+            guard let expiresAt = item.expiresAt, let day = dayNumber(expiresAt) else { continue }
+            dated.append((item, day - now))
+        }
+        dated.sort { a, b in
+            if a.days != b.days { return a.days < b.days }
+            switch a.item.name.localizedCaseInsensitiveCompare(b.item.name) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame: return a.item.id.uuidString < b.item.id.uuidString
+            }
+        }
+        func rows(_ range: ClosedRange<Int>) -> [PantryItemRow] { dated.filter { range.contains($0.days) }.map(\.item) }
+        let groups = [
+            EatSoonGroup(key: .today, title: "Today", items: rows(Int.min...0)),
+            EatSoonGroup(key: .tomorrow, title: "Tomorrow", items: rows(1...1)),
+            EatSoonGroup(key: .week, title: "This week", items: rows(2...soonDays)),
+        ]
+        return groups.filter { !$0.items.isEmpty }
     }
 
     /// "Expires 3 Dec", "Expires 3 Dec · soon" or "Expired 1 Dec"; `nil` with no date. A date-only value is read as UTC

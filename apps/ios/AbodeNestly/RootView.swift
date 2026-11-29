@@ -509,6 +509,7 @@ private struct PantryScreen: View {
 
     enum PantryRoute: Hashable {
         case settings
+        case eatSoon
     }
 
     init(householdId: UUID, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
@@ -529,12 +530,14 @@ private struct PantryScreen: View {
         NavigationStack(path: $path) {
             PantryOverviewView(
                 model: items, isOnline: environment.network.isOnline, shoppingOn: shoppingOn,
-                onOpenSettings: { path.append(.settings) }
+                onOpenSettings: { path.append(.settings) }, onOpenEatSoon: { path.append(.eatSoon) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
                 case .settings:
                     PantrySettingsView(model: model, isOnline: environment.network.isOnline)
+                case .eatSoon:
+                    EatSoonView(model: items, isOnline: environment.network.isOnline)
                 }
             }
         }
