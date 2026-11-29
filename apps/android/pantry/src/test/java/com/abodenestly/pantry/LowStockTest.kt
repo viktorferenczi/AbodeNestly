@@ -239,4 +239,26 @@ class LowStockTest {
         assertEquals(JsonNull, sent["low_threshold"])
         assertEquals("true", sent["auto_add"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `PANT-04 saving or creating with a threshold that is not a number writes nothing and keeps the stored threshold`() = runBlocking<Unit> {
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedItem(registry, hid, "p1", "Milk", locationId = "l1", lowThreshold = 2.0, autoAdd = false)
+        val kicks = AtomicInteger()
+        val vm = viewModel(kicks).ready()
+        awaitUntil { vm.state.value.items.size == 1 }
+        val before = vm.state.value.items.single()
+        val same = PantryItems.draftFor(before, null, today)
+
+        for (bad in listOf("abc", "-1")) {
+            assertFalse(vm.saveItem(before, same.copy(lowThreshold = bad, note = "changed")))
+            assertNull(vm.createItem(ItemDraft(name = "Peas", locationId = "l2", addedAt = "2026-11-28", lowThreshold = bad)))
+        }
+
+        assertEquals(0, outbox().size)
+        assertEquals(0, kicks.get())
+        assertEquals(2.0, vm.state.value.items.single().lowThreshold!!, 0.0)
+        assertEquals(1, vm.state.value.items.size)
+    }
 }
