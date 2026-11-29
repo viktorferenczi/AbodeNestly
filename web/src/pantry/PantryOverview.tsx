@@ -55,6 +55,14 @@ export function PantryOverview() {
     };
   }, [db, deps]);
 
+  // The row as it was when the sheet opened: a pull while the sheet is open must not change the diff `updateItem` writes.
+  const editing = sheet?.mode === 'edit' ? sheet.item : null;
+  // The row was deleted elsewhere while its sheet was open: drop the sheet.
+  const gone = editing != null && data != null && !data.items.some((i) => i.id === editing.id && i.deleted_at == null);
+  useEffect(() => {
+    if (gone) setSheet(null);
+  }, [gone]);
+
   const visible = useMemo(() => {
     if (!data) return null;
     const hidden = new Set(pending.map((p) => p.id));
@@ -70,8 +78,6 @@ export function PantryOverview() {
   const hasItems = visible.some((i) => i.deleted_at == null);
   const today = todayISO();
   const selectedName = rows.find((r) => r.id === selected)?.name;
-  // The row as it was when the sheet opened: a pull while the sheet is open must not change the diff `updateItem` writes.
-  const editing = sheet?.mode === 'edit' ? sheet.item : null;
 
   const defer = (entry: { id: string; name: string }) => {
     const old = timers.current.get(entry.id);
@@ -114,12 +120,14 @@ export function PantryOverview() {
     <div className={styles.pantry} data-testid="pantry">
       <div className={styles.head}>
         <h2 className={styles.heading}>Pantry</h2>
-        <Link to="/pantry/settings" className={styles.link}>
-          Settings
-        </Link>
-        <button type="button" className={styles.plus} aria-label="Add item" onClick={() => setSheet({ mode: 'new' })}>
-          +
-        </button>
+        <div className={styles.headActions}>
+          <Link to="/pantry/settings" className={styles.link}>
+            Settings
+          </Link>
+          <button type="button" className={styles.plus} aria-label="Add item" onClick={() => setSheet({ mode: 'new' })}>
+            +
+          </button>
+        </div>
       </div>
       <div role="radiogroup" aria-label="Location" className={styles.segments}>
         {segments.map((s, index) => (
@@ -175,7 +183,7 @@ export function PantryOverview() {
       {pending.map((p, index) => (
         <UndoToast key={p.id} index={pending.length - 1 - index} message={`Deleted ${p.name}`} onUndo={() => undo(p.id)} />
       ))}
-      {sheet && (sheet.mode === 'new' || editing) ? (
+      {sheet && (sheet.mode === 'new' || (editing && !gone)) ? (
         <PantryItemSheet
           item={editing}
           locations={data.locations}

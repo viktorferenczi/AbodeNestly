@@ -23,6 +23,12 @@
   justify-content: space-between;
 }
 
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
 .heading {
   margin: 0;
   font-size: var(--font-heading);

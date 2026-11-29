@@ -242,6 +242,18 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     expect(Object.keys((await outbox())[0]!.data!)).toEqual(['expires_at']);
   });
 
+  it('a pull that soft-deletes the row closes the open sheet and queues nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    await screen.findByLabelText('Name');
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.update('i1', { deleted_at: '2026-11-29T00:00:00Z' });
+    await db.close();
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
+    expect(await outbox()).toHaveLength(0);
+  });
+
   it('Enter on an untouched empty name shows "Enter a name" and writes nothing; Save is disabled', async () => {
     await seed();
     await renderAt('/pantry');
