@@ -177,7 +177,7 @@ export async function updateItem(db: HouseholdDb, deps: Partial<MutateDeps>, bef
  * Minus on a row (DESIGN D1): one unit as `used`, but never more than is left, so 0.5 goes to 0 and not below.
  * Returns false (and writes nothing) at 0 or less.
  */
-export async function useOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<boolean> {
+export async function consumeOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<boolean> {
   const q = (await db.pantry_item.get(id))?.quantity ?? 0;
   if (q <= 0) return false;
   await mutate(db, deps).delta(id, -Math.min(1, q), 'used');

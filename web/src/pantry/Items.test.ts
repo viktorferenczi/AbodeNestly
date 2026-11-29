@@ -2,7 +2,7 @@ import type { Location, PantryItem } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openHouseholdDb } from '../sync/db.ts';
-import { addOne, createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, useOne, validateItem } from './Items.ts';
+import { addOne, createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, consumeOne, validateItem } from './Items.ts';
 
 const loc = (id: string, name: string, kind: Location['kind'], over: Partial<Location> = {}) =>
   ({ id, household_id: 'h1', name, kind, deleted_at: null, ...over }) as Location;
@@ -188,9 +188,9 @@ describe('PANT-03: quick plus and minus', () => {
     return db;
   };
 
-  it('AC2 useOne queues delta -1 used and the local quantity drops by one', async () => {
+  it('AC2 consumeOne queues delta -1 used and the local quantity drops by one', async () => {
     const db = await seedItem(3);
-    expect(await useOne(db, deps, 'i1')).toBe(true);
+    expect(await consumeOne(db, deps, 'i1')).toBe(true);
     expect((await outboxOf(db))[0]).toMatchObject({ op: 'delta', row_id: 'i1', data: { field: 'quantity', delta: -1, reason: 'used' } });
     expect((await db.pantry_item.get('i1'))?.quantity).toBe(2);
     await db.close();
@@ -206,17 +206,17 @@ describe('PANT-03: quick plus and minus', () => {
 
   it('minus from 0.5 is -0.5 (to 0, not below), and at 0 it writes nothing', async () => {
     const db = await seedItem(0.5);
-    await useOne(db, deps, 'i1');
+    await consumeOne(db, deps, 'i1');
     expect((await outboxOf(db))[0]!.data).toMatchObject({ delta: -0.5, reason: 'used' });
     expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
-    expect(await useOne(db, deps, 'i1')).toBe(false);
+    expect(await consumeOne(db, deps, 'i1')).toBe(false);
     expect(await outboxOf(db)).toHaveLength(1);
     await db.close();
   });
 
   it('AC4 no outbox row carries a quantity key, and the delta row has op delta', async () => {
     const db = await seedItem(2);
-    await useOne(db, deps, 'i1');
+    await consumeOne(db, deps, 'i1');
     await addOne(db, deps, 'i1');
     const out = await outboxOf(db);
     expect(out.map((o) => o.op)).toEqual(['delta', 'delta']);

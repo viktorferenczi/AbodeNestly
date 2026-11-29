@@ -7,7 +7,7 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 import { ListRow } from '../ui/ListRow.tsx';
 import { UndoToast } from '../ui/UndoToast.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
-import { addOne, createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem, useOne } from './Items.ts';
+import { addOne, createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem, consumeOne } from './Items.ts';
 import { locationRows } from './Locations.ts';
 import { PantryItemSheet } from './PantryItemSheet.tsx';
 import { PantryQuantityStepper } from './PantryQuantityStepper.tsx';
@@ -189,7 +189,7 @@ export function PantryOverview() {
                             name={i.name}
                             quantity={i.quantity}
                             unit={i.unit}
-                            onMinus={() => void useOne(db, deps, i.id).catch(() => undefined)}
+                            onMinus={() => void consumeOne(db, deps, i.id).catch(() => undefined)}
                             onPlus={() => void addOne(db, deps, i.id).catch(() => undefined)}
                           />
                         ) : null}
