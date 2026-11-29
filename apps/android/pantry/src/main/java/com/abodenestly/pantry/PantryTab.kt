@@ -49,6 +49,8 @@ fun PantryTab(
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     // The selected location, saved with the instance state so it survives process death ("" is All).
     var location by rememberSaveable(householdId) { mutableStateOf("") }
+    // The search text, saved the same way: the view model holds it while the process lives, this brings it back after process death.
+    var search by rememberSaveable(householdId) { mutableStateOf("") }
     Box(modifier.fillMaxSize().testTag("tab.pantry.content")) {
         if (settingsOpen) {
             BackHandler { settingsOpen = false }
@@ -60,6 +62,7 @@ fun PantryTab(
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
                 onOpenEatSoon = { eatSoonOpen = true },
+                storedSearch = search, onSearchChange = { search = it },
             )
         }
     }

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.text.Normalizer
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -67,6 +68,9 @@ object PantryItems {
      * import (SPEC §2 principle 2).
      */
     const val UNDO_MILLIS = 5_000L
+
+    /** DESIGN D1 search: how long the typed text rests before it filters. Same value as web and iOS, and `DEBOUNCE_MS` in `:core`'s search. */
+    const val SEARCH_DEBOUNCE_MS = 150L
 
     /** A stored `YYYY-MM-DD`, or null when the text is not a date. */
     fun parse(iso: String?): LocalDate? = iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -165,6 +169,25 @@ object PantryItems {
         if (!isLow(item)) return null
         return if (shoppingOn && item.autoAdd) "Below threshold — on the Groceries list" else "Below threshold"
     }
+
+    /** Case- and accent-insensitive form of a search text or an item name. Twins: web `foldText`, iOS `fold`. */
+    fun fold(text: String): String =
+        MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
+
+    private val MARKS = Regex("\\p{M}")
+
+    /** DESIGN D1 search (PANT-06): items whose name contains the trimmed [query]. An empty query keeps everything. Twins: web `filterItems`, iOS `PantryItems.filter`. */
+    fun filter(items: List<PantryItemRecord>, query: String): List<PantryItemRecord> {
+        val needle = fold(query.trim())
+        if (needle.isEmpty()) return items
+        return items.filter { fold(it.name).contains(needle) }
+    }
+
+    /** `No items match "milk"` for D1's `filtered-empty` while a search is active. */
+    fun noMatchTitle(query: String): String = "No items match \"$query\""
+
+    /** The line under [noMatchTitle]. */
+    const val NO_MATCH_HINT = "Try another name or place."
 
     /** "Nothing in Fridge yet" for D1's `filtered-empty`. */
     fun filteredEmptyTitle(place: String?): String = "Nothing in ${place ?: "this place"} yet"

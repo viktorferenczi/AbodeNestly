@@ -79,6 +79,8 @@ data class PantryUiState(
     val pending: List<PendingItemDelete> = emptyList(),
     val sheet: ItemSheetState? = null,
     val today: LocalDate = LocalDate.of(1970, 1, 1),
+    /** The trimmed search text once its debounce has passed (PANT-06); blank means no search. [items] are not filtered by it. */
+    val query: String = "",
 ) {
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
 }
@@ -87,6 +89,8 @@ data class PantryUiState(
  * Deletes waiting out their window, those whose write has begun (no toast and no Undo, row still hidden), and those
  * [settling]: written, but the item read has not re-emitted without the row yet, so the row stays hidden until it does.
  */
+private data class Controls(val waiting: Waiting, val sheet: ItemSheetState?, val query: String)
+
 private data class Waiting(
     val pending: List<PendingItemDelete> = emptyList(),
     val writing: Set<String> = emptySet(),
@@ -110,6 +114,8 @@ class PantryViewModel(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val delayer: suspend (Long) -> Unit = { delay(it) },
     private val today: () -> LocalDate = { LocalDate.now() },
+    /** The search debounce wait, apart from [delayer] so a test can hold the undo window and the search apart. */
+    private val searchDelayer: suspend (Long) -> Unit = { delay(it) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     /** A write is running: a second tap on Save does nothing. */
@@ -135,8 +141,46 @@ class PantryViewModel(
         emitAll(database.pantryItemRows(householdId))
     }
 
+    // Declared before [state], which closes the stepper when a search hides its row.
+    private val adjustingId = MutableStateFlow<String?>(null)
+
+    // --- search (D1, PANT-06) ---
+
+    private val searchTextFlow = MutableStateFlow("")
+    private val queryFlow = MutableStateFlow("")
+    private var searchJob: Job? = null
+
+    /** What the search field shows, typed or not yet applied. */
+    val searchText: StateFlow<String> = searchTextFlow
+
+    /**
+     * Sets the field text. The trimmed text becomes the query [PantryItems.SEARCH_DEBOUNCE_MS] later, so typing does not
+     * re-filter on every key; a blank text applies at once, so clearing the field never waits. Twin: iOS `PantryItemsModel`.
+     */
+    fun setSearch(text: String) {
+        searchTextFlow.value = text
+        val trimmed = text.trim()
+        synchronized(this) {
+            searchJob?.cancel()
+            searchJob = null
+            if (trimmed.isEmpty()) {
+                queryFlow.value = ""
+                return
+            }
+            searchJob = scope.launch {
+                searchDelayer(PantryItems.SEARCH_DEBOUNCE_MS)
+                ensureActive()
+                queryFlow.value = trimmed
+            }
+        }
+    }
+
+    private val controls = combine(waiting, sheet, queryFlow) { w, s, q -> Controls(w, s, q) }
+
     /** One upstream however many screens collect it; it stops five seconds after the last one goes away. */
-    val state: StateFlow<PantryUiState> = combine(source, itemSource, isOnline, waiting, sheet) { records, stored, online, wait, open ->
+    val state: StateFlow<PantryUiState> = combine(source, itemSource, isOnline, controls) { records, stored, online, control ->
+        val wait = control.waiting
+        val open = control.sheet
         val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing + wait.settling
         // A settling delete is done once the read no longer has the row; clearing re-runs this combine, harmlessly.
         if (stored != null && wait.settling.any { id -> stored.none { it.id == id } }) {
@@ -145,6 +189,11 @@ class PantryViewModel(
         val items = stored.orEmpty().filter { it.id !in hidden }
         // An open edit sheet closes when a pull (or anything else) soft-deletes its row; its own delete closed it already.
         if (stored != null && open is ItemSheetState.Edit && stored.none { it.id == open.item.id }) sheet.compareAndSet(open, null)
+        // An open stepper closes only when the search hides its row, so typing never leaves a stepper on a row that is gone.
+        if (control.query.isNotEmpty()) {
+            val shown = PantryItems.filter(items, control.query)
+            adjustingId.update { id -> if (id != null && shown.none { it.id == id }) null else id }
+        }
         val counts = items.groupingBy { it.locationId }.eachCount()
         PantryUiState(
             rows = Locations.rows(records.orEmpty()).map { it.copy(items = counts[it.id] ?: 0) },
@@ -154,12 +203,11 @@ class PantryViewModel(
             pending = wait.pending.filter { it.id !in wait.writing },
             sheet = open,
             today = today(),
+            query = control.query,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value, today = today()))
 
     // --- the row stepper (D1) ---
-
-    private val adjustingId = MutableStateFlow<String?>(null)
 
     /** The one row whose inline stepper is open, if any (DESIGN D1). Opening another row closes this one. */
     val adjusting: StateFlow<String?> = adjustingId
