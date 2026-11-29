@@ -20,7 +20,7 @@ import java.util.UUID
 
 /**
  * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
- * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings is a saved flag with a back handler, like
+ * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings and Eat soon (D3) are saved flags with a back handler, like
  * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline.
  */
 @Composable
@@ -46,14 +46,21 @@ fun PantryTab(
         onDispose { if (flushes != null && flushes.pantry === hook) flushes.pantry = null }
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     // The selected location, saved with the instance state so it survives process death ("" is All).
     var location by rememberSaveable(householdId) { mutableStateOf("") }
     Box(modifier.fillMaxSize().testTag("tab.pantry.content")) {
         if (settingsOpen) {
             BackHandler { settingsOpen = false }
             PantrySettingsScreen(pantry, onBack = { settingsOpen = false })
+        } else if (eatSoonOpen) {
+            BackHandler { eatSoonOpen = false }
+            EatSoonScreen(pantry, onBack = { eatSoonOpen = false })
         } else {
-            PantryOverviewScreen(pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn)
+            PantryOverviewScreen(
+                pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
+                onOpenEatSoon = { eatSoonOpen = true },
+            )
         }
     }
 }

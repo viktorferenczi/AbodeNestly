@@ -126,11 +126,21 @@ suspend fun DatabaseRegistry.addPantryItem(householdId: UUID, id: String, now: I
  * [DatabaseNotOpenException], touching nothing, when another one is open.
  */
 suspend fun DatabaseRegistry.deletePantryItem(householdId: UUID, id: String, now: Instant = Instant.now()) {
+    finishPantryItem(householdId, id, "discarded", now)
+}
+
+/**
+ * Finishes an item (PANT-05): what is left is queued first as a movement with [reason] (`used` or `discarded`; none at 0
+ * or less), then the soft delete, in one transaction. [deletePantryItem] is this with `discarded`. Throws
+ * [DatabaseNotOpenException], touching nothing, when another household is open. Twin: iOS `finishPantryItem`.
+ */
+suspend fun DatabaseRegistry.finishPantryItem(householdId: UUID, id: String, reason: String, now: Instant = Instant.now()) {
+    require(reason == "used" || reason == "discarded") { "A finished item is used or discarded, not $reason" }
     withOpenFor(householdId) { db ->
         db.runInTransaction(Callable {
             val raw = db.openHelper.writableDatabase
             val quantity = pantryQuantity(raw, id)
-            if (quantity > 0) applyDelta(raw, id, -quantity, "discarded", now)
+            if (quantity > 0) applyDelta(raw, id, -quantity, reason, now)
             storeRemove(raw, "pantry_item", id, now)
         })
     }

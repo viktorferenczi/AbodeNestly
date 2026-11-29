@@ -27,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -78,8 +79,8 @@ internal typealias ItemSheetSlot = @Composable (
 
 /**
  * DESIGN D1 (PANT-01, PANT-02): the Pantry tab root, with the D2 item sheet over it. [stored] is the saved selection (a
- * location id, or "" for All); an id that names no live location falls back to All. The summary chips, search and quick
- * add arrive with PANT-05 and -06. [shoppingOn] is the household's Shopping module flag: the D2 auto-add switch shows only then.
+ * location id, or "" for All); an id that names no live location falls back to All. The count chips, search and quick
+ * add arrive with PANT-06; D3 opens from the Eat soon button. [shoppingOn] is the household's Shopping module flag: the D2 auto-add switch shows only then.
  */
 @Composable
 fun PantryOverviewScreen(
@@ -89,8 +90,9 @@ fun PantryOverviewScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     shoppingOn: Boolean = false,
+    onOpenEatSoon: () -> Unit = {},
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn) { sheet, places, today, onSave, onDelete, onClose, shopping ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon) { sheet, places, today, onSave, onDelete, onClose, shopping ->
         PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping)
     }
 }
@@ -103,6 +105,7 @@ internal fun PantryOverviewHost(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     shoppingOn: Boolean = false,
+    onOpenEatSoon: () -> Unit = {},
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -119,6 +122,7 @@ internal fun PantryOverviewHost(
         ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
         adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
+        onOpenEatSoon = onOpenEatSoon,
     )
     ui.sheet?.let { open ->
         // A new sheet for another item (or a new item) starts from its own fields.
@@ -159,6 +163,7 @@ internal fun PantryOverviewContent(
     onToggleAdjust: (String) -> Unit = {},
     onMinus: (String) -> Unit = {},
     onPlus: (String) -> Unit = {},
+    onOpenEatSoon: () -> Unit = {},
 ) {
     val tokens = LocalTokens.current
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
@@ -168,6 +173,10 @@ internal fun PantryOverviewContent(
                     "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
                     modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
                 )
+                // Text rather than an icon: only the core icon set is a dependency, and it has none for this.
+                TextButton(onClick = onOpenEatSoon, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
+                    Text("Eat soon", color = tokens.accent)
+                }
                 IconButton(onClick = onAdd, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.add")) {
                     Icon(Icons.Filled.Add, contentDescription = "Add item", tint = tokens.accent)
                 }

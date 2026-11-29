@@ -8,7 +8,7 @@ import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
 import com.abodenestly.sync.createLocation
 import com.abodenestly.sync.createPantryItem
-import com.abodenestly.sync.deletePantryItem
+import com.abodenestly.sync.finishPantryItem
 import com.abodenestly.sync.renameLocation
 import com.abodenestly.sync.updatePantryItem
 import kotlinx.coroutines.CancellationException
@@ -46,9 +46,23 @@ sealed interface ItemSheetState {
     data class Edit(val item: PantryItemRecord) : ItemSheetState
 }
 
-/** A delete inside its undo window. The row is already hidden and is soft-deleted when the window ends (DESIGN A6). */
-data class PendingItemDelete(val id: String, val name: String) {
-    val message: String get() = "Deleted $name"
+/**
+ * How an item is finished: D1's delete, or D3's Used and Discard (PANT-05). A delete and a discard both queue a `discarded`
+ * movement; they differ in the toast. Twin: iOS `FinishReason`.
+ */
+enum class FinishReason(val verb: String) {
+    Deleted("Deleted"),
+    Used("Used"),
+    Discarded("Discarded");
+
+    /** The movement reason queued with what is left. */
+    val movement: String get() = if (this == Used) "used" else "discarded"
+}
+
+/** A finish inside its undo window. The row is already hidden and is soft-deleted when the window ends (DESIGN A6). Named for D1's delete, which it began as. */
+data class PendingItemDelete(val id: String, val name: String, val reason: FinishReason = FinishReason.Deleted) {
+    /** "Deleted Milk", "Used Milk" or "Discarded Milk". */
+    val message: String get() = "${reason.verb} $name"
 }
 
 /**
@@ -268,15 +282,21 @@ class PantryViewModel(
 
     // --- delete with undo (DESIGN A6) ---
 
-    /** The row leaves the list now and is soft-deleted after the undo window, unless [undo] comes first. Closes its sheet. */
-    fun delete(item: PantryItemRecord) {
+    /** D1's delete: [finish] with [FinishReason.Deleted]. */
+    fun delete(item: PantryItemRecord) = finish(item, FinishReason.Deleted)
+
+    /**
+     * The row leaves the list now; what is left is queued as a movement for [reason] and the item is soft-deleted after the
+     * undo window, unless [undo] comes first. Closes its sheet.
+     */
+    fun finish(item: PantryItemRecord, reason: FinishReason) {
         sheet.update { open -> if (open is ItemSheetState.Edit && open.item.id == item.id) null else open }
         adjustingId.update { open -> if (open == item.id) null else open }
         // A delete whose write has begun has nothing left to wait for.
         if (item.id in committing) return
         // A second delete of the same item replaces the first, so only one write is ever queued.
         timers.remove(item.id)?.cancel()
-        waiting.update { w -> w.copy(pending = listOf(PendingItemDelete(item.id, item.name)) + w.pending.filter { it.id != item.id }) }
+        waiting.update { w -> w.copy(pending = listOf(PendingItemDelete(item.id, item.name, reason)) + w.pending.filter { it.id != item.id }) }
         // Lazy, so the job is registered before it can run (a dispatcher that runs it at once would otherwise finish first).
         val job = scope.launch(start = CoroutineStart.LAZY) {
             delayer(PantryItems.UNDO_MILLIS)
@@ -323,11 +343,12 @@ class PantryViewModel(
             return false
         }
         try {
+            val reason = waiting.value.pending.firstOrNull { it.id == id }?.reason ?: FinishReason.Deleted
             // A write that has started finishes even when the view model is cleared right after a flush (back out of the app).
             val wrote = withContext(NonCancellable) {
                 waiting.update { w -> w.copy(writing = w.writing + id) }
                 // Scoped to this household: after a switch the registry refuses it and nothing is touched.
-                val stored = write { database.deletePantryItem(householdId, id, now()) }
+                val stored = write { database.finishPantryItem(householdId, id, reason.movement, now()) }
                 // The row stays hidden until the write is done and the read has dropped it, so it never flickers back.
                 // A failed write settles nothing: the row reappears.
                 waiting.update { w ->
