@@ -79,7 +79,7 @@ export default async function handler(req: Request): Promise<Response> {
   2. For each mutation in order: skip if `mutation.id` is in `sync_applied` (24 h table) → treat as applied.
   3. `upsert`: `insert ... on conflict (id) do update set <columns> = excluded.<columns>` using only allowed columns and never `updated_at`, `sync_seq`, `created_at`, `household_id` from the payload (household_id is forced to the request's household_id).
   4. `delete`: `update ... set deleted_at = now() where id = $1 and household_id = $2`.
-  5. `delta`: insert into `pantry_movement`. Never update quantity directly.
+  5. `delta`: insert into `pantry_movement` with the mutation id as its `id`. Never update quantity directly. No clamp: quantity may go below 0 (clients show `max(0, q)`).
   6. RLS failure → `rls_denied` for that mutation; continue with the rest. Wrap each mutation in a savepoint.
   7. Record applied ids in `sync_applied`.
   8. Write `activity` rows for check-offs, task completions, member joins.

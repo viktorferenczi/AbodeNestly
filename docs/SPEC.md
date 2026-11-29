@@ -241,7 +241,7 @@ Free-text names are normalised with `name_key(text)` = lower, trimmed, whitespac
 
 - `upsert`: the server merges `data` into the row (insert if missing), ignoring server-owned columns: `created_at`, `updated_at`, `sync_seq`, `household_id` (forced), and `shopping_list.share_token` (only the share endpoints write it). Conflict: **last write wins per row**, decided by the server's receive order, not `client_ts`. `client_ts` is informational only.
 - `delete`: sets `deleted_at = now()`.
-- `delta`: allowed only on `pantry_item.quantity`. The server inserts a `pantry_movement`; the trigger applies it. Never lost on conflict.
+- `delta`: allowed only on `pantry_item.quantity`. The server inserts a `pantry_movement` whose `id` is the mutation id; the trigger applies it. Never lost on conflict.
 
 ### 6.3 Endpoints
 
