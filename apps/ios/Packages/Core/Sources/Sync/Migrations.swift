@@ -225,6 +225,23 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-02: the server's `pantry_item` columns, so an item is stored and queued offline and the overview reads it
+        // locally. `quantity` and `auto_add` keep the server's defaults (1, true) for a row written before a pull stamps
+        // it; `quantity` is never sent (SyncTables.neverSent). `added_at` / `expires_at` are `date` columns, stored as
+        // `YYYY-MM-DD`. Cursor reset per the v6 rule, or items below the old cursor never arrive with their new columns.
+        migrator.registerMigration("v8") { db in
+            for (name, type) in [
+                ("name_key", "TEXT"), ("location_id", "TEXT"), ("category_id", "TEXT"), ("quantity", "REAL NOT NULL DEFAULT 1"),
+                ("unit", "TEXT"), ("low_threshold", "REAL"), ("auto_add", "BOOLEAN NOT NULL DEFAULT 1"), ("barcode", "TEXT"),
+                ("added_at", "TEXT"), ("expires_at", "TEXT"), ("note", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT"),
+                ("sync_seq", "INTEGER"),
+            ] {
+                try db.execute(sql: "ALTER TABLE pantry_item ADD COLUMN \(name) \(type)")
+            }
+            try db.execute(sql: "CREATE INDEX pantry_item_location_idx ON pantry_item (household_id, location_id) WHERE deleted_at IS NULL")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

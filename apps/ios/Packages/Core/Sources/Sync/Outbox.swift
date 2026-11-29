@@ -5,8 +5,8 @@ import GRDB
 /// Which tables the sync loop sends and which columns it never sends.
 public enum SyncTables {
     /// Tables the server accepts mutations for (api/_lib/sync/tables.ts). Rows queued for other tables wait, unsent and
-    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12.
-    public static let pushable = ["store", "shopping_list", "list_item", "location", "item_price"]
+    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02.
+    public static let pushable = ["store", "shopping_list", "list_item", "location", "item_price", "pantry_item"]
 
     /// Every table SPEC §6.2 names; the closed set a write may target (table names go into SQL text).
     static let known: Set<String> = [
@@ -23,9 +23,13 @@ public enum SyncTables {
     /// Tables whose `name_key` is a real, client-sent column (the item_price key); elsewhere the server derives it.
     static let clientNameKeyTables: Set<String> = ["item_price"]
 
+    /// Columns a member may never write, so an upsert or patch never carries them: the server rejects a push that names
+    /// one (SPEC §5). `pantry_item.quantity` changes only through a movement or delta (web `NEVER_SENT`).
+    static let neverSent: [String: Set<String>] = ["pantry_item": ["quantity"]]
+
     /// The fields of a write for `table` that may go to the server: `fields` minus the columns the server owns.
     static func sendable(table: String, fields: [String: JSONValue]) -> [String: JSONValue] {
-        var dropped: Set<String> = serverOwned
+        var dropped: Set<String> = serverOwned.union(neverSent[table] ?? [])
         if clientNameKeyTables.contains(table) { dropped.remove("name_key") }
         return fields.filter { !dropped.contains($0.key) }
     }
@@ -406,6 +410,10 @@ extension HouseholdDatabase {
             try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('cursor', '42')")
             try db.execute(
                 sql: "INSERT INTO list_item (id, household_id, name) VALUES (?, ?, 'Milk')",
+                arguments: [UUID().uuidString.lowercased(), householdId.uuidString.lowercased()]
+            )
+            try db.execute(
+                sql: "INSERT INTO pantry_item (id, household_id, name) VALUES (?, ?, 'Rice')",
                 arguments: [UUID().uuidString.lowercased(), householdId.uuidString.lowercased()]
             )
         }

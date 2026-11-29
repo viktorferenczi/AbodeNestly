@@ -14,7 +14,7 @@ private func overview(
     _ h: LocationsHarness, selected: UUID? = nil, online: Bool = true, onSelect: @escaping (UUID?) -> Void = { _ in },
     opened: @escaping () -> Void = {}
 ) throws -> InspectableView<ViewType.ClassifiedView> {
-    try PantryOverviewContent(model: h.model, isOnline: online, selected: selected, onSelect: onSelect, onOpenSettings: opened).inspect()
+    try PantryOverviewContent(model: h.items, isOnline: online, selected: selected, onSelect: onSelect, onOpenSettings: opened).inspect()
 }
 
 /// Collects what `onSelect` was called with; `nil` inside means All.

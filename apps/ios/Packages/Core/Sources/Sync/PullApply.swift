@@ -39,6 +39,8 @@ extension HouseholdDatabase {
     /// Postgres writes `2026-11-23T17:47:27.123456+00:00`; the app stores `2026-11-23T17:47:27.123Z` (millisecond UTC), so
     /// text order stays time order (`activity_feed_idx`) and `date(_:)` reads both. Other shapes are returned unchanged.
     static func normalized(timestamp text: String) -> String {
+        // A `date` column (`pantry_item.added_at`, `expires_at`) is `YYYY-MM-DD`: it has no zone to convert and no time to pad.
+        if text.count == 10, !text.contains("T") { return text }
         var body = text
         if body.hasSuffix("+00:00") { body = String(body.dropLast(6)) + "Z" }
         guard body.hasSuffix("Z") else {

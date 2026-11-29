@@ -475,11 +475,14 @@ private struct ShoppingScreen: View {
     }
 }
 
-/// The Pantry tab: the location segment (PANT-01, D1) with Pantry settings (D4) pushed on its own stack. One
-/// `PantrySettingsModel` serves both screens, so a rename shows on the segment at once.
+/// The Pantry tab: the location segment and the items (PANT-01, PANT-02, D1) with Pantry settings (D4) pushed on its
+/// own stack. One `PantrySettingsModel` serves both screens, so a rename shows on the segment at once, and the items
+/// model follows its locations rather than opening a second observation.
 private struct PantryScreen: View {
     @State private var model: PantrySettingsModel
+    @State private var items: PantryItemsModel
     @State private var path: [PantryRoute] = []
+    @Environment(\.scenePhase) private var scenePhase
     let environment: AppEnvironment
 
     enum PantryRoute: Hashable {
@@ -489,15 +492,19 @@ private struct PantryScreen: View {
     init(householdId: UUID, environment: AppEnvironment) {
         self.environment = environment
         let sync = environment.sync
-        _model = State(initialValue: PantrySettingsModel(
+        let settings = PantrySettingsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        )
+        _model = State(initialValue: settings)
+        _items = State(initialValue: PantryItemsModel(
+            householdId: householdId, database: environment.database, locations: settings, kick: { await sync.kick() }
         ))
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             PantryOverviewView(
-                model: model, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
+                model: items, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
@@ -505,6 +512,11 @@ private struct PantryScreen: View {
                     PantrySettingsView(model: model, isOnline: environment.network.isOnline)
                 }
             }
+        }
+        // A delete still inside its undo window is written when the person leaves the tab or the app, not dropped.
+        .onDisappear { Task { await items.flush() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { Task { await items.flush() } }
         }
     }
 }

@@ -13,7 +13,7 @@ public struct LocationRow: Sendable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
     public var kind: LocationKind
-    /// Always 0 until PANT-02-ios gives the local `pantry_item` table its `location_id` column.
+    /// How many live pantry items are kept here (PANT-02).
     public var items: Int
 
     public init(id: UUID, name: String, kind: LocationKind = .other, items: Int = 0) {
@@ -30,17 +30,22 @@ extension HouseholdDatabase {
     public func observeLocations(householdId: UUID) -> AsyncStream<[LocationRow]> {
         guard let pool, handle?.householdId == householdId else { return AsyncStream { $0.finish() } }
         let key = householdId.uuidString.lowercased()
-        // The item count joins `pantry_item.location_id` once PANT-02-ios adds that column (no migration here); until
-        // then every count is 0.
         let observation = ValueObservation.tracking { db -> [LocationRow] in
             try Row.fetchAll(
                 db,
-                sql: "SELECT id, name, kind FROM location WHERE household_id = ? AND deleted_at IS NULL",
+                sql: """
+                SELECT l.id AS id, l.name AS name, l.kind AS kind,
+                  (SELECT COUNT(*) FROM pantry_item p WHERE p.location_id = l.id AND p.deleted_at IS NULL) AS items
+                FROM location l WHERE l.household_id = ? AND l.deleted_at IS NULL
+                """,
                 arguments: [key]
             ).compactMap { row -> LocationRow? in
                 let kind: String? = row["kind"]
                 return UUID(uuidString: row["id"]).map {
-                    LocationRow(id: $0, name: row["name"], kind: kind.flatMap(LocationKind.init(rawValue:)) ?? .other)
+                    LocationRow(
+                        id: $0, name: row["name"], kind: kind.flatMap(LocationKind.init(rawValue:)) ?? .other,
+                        items: row["items"] ?? 0
+                    )
                 }
             }
         }
