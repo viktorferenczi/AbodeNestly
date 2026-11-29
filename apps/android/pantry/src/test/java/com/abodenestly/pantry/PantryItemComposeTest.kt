@@ -420,7 +420,7 @@ class PantryItemComposeTest {
     }
 
     @Test
-    fun `PANT-02 AC3 when the window ends the item is soft-deleted with one delete in the outbox`() {
+    fun `PANT-02 AC3 when the window ends the item is soft-deleted with the discarded movement and one delete in the outbox`() {
         show(seed = { seedItem(registry, hid, "p1", "Milk", locationId = "l1") })
         await("pantry.item.p1")
         rule.onNodeWithTag("pantry.item.p1").performClick()
@@ -431,9 +431,9 @@ class PantryItemComposeTest {
         window.complete(Unit)
 
         awaitGone("undo-toast")
-        rule.waitUntil(15_000) { itemOutbox().size == 1 }
-        assertEquals("delete", itemOutbox().single().op)
-        assertEquals("p1", itemOutbox().single().rowId)
+        rule.waitUntil(15_000) { itemOutbox().size == 2 }
+        assertEquals(listOf("delta", "delete"), itemOutbox().map { it.op })
+        assertEquals(listOf("p1", "p1"), itemOutbox().map { it.rowId })
         assertFalse(exists("pantry.item.p1"))
         await("pantry.empty")
     }

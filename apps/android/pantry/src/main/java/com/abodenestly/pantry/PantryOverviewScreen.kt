@@ -20,25 +20,37 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -52,6 +64,7 @@ import com.abodenestly.ui.OfflineBanner
 import com.abodenestly.ui.Tokens
 import com.abodenestly.ui.UndoToast
 import java.time.LocalDate
+import kotlin.math.max
 
 /** The D2 sheet as [PantryOverviewHost] mounts it; tests mount the sheet's body inline instead of a popup. */
 internal typealias ItemSheetSlot = @Composable (
@@ -94,6 +107,7 @@ internal fun PantryOverviewHost(
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
+    val adjusting by viewModel.adjusting.collectAsState()
     // A configuration change (rotation, font scale) is not leaving: the same view model keeps its timers, so the undo
     // window stays open. A real stop, or leaving the overview for Pantry settings, writes the deletes that are waiting.
     val activity = LocalContext.current.findActivity()
@@ -105,6 +119,7 @@ internal fun PantryOverviewHost(
     PantryOverviewContent(
         ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
+        adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
     )
     ui.sheet?.let { open ->
         // A new sheet for another item (or a new item) starts from its own fields.
@@ -141,6 +156,10 @@ internal fun PantryOverviewContent(
     onAdd: () -> Unit = {},
     onOpen: (PantryItemRecord) -> Unit = {},
     onUndo: (String) -> Unit = {},
+    adjusting: String? = null,
+    onToggleAdjust: (String) -> Unit = {},
+    onMinus: (String) -> Unit = {},
+    onPlus: (String) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
@@ -190,7 +209,7 @@ internal fun PantryOverviewContent(
                             if (selected == null) {
                                 item(key = "h.${group.key}") { GroupHeader(group.name, "pantry.group.${group.key}") }
                             }
-                            items(group.items, key = { it.id }) { item -> ItemRow(item, ui.today, onOpen) }
+                            items(group.items, key = { it.id }) { item -> ItemRow(item, ui.today, item.id == adjusting, onOpen, onToggleAdjust, onMinus, onPlus) }
                         }
                     }
                 }
@@ -213,10 +232,25 @@ private fun GroupHeader(text: String, tag: String) {
     )
 }
 
-/** One item: the name, the expiry caption in words (coloured as well), and "qty unit" trailing. A tap opens D2 for editing. */
+/**
+ * One item: the name, the expiry caption in words (coloured as well), and "qty unit" trailing. A tap on the title opens D2
+ * for editing. Swiping right (never left: delete is in D2) opens the inline stepper, and so does the TalkBack action
+ * "Adjust quantity", so it is reachable without swiping. The swipe never dismisses the row: it toggles and springs back.
+ * A quantity below 0 from the server shows as 0.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ItemRow(item: PantryItemRecord, today: LocalDate, onOpen: (PantryItemRecord) -> Unit) {
+private fun ItemRow(
+    item: PantryItemRecord,
+    today: LocalDate,
+    adjusting: Boolean,
+    onOpen: (PantryItemRecord) -> Unit,
+    onToggleAdjust: (String) -> Unit,
+    onMinus: (String) -> Unit,
+    onPlus: (String) -> Unit,
+) {
     val tokens = LocalTokens.current
+    val toggle by rememberUpdatedState { onToggleAdjust(item.id) }
     val caption = PantryItems.expiryCaption(item.expiresAt, today)
     // Text says it as well as colour (DESIGN Part G).
     val color = when (PantryItems.expiryState(item.expiresAt, today)) {
@@ -224,22 +258,84 @@ private fun ItemRow(item: PantryItemRecord, today: LocalDate, onOpen: (PantryIte
         ExpiryState.Soon -> tokens.warn
         null -> tokens.text2
     }
-    ListRow(
-        title = item.name,
-        subtitle = caption?.let { text ->
-            @Composable {
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.testTag("pantry.item.${item.id}.expiry"))
+    val quantity = PantryItems.quantityLabel(max(0.0, item.quantity), item.unit)
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            if (target == SwipeToDismissBoxValue.StartToEnd) toggle()
+            // Only the settled state is kept: a swipe never removes the row, it springs back.
+            target == SwipeToDismissBoxValue.Settled
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            val showing = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxSize().background(if (showing) tokens.accent else Color.Transparent).padding(horizontal = Tokens.ScreenPadding),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (showing) Text("Adjust", color = tokens.surface, fontWeight = FontWeight.SemiBold)
             }
         },
-        trailing = {
-            Text(
-                PantryItems.quantityLabel(item.quantity, item.unit), style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
-                modifier = Modifier.testTag("pantry.item.${item.id}.quantity"),
+    ) {
+        val trailing: (@Composable () -> Unit)? = if (adjusting) {
+            null
+        } else {
+            @Composable {
+                Text(quantity, style = MaterialTheme.typography.bodyMedium, color = tokens.text2, modifier = Modifier.testTag("pantry.item.${item.id}.quantity"))
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(tokens.bg), verticalAlignment = Alignment.CenterVertically) {
+            ListRow(
+                title = item.name,
+                subtitle = caption?.let { text ->
+                    @Composable {
+                        Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.testTag("pantry.item.${item.id}.expiry"))
+                    }
+                },
+                // While the stepper is open it shows the quantity, so the row does not say it twice.
+                trailing = trailing,
+                onClick = { onOpen(item) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("pantry.item.${item.id}")
+                    .semantics { customActions = listOf(CustomAccessibilityAction("Adjust quantity") { toggle(); true }) },
             )
-        },
-        onClick = { onOpen(item) },
-        modifier = Modifier.testTag("pantry.item.${item.id}"),
-    )
+            if (adjusting) RowStepper(item, quantity, onMinus, onPlus)
+        }
+    }
+}
+
+/**
+ * DESIGN D1 row stepper: minus, the quantity, plus, in place of the quantity. Each button is at least 48 dp. Minus is off at
+ * 0 or less. The quantity is a polite live region, so TalkBack says the new number after a tap. The buttons sit beside the
+ * row's own click target, so a tap on one cannot also open D2.
+ */
+@Composable
+private fun RowStepper(item: PantryItemRecord, quantity: String, onMinus: (String) -> Unit, onPlus: (String) -> Unit) {
+    val tokens = LocalTokens.current
+    val canUse = item.quantity > 0
+    Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = { onMinus(item.id) },
+            enabled = canUse,
+            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.item.${item.id}.minus"),
+        ) {
+            Icon(Icons.Filled.Remove, contentDescription = "Use one ${item.name}", tint = if (canUse) tokens.accent else tokens.text2)
+        }
+        Text(
+            quantity, style = MaterialTheme.typography.bodyMedium, color = tokens.text,
+            modifier = Modifier.testTag("pantry.item.${item.id}.quantity").semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        IconButton(
+            onClick = { onPlus(item.id) },
+            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.item.${item.id}.plus"),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Add one ${item.name}", tint = tokens.accent)
+        }
+    }
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

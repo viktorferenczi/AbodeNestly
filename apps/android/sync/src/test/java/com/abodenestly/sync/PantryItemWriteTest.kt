@@ -100,14 +100,15 @@ class PantryItemWriteTest {
     }
 
     @Test
-    fun `PANT-02 AC3 deletePantryItem soft-deletes locally and queues a delete`() = runBlocking<Unit> {
+    fun `PANT-02 AC3 deletePantryItem soft-deletes locally and queues the discarded movement and a delete`() = runBlocking<Unit> {
         registry.open(household)
         registry.createPantryItem(household, rice, now, "n1")
 
         registry.deletePantryItem(household, "n1", now)
 
         assertTrue(registry.pantryItemRows(household).first().isEmpty())
-        assertEquals(listOf("upsert", "delete"), queued().map { it.op })
+        // The new item reads 1, so what is left goes out as `discarded` first (PANT-03).
+        assertEquals(listOf("upsert", "delta", "delete"), queued().map { it.op })
     }
 
     @Test
