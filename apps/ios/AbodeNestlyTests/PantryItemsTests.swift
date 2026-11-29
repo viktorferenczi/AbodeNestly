@@ -9,20 +9,24 @@ private let pantryNow = Date(timeIntervalSince1970: 1_800_000_000)
 /// A `pantry_item` row as a pull (or a seed) would deliver it.
 func pantryRow(
     _ id: UUID = UUID(), name: String, location: UUID? = nil, quantity: Double = 3, unit: String? = nil,
-    added: String = "2027-01-01", expires: String? = nil, note: String? = nil
+    added: String = "2027-01-01", expires: String? = nil, note: String? = nil, threshold: Double? = nil, autoAdd: Bool = true
 ) -> [String: JSONValue] {
     func text(_ value: String?) -> JSONValue { value.map { JSONValue.string($0) } ?? .null }
     return [
         "id": .string(id.uuidString.lowercased()), "name": .string(name), "location_id": text(location?.uuidString.lowercased()),
         "quantity": .double(quantity), "unit": text(unit), "added_at": .string(added), "expires_at": text(expires), "note": text(note),
-        "auto_add": .bool(true), "deleted_at": .null,
+        "low_threshold": threshold.map { JSONValue.double($0) } ?? .null, "auto_add": .bool(autoAdd), "deleted_at": .null,
     ]
 }
 
 func itemFields(
-    _ name: String, unit: String? = nil, location: UUID? = nil, added: String = "2027-01-15", expires: String? = nil, note: String? = nil
+    _ name: String, unit: String? = nil, location: UUID? = nil, added: String = "2027-01-15", expires: String? = nil, note: String? = nil,
+    threshold: Double? = nil, autoAdd: Bool = true
 ) -> PantryItemFields {
-    PantryItemFields(name: name, unit: unit, locationId: location, addedAt: added, expiresAt: expires, note: note)
+    PantryItemFields(
+        name: name, unit: unit, locationId: location, addedAt: added, expiresAt: expires, note: note, lowThreshold: threshold,
+        autoAdd: autoAdd
+    )
 }
 
 private func place(_ name: String, _ kind: LocationKind) -> LocationRow { LocationRow(id: UUID(), name: name, kind: kind) }

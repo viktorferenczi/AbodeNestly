@@ -3,9 +3,11 @@ import SwiftUI
 import Sync
 import UI
 
-/// DESIGN D2, PANT-02 part: name, unit, location, added, expiry and note, with Delete on an existing item. Quantity is
-/// read-only text until PANT-03's stepper: there is no raw quantity field, and `quantity` is never written. States:
-/// `new`, `edit` and `expired` (an "Expired" line at the top when the expiry is before today). `item` is the row as it was
+/// DESIGN D2, PANT-02 and PANT-04 parts: name, unit, location, added, expiry, note, the low-stock threshold and the
+/// auto-add switch, with Delete on an existing item. Quantity is read-only text until PANT-03's stepper: there is no raw
+/// quantity field, and `quantity` is never written. States: `new`, `edit`, `low` (a banner at the top, judged on the
+/// stored row, not on what is being typed) and `expired` (an "Expired" line when the expiry is before today). The switch
+/// renders only when `shoppingOn`; hidden, the stored `auto_add` is left alone. `item` is the row as it was
 /// when the sheet opened, so a pull cannot change the diff the save writes. `onSave` returns whether it was stored; the
 /// sheet stays open with a message when it was not. Web twin: `web/src/pantry/PantryItemSheet.tsx`.
 struct PantryItemSheet: View {
@@ -21,6 +23,9 @@ struct PantryItemSheet: View {
         var hasExpiry: Bool
         var expires: Date
         var note: String
+        /// The threshold stepper's text; empty means no threshold (never auto-add).
+        var lowThreshold: String
+        var autoAdd: Bool
         var busy = false
         var failed = false
         /// "Enter a name" waits until something was typed or Return was pressed.
@@ -37,8 +42,13 @@ struct PantryItemSheet: View {
             hasExpiry = item?.expiresAt != nil
             expires = item?.expiresAt.flatMap { PantryItems.date($0) } ?? start
             note = item?.note ?? ""
+            lowThreshold = QuantityText.text(item?.lowThreshold)
+            autoAdd = item?.autoAdd ?? true
             dirty = !(item?.name ?? "").isEmpty
         }
+
+        /// The threshold text cannot be saved: it is not a number from 0.
+        var thresholdProblem: ThresholdProblem? { PantryItems.validate(threshold: lowThreshold) }
 
         /// What gets stored: trimmed, blanks as `nil`. A location that is no longer offered reads "No location".
         func fields(offering places: [LocationRow]) -> PantryItemFields {
@@ -47,9 +57,13 @@ struct PantryItemSheet: View {
                 return value.isEmpty ? nil : value
             }
             let place = places.contains { $0.id == locationId } ? locationId : nil
+            // An unparseable threshold never reaches here (Save is off); it reads as none.
+            var threshold: Double?
+            if case .valid(let value) = PantryItems.parseThreshold(lowThreshold) { threshold = value }
             return PantryItemFields(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines), unit: trimmed(unit), locationId: place,
-                addedAt: PantryItems.iso(added), expiresAt: hasExpiry ? PantryItems.iso(expires) : nil, note: trimmed(note)
+                addedAt: PantryItems.iso(added), expiresAt: hasExpiry ? PantryItems.iso(expires) : nil, note: trimmed(note),
+                lowThreshold: threshold, autoAdd: autoAdd
             )
         }
     }
@@ -57,6 +71,8 @@ struct PantryItemSheet: View {
     let item: PantryItemRow?
     let locations: [LocationRow]
     let today: String
+    /// The shopping module is on: the auto-add switch shows (DESIGN D2).
+    let shoppingOn: Bool
     let onSave: (PantryItemFields) async -> Bool
     let onDelete: (() -> Void)?
     let onClose: () -> Void
@@ -64,13 +80,15 @@ struct PantryItemSheet: View {
     @State private var draft: Draft
 
     init(
-        item: PantryItemRow?, locations: [LocationRow], defaultLocationId: UUID?, today: String, draft: Draft? = nil,
+        item: PantryItemRow?, locations: [LocationRow], defaultLocationId: UUID?, today: String, shoppingOn: Bool = false,
+        draft: Draft? = nil,
         onSave: @escaping (PantryItemFields) async -> Bool, onDelete: (() -> Void)? = nil, onClose: @escaping () -> Void
     ) {
         let places = Locations.sorted(locations)
         self.item = item
         self.locations = places
         self.today = today
+        self.shoppingOn = shoppingOn
         _draft = State(initialValue: draft ?? Draft(item: item, defaultLocationId: defaultLocationId, today: today, places: places))
         self.onSave = onSave
         self.onDelete = onDelete
@@ -78,6 +96,11 @@ struct PantryItemSheet: View {
     }
 
     private var problem: ItemProblem? { PantryItems.validate(name: draft.name) }
+
+    /// Low is judged on the row as the sheet opened, not on the unsaved form.
+    private var lowBanner: String? { item.flatMap { PantryItems.lowBanner($0, shoppingOn: shoppingOn) } }
+
+    private var noThreshold: Bool { draft.lowThreshold.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var expired: Bool {
         draft.hasExpiry && PantryItems.expiryState(PantryItems.iso(draft.expires), today: today) == .expired
@@ -87,6 +110,12 @@ struct PantryItemSheet: View {
         @Bindable var draft = draft
         NavigationStack {
             Form {
+                if let lowBanner {
+                    Text(lowBanner)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Tokens.warn)
+                        .accessibilityIdentifier("itemsheet.low")
+                }
                 if expired {
                     Text("Expired")
                         .font(.subheadline.weight(.semibold))
@@ -134,6 +163,36 @@ struct PantryItemSheet: View {
                         .lineLimit(1...4)
                         .accessibilityIdentifier("itemsheet.note")
                 }
+                Section {
+                    QuantityStepper(text: $draft.lowThreshold, label: "Low stock threshold", allowZero: true)
+                    if let thresholdProblem = draft.thresholdProblem {
+                        Text(thresholdProblem.message)
+                            .font(.footnote)
+                            .foregroundStyle(Tokens.danger)
+                            .accessibilityIdentifier("itemsheet.thresholdProblem")
+                    } else {
+                        Text("Leave empty to never add it automatically")
+                            .font(.footnote)
+                            .foregroundStyle(Tokens.text2)
+                            .accessibilityIdentifier("itemsheet.thresholdHint")
+                    }
+                    if shoppingOn {
+                        // Enabled with no threshold: the caption says why it does nothing yet, and rides on the switch
+                        // as its hint so VoiceOver announces it there.
+                        Toggle("Add to shopping list automatically", isOn: $draft.autoAdd)
+                            .accessibilityHint(noThreshold ? "Set a threshold to use this" : "")
+                            .accessibilityIdentifier("itemsheet.autoAdd")
+                        if noThreshold {
+                            Text("Set a threshold to use this")
+                                .font(.footnote)
+                                .foregroundStyle(Tokens.text2)
+                                .accessibilityHidden(true)
+                                .accessibilityIdentifier("itemsheet.autoAddHint")
+                        }
+                    }
+                } header: {
+                    Text("Low stock")
+                }
                 if draft.failed {
                     Text("Could not save the item. Try again.")
                         .foregroundStyle(Tokens.danger)
@@ -154,7 +213,7 @@ struct PantryItemSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { submit() }
-                        .disabled(problem != nil || draft.busy)
+                        .disabled(problem != nil || draft.thresholdProblem != nil || draft.busy)
                         .accessibilityIdentifier("itemsheet.save")
                 }
             }
@@ -165,7 +224,7 @@ struct PantryItemSheet: View {
     /// Return and Save: a blank name shows its message instead of saving.
     private func submit() {
         if problem != nil { draft.dirty = true }
-        guard problem == nil, !draft.busy else { return }
+        guard problem == nil, draft.thresholdProblem == nil, !draft.busy else { return }
         draft.busy = true
         draft.failed = false
         let fields = draft.fields(offering: locations)
