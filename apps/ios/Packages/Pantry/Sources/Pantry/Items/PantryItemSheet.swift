@@ -73,6 +73,8 @@ struct PantryItemSheet: View {
     let today: String
     /// The shopping module is on: the auto-add switch shows (DESIGN D2).
     let shoppingOn: Bool
+    /// The item's usage history (PANT-07); the section shows only for an existing item that has one.
+    let history: PantryHistoryModel?
     let onSave: (PantryItemFields) async -> Bool
     let onDelete: (() -> Void)?
     let onClose: () -> Void
@@ -81,7 +83,7 @@ struct PantryItemSheet: View {
 
     init(
         item: PantryItemRow?, locations: [LocationRow], defaultLocationId: UUID?, today: String, shoppingOn: Bool = false,
-        draft: Draft? = nil,
+        draft: Draft? = nil, history: PantryHistoryModel? = nil,
         onSave: @escaping (PantryItemFields) async -> Bool, onDelete: (() -> Void)? = nil, onClose: @escaping () -> Void
     ) {
         let places = Locations.sorted(locations)
@@ -90,6 +92,7 @@ struct PantryItemSheet: View {
         self.today = today
         self.shoppingOn = shoppingOn
         _draft = State(initialValue: draft ?? Draft(item: item, defaultLocationId: defaultLocationId, today: today, places: places))
+        self.history = history
         self.onSave = onSave
         self.onDelete = onDelete
         self.onClose = onClose
@@ -198,6 +201,9 @@ struct PantryItemSheet: View {
                         .foregroundStyle(Tokens.danger)
                         .accessibilityIdentifier("itemsheet.error")
                 }
+                if item != nil, let history, history.loaded {
+                    historySection(history)
+                }
                 if item != nil, let onDelete {
                     Section {
                         Button("Delete", role: .destructive, action: onDelete)
@@ -207,6 +213,7 @@ struct PantryItemSheet: View {
             }
             .navigationTitle(item == nil ? "New item" : "Edit item")
             .navigationBarTitleDisplayMode(.inline)
+            .task { if item != nil { await history?.start() } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onClose).accessibilityIdentifier("itemsheet.cancel")
@@ -219,6 +226,52 @@ struct PantryItemSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    /// DESIGN D2 History: newest first, 20 at a time. Read from the local database, so it works offline.
+    @ViewBuilder
+    private func historySection(_ history: PantryHistoryModel) -> some View {
+        Section {
+            if history.rows.isEmpty {
+                Text("No history yet")
+                    .foregroundStyle(Tokens.text2)
+                    .accessibilityIdentifier("history.empty")
+            } else {
+                ForEach(history.shown) { row in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(history.delta(row)).fontWeight(.bold).accessibilityIdentifier("history.delta")
+                                Text(PantryItems.reasonWord(row.reason)).accessibilityIdentifier("history.reason")
+                            }
+                            Text(history.when(row))
+                                .font(.footnote)
+                                .foregroundStyle(Tokens.text2)
+                                .accessibilityIdentifier("history.when")
+                            if row.pending {
+                                Text("Waiting to sync")
+                                    .font(.footnote)
+                                    .foregroundStyle(Tokens.text2)
+                                    .accessibilityIdentifier("history.pending")
+                            }
+                        }
+                        Spacer()
+                        Text(row.who)
+                            .foregroundStyle(Tokens.text2)
+                            .accessibilityIdentifier("history.who")
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(history.summary(row))
+                    .accessibilityIdentifier("history.row")
+                }
+                if history.hasOlder {
+                    Button("Show older") { history.showOlder() }
+                        .accessibilityIdentifier("history.older")
+                }
+            }
+        } header: {
+            Text("History")
+        }
     }
 
     /// Return and Save: a blank name shows its message instead of saving.

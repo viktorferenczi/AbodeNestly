@@ -85,6 +85,9 @@ public final class PantryItemsModel {
     @ObservationIgnored private let makeId: @MainActor () -> UUID
     @ObservationIgnored private let undoWindow: Duration
     @ObservationIgnored private let searchDebounce: Duration
+    @ObservationIgnored private let people: @MainActor () -> PantryPeople
+    /// The open sheet's History, kept so a re-render of the sheet neither restarts it nor forgets "Show older".
+    @ObservationIgnored private var openHistory: PantryHistoryModel?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     /// A write is running: a second tap on Save does nothing.
@@ -94,7 +97,7 @@ public final class PantryItemsModel {
         householdId: UUID, database: HouseholdDatabase, locations: PantrySettingsModel,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = PantryItems.undoWindow,
-        searchDebounce: Duration = .milliseconds(150)
+        searchDebounce: Duration = .milliseconds(150), people: @escaping @MainActor () -> PantryPeople = { PantryPeople() }
     ) {
         self.householdId = householdId
         self.database = database
@@ -104,6 +107,7 @@ public final class PantryItemsModel {
         self.makeId = makeId
         self.undoWindow = undoWindow
         self.searchDebounce = searchDebounce
+        self.people = people
     }
 
     /// Live locations, defaults first, then by name (the segment and the D2 picker).
@@ -177,9 +181,25 @@ public final class PantryItemsModel {
         sheet = .new(locationId: selected ?? locationRows.first?.id)
     }
 
-    public func open(_ item: PantryItemRow) { sheet = .edit(item) }
+    public func open(_ item: PantryItemRow) {
+        openHistory = nil
+        sheet = .edit(item)
+    }
 
-    public func closeSheet() { sheet = nil }
+    public func closeSheet() {
+        sheet = nil
+        openHistory = nil
+    }
+
+    /// D2's History for `item` (PANT-07), the same model while its sheet stays open. `people` is read when it is made.
+    public func historyModel(for item: PantryItemRow) -> PantryHistoryModel {
+        if let openHistory, openHistory.itemId == item.id { return openHistory }
+        let made = PantryHistoryModel(
+            householdId: householdId, itemId: item.id, unit: item.unit, database: database, people: people()
+        )
+        openHistory = made
+        return made
+    }
 
     // MARK: Writes
 
