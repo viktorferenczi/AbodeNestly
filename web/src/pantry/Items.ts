@@ -1,13 +1,24 @@
 import type { PantryItem } from '@abodenestly/contract';
 import { formatExpiry } from '../core/InviteSheet.ts';
 import { nameKey } from '../lib/nameKey.ts';
+import { quantityText } from '../lib/quantity.ts';
 import type { HouseholdDb } from '../sync/db.ts';
 import { mutate, type MutateDeps } from '../sync/outbox.ts';
 import { itemsIn, locationRows } from './Locations.ts';
 import type { Location } from '@abodenestly/contract';
 
 /** What the sheet edits, as typed. Dates are `YYYY-MM-DD` or empty. */
-export type ItemForm = { name: string; unit: string; locationId: string; addedAt: string; expiresAt: string; note: string };
+export type ItemForm = {
+  name: string;
+  unit: string;
+  locationId: string;
+  addedAt: string;
+  expiresAt: string;
+  note: string;
+  /** The stepper's text; empty means no threshold (never auto-add). */
+  lowThreshold: string;
+  autoAdd: boolean;
+};
 /** What gets stored: trimmed, blanks as null. Quantity is not here: only movements change it (SPEC §5). */
 export type ItemFields = {
   name: string;
@@ -16,6 +27,8 @@ export type ItemFields = {
   added_at: string;
   expires_at: string | null;
   note: string | null;
+  low_threshold: number | null;
+  auto_add: boolean;
 };
 
 export type ItemGroup = { id: string | null; name: string; items: PantryItem[] };
@@ -78,6 +91,20 @@ export function itemRows(items: PantryItem[], locations: Location[], selected: s
 
 export const validateItem = (name: string): 'empty' | null => (name.trim() ? null : 'empty');
 
+export type ThresholdParse = { ok: true; value: number | null } | { ok: false };
+
+/** Blank is "no threshold". Otherwise a number from 0 with at most 3 decimals; a comma works as the decimal mark. 0 is valid: "low when out". */
+export function parseThreshold(text: string): ThresholdParse {
+  const t = text.trim();
+  if (t === '') return { ok: true, value: null };
+  if (!/^\d+([.,]\d{1,3})?$/.test(t)) return { ok: false };
+  return { ok: true, value: Number(t.replace(',', '.')) };
+}
+
+/** DESIGN D2 `low`: the stored quantity is at or under the threshold. A null threshold is never low. */
+export const isLow = (item: Pick<PantryItem, 'quantity' | 'low_threshold'>): boolean =>
+  item.low_threshold !== null && item.quantity <= item.low_threshold;
+
 export function formFrom(item: PantryItem | null, defaults: { locationId: string; today: string }): ItemForm {
   return {
     name: item?.name ?? '',
@@ -86,13 +113,16 @@ export function formFrom(item: PantryItem | null, defaults: { locationId: string
     addedAt: item?.added_at ?? defaults.today,
     expiresAt: item?.expires_at ?? '',
     note: item?.note ?? '',
+    lowThreshold: quantityText(item?.low_threshold ?? null),
+    autoAdd: item?.auto_add ?? true,
   };
 }
 
-/** Null when the form cannot be saved (blank name). A blank added date means today. */
+/** Null when the form cannot be saved (blank name, bad threshold). A blank added date means today. */
 export function toFields(form: ItemForm, today: string): ItemFields | null {
   const name = form.name.trim();
-  if (!name) return null;
+  const threshold = parseThreshold(form.lowThreshold);
+  if (!name || !threshold.ok) return null;
   return {
     name,
     unit: form.unit.trim() || null,
@@ -100,6 +130,8 @@ export function toFields(form: ItemForm, today: string): ItemFields | null {
     added_at: form.addedAt || today,
     expires_at: form.expiresAt || null,
     note: form.note.trim() || null,
+    low_threshold: threshold.value,
+    auto_add: form.autoAdd,
   };
 }
 
@@ -119,8 +151,6 @@ export async function createItem(
     name_key: nameKey(input.fields.name),
     category_id: null,
     quantity: 1,
-    low_threshold: null,
-    auto_add: true,
     barcode: null,
     deleted_at: null,
     created_at: now,
@@ -134,7 +164,7 @@ export async function createItem(
 /** Writes only the changed columns; an unchanged save writes nothing and returns false. */
 export async function updateItem(db: HouseholdDb, deps: Partial<MutateDeps>, before: PantryItem, fields: ItemFields): Promise<boolean> {
   const changed: Record<string, unknown> = {};
-  for (const key of ['name', 'unit', 'location_id', 'added_at', 'expires_at', 'note'] as const) {
+  for (const key of ['name', 'unit', 'location_id', 'added_at', 'expires_at', 'note', 'low_threshold', 'auto_add'] as const) {
     if (fields[key] !== before[key]) changed[key] = fields[key];
   }
   if (Object.keys(changed).length === 0) return false;

@@ -2,15 +2,15 @@ import type { Location, PantryItem } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openHouseholdDb } from '../sync/db.ts';
-import { createItem, deleteItem, expiryCaption, expiryState, itemRows, toFields, updateItem, validateItem } from './Items.ts';
+import { createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, validateItem } from './Items.ts';
 
 const loc = (id: string, name: string, kind: Location['kind'], over: Partial<Location> = {}) =>
   ({ id, household_id: 'h1', name, kind, deleted_at: null, ...over }) as Location;
 const locations = [loc('p', 'Pantry', 'pantry'), loc('f', 'Fridge', 'fridge'), loc('z', 'Freezer', 'freezer')];
 const item = (id: string, name: string, location_id: string | null, over: Partial<PantryItem> = {}) =>
-  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, deleted_at: null, ...over }) as PantryItem;
+  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, low_threshold: null, auto_add: true, deleted_at: null, ...over }) as PantryItem;
 const deps = { uuid: (() => { let n = 0; return () => `m${++n}`; })(), now: () => '2026-11-28T10:00:00.000Z' };
-const fields = { name: 'Milk', unit: 'l', location_id: 'f', added_at: '2026-11-28', expires_at: '2026-12-03', note: null };
+const fields = { name: 'Milk', unit: 'l', location_id: 'f', added_at: '2026-11-28', expires_at: '2026-12-03', note: null, low_threshold: null, auto_add: true };
 
 beforeEach(async () => {
   await Dexie.delete('abodenestly-h1');
@@ -63,7 +63,7 @@ describe('PANT-02: item model', () => {
     expect(validateItem('')).toBe('empty');
     expect(validateItem('  ')).toBe('empty');
     expect(validateItem('Milk')).toBeNull();
-    expect(toFields({ name: ' ', unit: '', locationId: '', addedAt: '', expiresAt: '', note: '' }, '2026-11-28')).toBeNull();
+    expect(toFields({ name: ' ', unit: '', locationId: '', addedAt: '', expiresAt: '', note: '', lowThreshold: '', autoAdd: true }, '2026-11-28')).toBeNull();
   });
 });
 
@@ -120,6 +120,61 @@ describe('PANT-02: item writes', () => {
     await deleteItem(db, deps, id);
     expect((await db.pantry_item.get(id))?.deleted_at).not.toBeNull();
     expect((await db.outbox.toArray()).at(-1)?.payload).toMatchObject({ table: 'pantry_item', op: 'delete', row_id: id });
+    await db.close();
+  });
+});
+
+describe('PANT-04: low-stock fields', () => {
+  const form = { name: 'Milk', unit: '', locationId: 'f', addedAt: '2026-11-28', expiresAt: '', note: '', lowThreshold: '', autoAdd: true };
+
+  it('AC1 the threshold text becomes a number: "1" is 1, "0,5" is 0.5, "0" is 0 and empty is null', () => {
+    expect(toFields({ ...form, lowThreshold: '1' }, '2026-11-28')?.low_threshold).toBe(1);
+    expect(toFields({ ...form, lowThreshold: '0,5' }, '2026-11-28')?.low_threshold).toBe(0.5);
+    expect(toFields({ ...form, lowThreshold: '0' }, '2026-11-28')?.low_threshold).toBe(0);
+    expect(toFields({ ...form, lowThreshold: '' }, '2026-11-28')?.low_threshold).toBeNull();
+  });
+
+  it('a negative or non-numeric threshold is invalid and cannot be saved', () => {
+    for (const bad of ['-1', 'abc', '1.2345', '1,,2']) {
+      expect(parseThreshold(bad)).toEqual({ ok: false });
+      expect(toFields({ ...form, lowThreshold: bad }, '2026-11-28')).toBeNull();
+    }
+  });
+
+  it('formFrom shows null as empty and a number as text; a new item has auto-add on', () => {
+    expect(formFrom(item('1', 'A', 'f', { low_threshold: null, auto_add: false }), { locationId: '', today: '' })).toMatchObject({ lowThreshold: '', autoAdd: false });
+    expect(formFrom(item('1', 'A', 'f', { low_threshold: 2.5, auto_add: true }), { locationId: '', today: '' }).lowThreshold).toBe('2.5');
+    expect(formFrom(null, { locationId: 'f', today: '2026-11-28' })).toMatchObject({ lowThreshold: '', autoAdd: true });
+  });
+
+  it('isLow at the boundaries: equal and below are low, above and no threshold are not', () => {
+    expect(isLow({ quantity: 1, low_threshold: 1 })).toBe(true);
+    expect(isLow({ quantity: 0, low_threshold: 1 })).toBe(true);
+    expect(isLow({ quantity: 1.5, low_threshold: 1 })).toBe(false);
+    expect(isLow({ quantity: 0, low_threshold: null })).toBe(false);
+  });
+
+  it('AC1 create carries the threshold; AC2 switching auto-add off patches only auto_add; no quantity is ever sent', async () => {
+    const db = await openHouseholdDb('h1');
+    const id = await createItem(db, deps, { householdId: 'h1', fields: { ...fields, low_threshold: 1 } });
+    const before = (await db.pantry_item.get(id))!;
+    expect(before).toMatchObject({ low_threshold: 1, auto_add: true });
+    expect(await updateItem(db, deps, before, { ...fields, low_threshold: 1, auto_add: false })).toBe(true);
+    const out = (await db.outbox.toArray()).map((r) => r.payload as { data: Record<string, unknown> });
+    expect(out[0]!.data).toMatchObject({ low_threshold: 1, auto_add: true });
+    expect(out[1]!.data).toEqual({ auto_add: false });
+    expect(out.every((o) => !('quantity' in o.data))).toBe(true);
+    await db.close();
+  });
+
+  it('changing only the threshold patches only low_threshold, and clearing it patches null', async () => {
+    const db = await openHouseholdDb('h1');
+    const id = await createItem(db, deps, { householdId: 'h1', fields });
+    await updateItem(db, deps, (await db.pantry_item.get(id))!, { ...fields, low_threshold: 2 });
+    await updateItem(db, deps, (await db.pantry_item.get(id))!, { ...fields, low_threshold: null });
+    const out = (await db.outbox.toArray()).map((r) => r.payload as { data: Record<string, unknown> });
+    expect(out[1]!.data).toEqual({ low_threshold: 2 });
+    expect(out[2]!.data).toEqual({ low_threshold: null });
     await db.close();
   });
 });
