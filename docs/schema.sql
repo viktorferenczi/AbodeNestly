@@ -683,27 +683,45 @@ grant update (household_id, location_id, category_id, name, unit, low_threshold,
 alter table list_item add constraint list_item_pantry_fk
   foreign key (pantry_item_id) references pantry_item(id) on delete set null;
 
--- Quantity history: usage stats + the delta-safe sync path for quantity
+-- Quantity history: usage stats + the delta-safe sync path for quantity. Insert-only for members (a
+-- correction is a new 'adjusted' movement); the same-household FK stops moving another household's stock;
+-- actor_id is set by the server; the security definer trigger is the only writer of pantry_item.quantity.
 create table pantry_movement (
   id              uuid primary key default gen_random_uuid(),
   household_id    uuid not null references household(id) on delete cascade,
-  pantry_item_id  uuid not null references pantry_item(id) on delete cascade,
+  pantry_item_id  uuid not null,
   delta           numeric not null,
-  reason          text not null check (reason in ('added','used','restocked','discarded','adjusted')),
+  reason          text not null,
   actor_id        uuid references auth.users(id),
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
-  sync_seq        bigint not null default nextval('sync_seq_global')
+  sync_seq        bigint not null default nextval('sync_seq_global'),
+  constraint pantry_movement_delta_nonzero check (delta <> 0),
+  constraint pantry_movement_reason_check
+    check (reason in ('added','used','restocked','discarded','adjusted')),
+  foreign key (pantry_item_id, household_id) references pantry_item(id, household_id) on delete cascade
 );
 call setup_scoped('pantry_movement');
 create index pantry_movement_item_idx on pantry_movement(pantry_item_id, created_at);
 
--- Movements are the source of truth for quantity; apply delta on insert
-create or replace function apply_pantry_movement() returns trigger
+revoke insert, update, delete on pantry_movement from anon, authenticated;
+grant insert (id, household_id, pantry_item_id, delta, reason) on pantry_movement to authenticated;
+
+create or replace function set_pantry_movement_actor() returns trigger
 language plpgsql as $$
 begin
-  update pantry_item set quantity = quantity + new.delta where id = new.pantry_item_id;
+  new.actor_id := auth.uid();
+  return new;
+end $$;
+create trigger pantry_movement_actor before insert on pantry_movement
+  for each row execute function set_pantry_movement_actor();
+
+create or replace function apply_pantry_movement() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update pantry_item set quantity = quantity + new.delta
+    where id = new.pantry_item_id and household_id = new.household_id;
   return new;
 end $$;
 create trigger pantry_movement_apply after insert on pantry_movement
