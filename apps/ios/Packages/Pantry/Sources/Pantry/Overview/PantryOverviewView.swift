@@ -160,34 +160,88 @@ struct PantryOverviewContent: View {
     }
 
     private func row(_ item: PantryItemRow) -> some View {
-        let today = model.today
-        let state = PantryItems.expiryState(item.expiresAt, today: today)
-        return Button { model.open(item) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).foregroundStyle(Tokens.text)
-                    if let caption = PantryItems.expiryCaption(item.expiresAt, today: today) {
-                        // Words as well as colour (DESIGN Part G).
-                        Text(caption)
-                            .font(.footnote)
-                            .foregroundStyle(state == .expired ? Tokens.danger : state == .soon ? Tokens.warn : Tokens.text2)
-                            .accessibilityIdentifier("pantry.row.expiry")
+        let open = model.adjusting == item.id
+        return Group {
+            if open {
+                // No wrapping button while the stepper is open: its buttons are the only targets, so a tap on one cannot
+                // also open D2.
+                rowContent(item, open: true)
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: Task { await model.addOne(item) }
+                        case .decrement: Task { await model.consumeOne(item) }
+                        @unknown default: break
+                        }
                     }
-                }
-                Spacer()
-                Text(PantryItems.quantityLabel(item.quantity, unit: item.unit))
-                    .foregroundStyle(Tokens.text2)
-                    .accessibilityIdentifier("pantry.row.quantity")
+            } else {
+                Button { model.open(item) } label: { rowContent(item, open: false) }
             }
-            .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
-            .contentShape(Rectangle())
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button("Adjust") { model.toggleAdjust(item.id) }
+                .tint(Tokens.pantry)
+                .accessibilityIdentifier("pantry.row.adjust")
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", role: .destructive) { model.delete(item) }
                 .accessibilityIdentifier("pantry.row.delete")
         }
+        .accessibilityAction(named: "Adjust quantity") { model.toggleAdjust(item.id) }
         .accessibilityAction(named: "Delete") { model.delete(item) }
         .accessibilityIdentifier("pantry.row")
+    }
+
+    private func rowContent(_ item: PantryItemRow, open: Bool) -> some View {
+        let today = model.today
+        let state = PantryItems.expiryState(item.expiresAt, today: today)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).foregroundStyle(Tokens.text)
+                if let caption = PantryItems.expiryCaption(item.expiresAt, today: today) {
+                    // Words as well as colour (DESIGN Part G).
+                    Text(caption)
+                        .font(.footnote)
+                        .foregroundStyle(state == .expired ? Tokens.danger : state == .soon ? Tokens.warn : Tokens.text2)
+                        .accessibilityIdentifier("pantry.row.expiry")
+                }
+            }
+            Spacer()
+            if open {
+                stepper(item)
+            } else {
+                Text(PantryItems.quantityLabel(max(0, item.quantity), unit: item.unit))
+                    .foregroundStyle(Tokens.text2)
+                    .accessibilityIdentifier("pantry.row.quantity")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// DESIGN D1 row stepper: a compact − quantity + in place of the quantity. Borderless, so a tap on a button does not
+    /// also open D2 through the row's own button; each at least 44 pt. Minus is off at 0 or less, and a quantity below 0
+    /// from the server shows as 0.
+    private func stepper(_ item: PantryItemRow) -> some View {
+        HStack(spacing: 4) {
+            Button { Task { await model.consumeOne(item) } } label: {
+                Image(systemName: "minus").frame(width: Tokens.minTouchTarget, height: Tokens.minTouchTarget)
+            }
+            .buttonStyle(.borderless)
+            .disabled(item.quantity <= 0)
+            .accessibilityLabel("Use one \(item.name)")
+            .accessibilityIdentifier("pantry.row.minus")
+            Text(PantryItems.quantityLabel(max(0, item.quantity), unit: item.unit))
+                .foregroundStyle(Tokens.text)
+                .monospacedDigit()
+                .accessibilityLabel(PantryItems.quantityLabel(max(0, item.quantity), unit: item.unit))
+                .accessibilityIdentifier("pantry.row.quantity")
+            Button { Task { await model.addOne(item) } } label: {
+                Image(systemName: "plus").frame(width: Tokens.minTouchTarget, height: Tokens.minTouchTarget)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Add one \(item.name)")
+            .accessibilityIdentifier("pantry.row.plus")
+        }
     }
 
     private var filteredEmptyState: some View {

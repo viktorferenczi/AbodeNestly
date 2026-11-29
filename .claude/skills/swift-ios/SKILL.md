@@ -48,6 +48,7 @@ await syncEngine.kick()
 ```
 - `HouseholdDatabase` (`Sync/Outbox.swift`) has `upsert(table:row:)`, `patch(table:id:fields:localOnly:)`, `remove(table:id:)` (soft delete) and `delta(pantryItemId:delta:reason:)`. Each does the local write and the outbox insert in **one** `pool.write`, strips the server-owned columns (`id`, `household_id`, `created_at`, `updated_at`, `sync_seq`, `name_key`, `share_token`) from `data`, and returns; the caller then kicks. Rows are `[String: JSONValue]` keyed by column. `patch` queues only the changed columns so a concurrent edit of another column is not overwritten.
 - Pantry quantity changes update the local row optimistically and enqueue a `delta`.
+- A delta that depends on the current quantity (`consumePantryItem`, `deletePantryItem`) reads it and queues in the same `pool.write` through `Outbox.applyDelta`, which rounds the delta and the stored quantity to 3 decimals; never read in one write and queue in another.
 - Core settings (create household, invites, modules, members) call the API directly and show "needs connection" when offline.
 
 ## Sync engine (`LiveSyncEngine` actor, `Sync/LiveSyncEngine.swift`)

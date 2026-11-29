@@ -139,12 +139,43 @@ extension HouseholdDatabase {
         return true
     }
 
-    /// Soft delete. The `discarded` movement joins it with PANT-03/X5, once `pantry_movement` is a server table. A delete
+    /// Minus on a row (DESIGN D1): one unit as `used`, but never more than is left, so 0.5 goes to 0. The quantity is read
+    /// and the delta queued in one write, so two quick taps at 1 queue one movement. `false`, nothing written, at 0 or
+    /// less. A tap after a household switch throws `notOpen`, touching nothing.
+    @discardableResult
+    public func consumePantryItem(householdId: UUID, id: UUID, now: Date = Date()) throws -> Bool {
+        let pool = try requirePool()
+        guard handle?.householdId == householdId else { throw HouseholdDatabaseError.notOpen }
+        let rowId = id.uuidString.lowercased()
+        return try pool.write { db in
+            let quantity = try Double.fetchOne(db, sql: "SELECT quantity FROM pantry_item WHERE id = ?", arguments: [rowId]) ?? 0
+            guard quantity > 0 else { return false }
+            try Self.applyDelta(db, rowId: rowId, delta: -min(1, quantity), reason: "used", now: now)
+            return true
+        }
+    }
+
+    /// Plus on a row: one unit as `added`.
+    public func addPantryItem(householdId: UUID, id: UUID, now: Date = Date()) throws {
+        guard handle?.householdId == householdId else { throw HouseholdDatabaseError.notOpen }
+        try delta(pantryItemId: id, delta: 1, reason: "added", now: now)
+    }
+
+    /// Soft delete. What is left is queued first as a `discarded` movement (none at 0 or less), then the delete, in one
+    /// write, so the movement is pushed first and an undone delete (which never gets here) writes nothing. A delete
     /// delayed by an undo window can arrive after a household switch, so it names the household it belongs to and
     /// throws `notOpen`, touching nothing, when another one is open.
     public func deletePantryItem(householdId: UUID, id: UUID, now: Date = Date()) throws {
+        let pool = try requirePool()
         guard handle?.householdId == householdId else { throw HouseholdDatabaseError.notOpen }
-        try remove(table: "pantry_item", id: id, now: now)
+        let rowId = id.uuidString.lowercased()
+        try pool.write { db in
+            try Self.requireTable(db, "pantry_item")
+            let quantity = try Double.fetchOne(db, sql: "SELECT quantity FROM pantry_item WHERE id = ?", arguments: [rowId]) ?? 0
+            if quantity > 0 { try Self.applyDelta(db, rowId: rowId, delta: -quantity, reason: "discarded", now: now) }
+            try Self.update(db, table: "pantry_item", rowId: rowId, values: ["deleted_at": .string(Self.text(now))])
+            try Self.queue(db, table: "pantry_item", op: "delete", rowId: rowId, data: nil, now: now)
+        }
     }
 
     private static func json(_ text: String?) -> JSONValue {

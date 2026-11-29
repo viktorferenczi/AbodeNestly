@@ -219,22 +219,32 @@ extension HouseholdDatabase {
         }
     }
 
-    /// Pantry quantity changes are deltas, never absolute writes (AGENTS.md). The local `quantity` is adjusted once the
-    /// pantry story adds that column; the server accepts the mutation once PANT-03-api does, until then it waits.
+    /// Pantry quantity changes are deltas, never absolute writes (AGENTS.md): the local `quantity` moves by `delta` and the
+    /// movement is queued in one `pool.write`. The delta and the resulting quantity are rounded to 3 decimals, so repeated
+    /// taps leave no float noise (web `round3`).
     public func delta(pantryItemId: UUID, delta: Double, reason: String, now: Date = Date()) throws {
         let pool = try requirePool()
         guard handle?.householdId != nil else { throw HouseholdDatabaseError.notOpen }
         let rowId = pantryItemId.uuidString.lowercased()
         try pool.write { db in
-            if try db.columns(in: "pantry_item").contains(where: { $0.name == "quantity" }) {
-                try db.execute(
-                    sql: "UPDATE pantry_item SET quantity = COALESCE(quantity, 0) + ? WHERE id = ?", arguments: [delta, rowId]
-                )
-            }
-            let data: [String: JSONValue] = ["field": .string("quantity"), "delta": .double(delta), "reason": .string(reason)]
-            try Self.queue(db, table: "pantry_item", op: "delta", rowId: rowId, data: data, now: now)
+            try Self.applyDelta(db, rowId: rowId, delta: delta, reason: reason, now: now)
         }
     }
+
+    /// The body of `delta`, for a caller that has its own `pool.write` (a read that decides the delta, or a delete).
+    static func applyDelta(_ db: Database, rowId: String, delta: Double, reason: String, now: Date) throws {
+        let delta = round3(delta)
+        if try db.columns(in: "pantry_item").contains(where: { $0.name == "quantity" }) {
+            try db.execute(
+                sql: "UPDATE pantry_item SET quantity = ROUND(COALESCE(quantity, 0) + ?, 3) WHERE id = ?", arguments: [delta, rowId]
+            )
+        }
+        let data: [String: JSONValue] = ["field": .string("quantity"), "delta": .double(delta), "reason": .string(reason)]
+        try queue(db, table: "pantry_item", op: "delta", rowId: rowId, data: data, now: now)
+    }
+
+    /// Rounds to 3 decimals, the precision of `pantry_item.quantity`.
+    static func round3(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
 
     /// Queues a mutation without touching a local row. For E2E seeding (Debug builds) and tests.
     public func enqueue(table: String, op: String, rowId: UUID, data: [String: JSONValue]?, now: Date = Date()) throws {
@@ -422,7 +432,7 @@ extension HouseholdDatabase {
 
     // MARK: Row writing
 
-    private static func requireTable(_ db: Database, _ table: String) throws {
+    static func requireTable(_ db: Database, _ table: String) throws {
         guard SyncTables.known.contains(table), try db.tableExists(table) else { throw SyncWriteError.unknownTable(table) }
     }
 
@@ -449,7 +459,7 @@ extension HouseholdDatabase {
         )
     }
 
-    private static func update(_ db: Database, table: String, rowId: String, values: [String: JSONValue]) throws {
+    static func update(_ db: Database, table: String, rowId: String, values: [String: JSONValue]) throws {
         let known = Set(try db.columns(in: table).map(\.name))
         let keys = values.keys.filter { known.contains($0) }.sorted()
         guard !keys.isEmpty else { throw SyncWriteError.invalidRow }
