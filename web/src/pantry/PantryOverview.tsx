@@ -7,9 +7,10 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 import { ListRow } from '../ui/ListRow.tsx';
 import { UndoToast } from '../ui/UndoToast.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
-import { createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem } from './Items.ts';
+import { addOne, createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem, consumeOne } from './Items.ts';
 import { locationRows } from './Locations.ts';
 import { PantryItemSheet } from './PantryItemSheet.tsx';
+import { PantryQuantityStepper } from './PantryQuantityStepper.tsx';
 import styles from './Pantry.module.css';
 
 // DESIGN D1, location part only (PANT-01). Items, chips, search and quick add arrive with PANT-02, -05 and -06.
@@ -22,6 +23,8 @@ export function PantryOverview() {
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; item: PantryItem } | null>(null);
+  // One row's stepper is open at a time (DESIGN D1).
+  const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
   const timers = useRef(new Map<string, { entry: { id: string; name: string }; timer: ReturnType<typeof setTimeout> }>());
 
@@ -54,6 +57,15 @@ export function PantryOverview() {
       flush();
     };
   }, [db, deps]);
+
+  useEffect(() => {
+    if (!openId) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenId(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openId]);
 
   // The row as it was when the sheet opened: a pull while the sheet is open must not change the diff `updateItem` writes.
   const editing = sheet?.mode === 'edit' ? sheet.item : null;
@@ -96,6 +108,7 @@ export function PantryOverview() {
     timers.current.delete(id);
     setPending((p) => p.filter((x) => x.id !== id));
   };
+  const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
   const pick = (id: string | null) => setParams(id ? { location: id } : {}, { replace: true });
   const segments = [{ id: null as string | null, name: 'All' }, ...rows];
 
@@ -163,15 +176,30 @@ export function PantryOverview() {
                   <ListRow
                     key={i.id}
                     title={i.name}
-                    trailing={quantityLabel(i.quantity, i.unit)}
+                    trailing={openId === i.id ? undefined : quantityLabel(Math.max(0, i.quantity), i.unit)}
                     caption={expiryCaption(i.expires_at, today) ?? undefined}
                     captionTone={state === 'expired' ? 'danger' : state === 'soon' ? 'warn' : undefined}
                     onOpen={() => setSheet({ mode: 'edit', item: i })}
                     onSwipeLeft={() => defer({ id: i.id, name: i.name })}
+                    onSwipeRight={() => toggle(i.id)}
                     actions={
-                      <button type="button" aria-label={`Delete ${i.name}`} onClick={() => defer({ id: i.id, name: i.name })}>
-                        Delete
-                      </button>
+                      <>
+                        {openId === i.id ? (
+                          <PantryQuantityStepper
+                            name={i.name}
+                            quantity={i.quantity}
+                            unit={i.unit}
+                            onMinus={() => void consumeOne(db, deps, i.id).catch(() => undefined)}
+                            onPlus={() => void addOne(db, deps, i.id).catch(() => undefined)}
+                          />
+                        ) : null}
+                        <button type="button" aria-label={`Adjust quantity of ${i.name}`} aria-expanded={openId === i.id} onClick={() => toggle(i.id)}>
+                          Adjust
+                        </button>
+                        <button type="button" aria-label={`Delete ${i.name}`} onClick={() => defer({ id: i.id, name: i.name })}>
+                          Delete
+                        </button>
+                      </>
                     }
                   />
                 );

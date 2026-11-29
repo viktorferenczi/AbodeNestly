@@ -11,8 +11,11 @@ export function parseQuantity(text: string): QtyParse {
   return value > 0 ? { ok: true, value } : { ok: false };
 }
 
+/** Quantities carry at most 3 decimals; rounding after arithmetic keeps float drift (1.3 - 1 = 0.30000000000000004) out of storage. */
+export const round3 = (n: number): number => Math.round(n * 1000) / 1000;
+
 /** The text a quantity is shown as in the field (no float noise, no trailing zeros). */
-export const quantityText = (q: number | null): string => (q == null ? '' : String(Math.round(q * 1000) / 1000));
+export const quantityText = (q: number | null): string => (q == null ? '' : String(round3(q)));
 
 /** Stepper arithmetic on the field text: + on empty gives 1, − below 1 clears. Unparseable text stays as it is.
  *  `allowZero` (the low-stock threshold) treats "0" as a value: + gives "1", − from "1" gives "0", − from "0" clears. */

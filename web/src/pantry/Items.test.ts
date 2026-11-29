@@ -2,7 +2,7 @@ import type { Location, PantryItem } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openHouseholdDb } from '../sync/db.ts';
-import { createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, validateItem } from './Items.ts';
+import { addOne, createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, consumeOne, validateItem } from './Items.ts';
 
 const loc = (id: string, name: string, kind: Location['kind'], over: Partial<Location> = {}) =>
   ({ id, household_id: 'h1', name, kind, deleted_at: null, ...over }) as Location;
@@ -175,6 +175,89 @@ describe('PANT-04: low-stock fields', () => {
     const out = (await db.outbox.toArray()).map((r) => r.payload as { data: Record<string, unknown> });
     expect(out[1]!.data).toEqual({ low_threshold: 2 });
     expect(out[2]!.data).toEqual({ low_threshold: null });
+    await db.close();
+  });
+});
+
+describe('PANT-03: quick plus and minus', () => {
+  const outboxOf = async (db: Awaited<ReturnType<typeof openHouseholdDb>>) =>
+    (await db.outbox.toArray()).map((r) => r.payload as { op: string; row_id: string; data?: Record<string, unknown> });
+  const seedItem = async (quantity: number) => {
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.put(item('i1', 'Milk', 'f', { quantity }));
+    return db;
+  };
+
+  it('AC2 consumeOne queues delta -1 used and the local quantity drops by one', async () => {
+    const db = await seedItem(3);
+    expect(await consumeOne(db, deps, 'i1')).toBe(true);
+    expect((await outboxOf(db))[0]).toMatchObject({ op: 'delta', row_id: 'i1', data: { field: 'quantity', delta: -1, reason: 'used' } });
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(2);
+    await db.close();
+  });
+
+  it('AC3 addOne queues delta +1 added', async () => {
+    const db = await seedItem(1);
+    await addOne(db, deps, 'i1');
+    expect((await outboxOf(db))[0]).toMatchObject({ op: 'delta', data: { delta: 1, reason: 'added' } });
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(2);
+    await db.close();
+  });
+
+  it('PANT-03: two consumeOne calls fired together at q = 1 write exactly one delta', async () => {
+    const db = await seedItem(1);
+    const onQueued = vi.fn();
+    const results = await Promise.all([consumeOne(db, { ...deps, onQueued }, 'i1'), consumeOne(db, { ...deps, onQueued }, 'i1')]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await outboxOf(db)).toHaveLength(1);
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
+    expect(onQueued).toHaveBeenCalledTimes(1);
+    await db.close();
+  });
+
+  it('PANT-03: q = 1.3 consumed twice queues -1 then -0.3 and leaves 0, with no float drift', async () => {
+    const db = await seedItem(1.3);
+    await consumeOne(db, deps, 'i1');
+    await consumeOne(db, deps, 'i1');
+    expect((await outboxOf(db)).map((r) => r.data?.delta)).toEqual([-1, -0.3]);
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
+    await db.close();
+  });
+
+  it('minus from 0.5 is -0.5 (to 0, not below), and at 0 it writes nothing', async () => {
+    const db = await seedItem(0.5);
+    await consumeOne(db, deps, 'i1');
+    expect((await outboxOf(db))[0]!.data).toMatchObject({ delta: -0.5, reason: 'used' });
+    expect((await db.pantry_item.get('i1'))?.quantity).toBe(0);
+    expect(await consumeOne(db, deps, 'i1')).toBe(false);
+    expect(await outboxOf(db)).toHaveLength(1);
+    await db.close();
+  });
+
+  it('AC4 no outbox row carries a quantity key, and the delta row has op delta', async () => {
+    const db = await seedItem(2);
+    await consumeOne(db, deps, 'i1');
+    await addOne(db, deps, 'i1');
+    const out = await outboxOf(db);
+    expect(out.map((o) => o.op)).toEqual(['delta', 'delta']);
+    expect(out.every((o) => !('quantity' in (o.data ?? {})))).toBe(true);
+    await db.close();
+  });
+
+  it('delete queues the discarded movement of -q first, then the delete, and zeroes the local quantity', async () => {
+    const db = await seedItem(2.5);
+    await deleteItem(db, deps, 'i1');
+    const out = await outboxOf(db);
+    expect(out.map((o) => o.op)).toEqual(['delta', 'delete']);
+    expect(out[0]!.data).toMatchObject({ delta: -2.5, reason: 'discarded' });
+    expect((await db.pantry_item.get('i1'))?.deleted_at).not.toBeNull();
+    await db.close();
+  });
+
+  it('delete with quantity 0 queues no movement', async () => {
+    const db = await seedItem(0);
+    await deleteItem(db, deps, 'i1');
+    expect((await outboxOf(db)).map((o) => o.op)).toEqual(['delete']);
     await db.close();
   });
 });

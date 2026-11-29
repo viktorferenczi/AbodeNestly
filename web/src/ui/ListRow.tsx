@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import styles from './ListRow.module.css';
 
-/** Leftward drag, in px, that counts as a swipe. */
+/** Horizontal drag, in px, that counts as a swipe. */
 export const SWIPE_THRESHOLD = 80;
 
 type ListRowProps = {
@@ -22,12 +22,15 @@ type ListRowProps = {
   check?: { checked: boolean; onToggle: () => void; label: string };
   /** Fired by a swipe left past the threshold. Keyboard users get the same action from `actions`. */
   onSwipeLeft?: () => void;
+  /** Fired by a swipe right past the threshold. Like swipe left, it must also exist as a button in `actions`. */
+  onSwipeRight?: () => void;
   /** Always-reachable buttons (DESIGN A6): the swipe action must also exist as a button. */
   actions?: ReactNode;
 };
 
 // DESIGN A6 ListRow. Swipe uses plain pointer events; no gesture library.
-export function ListRow({ title, subtitle, caption, captionTone, chip, trailing, muted, onOpen, check, onSwipeLeft, actions }: ListRowProps) {
+export function ListRow({ title, subtitle, caption, captionTone, chip, trailing, muted, onOpen, check, onSwipeLeft, onSwipeRight, actions }: ListRowProps) {
+  const swipeable = Boolean(onSwipeLeft || onSwipeRight);
   const [dx, setDx] = useState(0);
   // The latest delta lives in a ref: pointerup can run before React commits the last pointermove's state.
   const latest = useRef(0);
@@ -35,6 +38,8 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
   const dragged = useRef(false);
 
   const onDown = (e: PointerEvent) => {
+    // A press on an action button (the quantity stepper) is a tap, not the start of a swipe.
+    if ((e.target as HTMLElement).closest?.('[data-row-actions]')) return;
     start.current = e.clientX;
     latest.current = 0;
     dragged.current = false;
@@ -43,18 +48,21 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
   };
   const onMove = (e: PointerEvent) => {
     if (start.current == null) return;
-    const delta = Math.min(0, e.clientX - start.current);
-    if (delta < -4) dragged.current = true;
+    const raw = e.clientX - start.current;
+    // Only a direction that has a handler follows the finger.
+    const delta = raw < 0 ? (onSwipeLeft ? raw : 0) : onSwipeRight ? raw : 0;
+    if (Math.abs(delta) > 4) dragged.current = true;
     latest.current = delta;
     setDx(delta);
   };
   const end = () => {
     if (start.current == null) return;
     start.current = null;
-    const swiped = latest.current <= -SWIPE_THRESHOLD;
+    const moved = latest.current;
     latest.current = 0;
     setDx(0);
-    if (swiped) onSwipeLeft?.();
+    if (moved <= -SWIPE_THRESHOLD) onSwipeLeft?.();
+    else if (moved >= SWIPE_THRESHOLD) onSwipeRight?.();
   };
 
   return (
@@ -62,8 +70,8 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
       <div
         className={styles.surface}
         style={dx ? { transform: `translateX(${dx}px)` } : undefined}
-        onPointerDown={onSwipeLeft ? onDown : undefined}
-        onPointerMove={onSwipeLeft ? onMove : undefined}
+        onPointerDown={swipeable ? onDown : undefined}
+        onPointerMove={swipeable ? onMove : undefined}
         onPointerUp={end}
         onPointerCancel={end}
       >
@@ -85,7 +93,7 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
           {subtitle ? <span className={styles.subtitle}>{subtitle}</span> : null}
           {caption ? <span className={[styles.subtitle, captionTone ? styles[captionTone] : ''].filter(Boolean).join(' ')}>{caption}</span> : null}
         </button>
-        {actions ? <div className={styles.actions}>{actions}</div> : null}
+        {actions ? <div className={styles.actions} data-row-actions>{actions}</div> : null}
       </div>
     </li>
   );

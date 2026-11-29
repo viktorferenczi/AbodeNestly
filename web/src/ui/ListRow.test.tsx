@@ -21,6 +21,28 @@ describe('ListRow', () => {
     expect(onSwipeLeft).toHaveBeenCalledTimes(1);
   });
 
+  it('PANT-03: a swipe right past the threshold fires onSwipeRight, a short one does not, and swipe left is unchanged', () => {
+    const onSwipeRight = vi.fn();
+    const onSwipeLeft = vi.fn();
+    render(<ul><ListRow title="Milk" onOpen={() => undefined} onSwipeLeft={onSwipeLeft} onSwipeRight={onSwipeRight} /></ul>);
+    const surface = screen.getByRole('button', { name: /Milk/ }).parentElement!;
+    swipe(surface, 100, 150);
+    expect(onSwipeRight).not.toHaveBeenCalled();
+    swipe(surface, 100, 200);
+    expect(onSwipeRight).toHaveBeenCalledTimes(1);
+    expect(onSwipeLeft).not.toHaveBeenCalled();
+    swipe(surface, 200, 100);
+    expect(onSwipeLeft).toHaveBeenCalledTimes(1);
+    expect(onSwipeRight).toHaveBeenCalledTimes(1);
+  });
+
+  it('PANT-03: without onSwipeRight a swipe right does nothing (shopping rows)', () => {
+    const onSwipeLeft = vi.fn();
+    render(<ul><ListRow title="Milk" onOpen={() => undefined} onSwipeLeft={onSwipeLeft} /></ul>);
+    swipe(screen.getByRole('button', { name: /Milk/ }).parentElement!, 100, 250);
+    expect(onSwipeLeft).not.toHaveBeenCalled();
+  });
+
   it('a tap opens, a drag does not', () => {
     const onOpen = vi.fn();
     render(<ul><ListRow title="Groceries" onOpen={onOpen} onSwipeLeft={() => undefined} /></ul>);
