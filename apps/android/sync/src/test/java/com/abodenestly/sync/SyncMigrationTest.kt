@@ -17,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. */
+/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyncMigrationTest {
@@ -144,5 +144,48 @@ class SyncMigrationTest {
         assertEquals(3.0, pulled.quantity, 0.0)
         assertEquals("2026-12-03", pulled.expiresAt)
         assertEquals(5L, registry.readCursor())
+    }
+
+    @Test
+    fun `PANT-07 8 to 9 adds pantry_movement, keeps the rows and the outbox and resets the cursor`() = runBlocking {
+        // A real version-8 file, built from the committed schema export.
+        val v8 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/8.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v8["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO pantry_item (id, household_id, name) VALUES ('p1', '$household', 'Rice')")
+            db.execSQL("INSERT INTO outbox (id, table_name, op, row_id, data, client_ts) VALUES ('m1', 'pantry_item', 'delta', 'p1', '{\"field\":\"quantity\",\"delta\":-1.0,\"reason\":\"used\"}', '2026-11-29T08:00:00Z')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 8")
+        }
+
+        registry.open(household) // Room runs MIGRATION_8_9 and validates the table and its index against the v9 entity.
+        assertEquals("Rice", registry.pantryItemRows(household).first().single().name)
+        assertEquals(1, registry.outboxForTesting().size)
+        assertEquals(0L, registry.readCursor())
+        // Nothing is pulled yet, so History shows the queued change only.
+        val before = registry.pantryHistory(household, "p1").first()
+        assertEquals(emptyList<PantryMovementRecord>(), before.pulled)
+        assertEquals(listOf("m1"), before.queued.map { it.id })
+        // A pulled page with a movement is stored, with a server stamp read as an instant.
+        registry.applyPull(household, SyncPullPage(cursor = 7, changes = mapOf("pantry_movement" to listOf(kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("m0"))
+            put("household_id", JsonPrimitive(household.toString()))
+            put("pantry_item_id", JsonPrimitive("p1"))
+            put("delta", JsonPrimitive(2))
+            put("reason", JsonPrimitive("added"))
+            put("actor_id", JsonPrimitive(uuid(2).toString()))
+            put("created_at", JsonPrimitive("2026-11-28T09:30:00.123456+00:00"))
+            put("sync_seq", JsonPrimitive(6))
+        }))))
+        val pulled = registry.pantryHistory(household, "p1").first().pulled.single()
+        assertEquals(PantryMovementRecord("m0", java.time.Instant.parse("2026-11-28T09:30:00.123Z"), 2.0, "added", uuid(2).toString(), 6L), pulled)
+        assertEquals(7L, registry.readCursor())
     }
 }

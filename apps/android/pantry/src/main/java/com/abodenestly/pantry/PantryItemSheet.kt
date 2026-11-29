@@ -78,10 +78,11 @@ internal fun PantryItemSheet(
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
     shoppingOn: Boolean,
+    history: HistoryState? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, containerColor = LocalTokens.current.bg) {
-        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn)
+        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history)
     }
 }
 
@@ -93,7 +94,8 @@ internal fun PantryItemSheet(
  * save is in flight. An empty name is not nagged about until something was typed or the keyboard's action was pressed,
  * which then says "Enter a name". The "Low stock" section (PANT-04) holds the threshold stepper (blank is none) and, only while
  * [shoppingOn], the auto-add switch; a `low` row (judged on [sheet]'s stored row, not the form) gets a banner at the top.
- * Save is also off for a threshold that is not a number. [onSave] answers whether the item was stored; the sheet stays open with its own message
+ * Save is also off for a threshold that is not a number. On an edit, [history] (PANT-07) is the item's movements, shown after the
+ * low-stock settings; null until the first read, and never shown for a new item. [onSave] answers whether the item was stored; the sheet stays open with its own message
  * when it was not, so the failure shows nowhere else. Tested directly so Robolectric never drives the popup.
  */
 @Composable
@@ -105,6 +107,7 @@ internal fun PantryItemSheetContent(
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
     shoppingOn: Boolean = false,
+    history: HistoryState? = null,
 ) {
     val tokens = LocalTokens.current
     val editing = (sheet as? ItemSheetState.Edit)?.item
@@ -230,6 +233,7 @@ internal fun PantryItemSheetContent(
             threshold = lowThreshold, onThreshold = { lowThreshold = it }, problem = thresholdProblem, noThreshold = noThreshold,
             shoppingOn = shoppingOn, autoAdd = autoAdd, onAutoAdd = { autoAdd = it },
         )
+        if (editing != null && history != null) HistorySection(history, identity)
         if (failed) {
             // A fresh node per failure, so TalkBack announces a repeat failure again.
             key(failureCount) {
@@ -262,6 +266,59 @@ internal fun PantryItemSheetContent(
     when (picking) {
         "added" -> DatePickDialog(PantryItems.parse(addedAt) ?: today, { addedAt = it.toString() }, { picking = "" })
         "expires" -> DatePickDialog(PantryItems.parse(expiresAt) ?: today, { expiresAt = it.toString() }, { picking = "" })
+    }
+}
+
+/**
+ * DESIGN D2 History (PANT-07): the newest [PantryHistory.HISTORY_PAGE] rows of [history], "Show older" for 20 more, or "No history yet".
+ * Each row is one TalkBack element read as a sentence; a queued row adds "Waiting to sync". The page count is saved per [identity].
+ */
+@Composable
+private fun HistorySection(history: HistoryState, identity: String) {
+    val tokens = LocalTokens.current
+    var pages by rememberSaveable(identity) { mutableStateOf(1) }
+    val shown = history.rows.take(pages * PantryHistory.HISTORY_PAGE)
+    Column(Modifier.fillMaxWidth().testTag("itemsheet.history"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "History", style = MaterialTheme.typography.labelLarge, color = tokens.text2,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (history.rows.isEmpty()) {
+            Text("No history yet", color = tokens.text2, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("itemsheet.history.empty"))
+        }
+        shown.forEach { row ->
+            Column(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = PantryHistory.summary(row, history) }
+                    .testTag("itemsheet.history.row.${row.id}"),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        PantryHistory.whenText(row.date, history.locale, history.zone), color = tokens.text2,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("itemsheet.history.row.${row.id}.date"),
+                    )
+                    Text(
+                        PantryHistory.deltaLabel(row.delta, history.unit, history.locale), color = tokens.text, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("itemsheet.history.row.${row.id}.delta"),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(PantryHistory.reasonWord(row.reason), color = tokens.text, modifier = Modifier.testTag("itemsheet.history.row.${row.id}.reason"))
+                    Text(row.who, color = tokens.text2, modifier = Modifier.testTag("itemsheet.history.row.${row.id}.who"))
+                }
+                if (row.pending) {
+                    Text(
+                        "Waiting to sync", color = tokens.text2, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("itemsheet.history.row.${row.id}.pending"),
+                    )
+                }
+            }
+        }
+        if (history.rows.size > shown.size) {
+            TextButton(
+                onClick = { pages++ },
+                modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("itemsheet.history.older"),
+            ) { Text("Show older", color = tokens.accent) }
+        }
     }
 }
 

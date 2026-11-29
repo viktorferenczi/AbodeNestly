@@ -494,6 +494,22 @@ open class DatabaseRegistry(
     }
 
     /**
+     * D2's History for one item (PANT-07): its pulled movements (soft-deleted ones left out) and its queued or failed
+     * `delta` changes, re-emitted when a movement or the outbox changes, so an open sheet follows a pull or a tap. Follows
+     * the open database like [pantryItemRows]; nothing is emitted while [id] is not the open household.
+     */
+    fun pantryHistory(id: UUID, itemId: String): Flow<PantryHistorySource> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else {
+            val dao = db.pantryMovements()
+            combine(dao.observeMovements(itemId), dao.observeQueued(itemId), dao.observeFailed(itemId)) { moved, queued, failed -> historySource(moved, queued, failed) }
+                // The database may close under the collector during a switch.
+                .catch { }
+        }
+    }
+
+    /**
      * What the C2 list detail shows: the list, its live items, the household's item history and the list's store name,
      * re-emitted when any of them changes. Follows the open database like [observeListOverview]; nothing is emitted
      * while [householdId] is not the open household.
@@ -560,7 +576,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 

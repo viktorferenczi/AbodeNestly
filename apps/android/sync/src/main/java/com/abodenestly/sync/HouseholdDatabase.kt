@@ -330,6 +330,25 @@ data class ItemPriceEntity(
     @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
+/**
+ * One stock movement of a pantry item (PANT-07; SPEC §8 `PantryMovement`), pulled only: clients write a movement as a `delta`
+ * mutation, never as a row, so `pantry_movement` is not in [PUSHABLE_TABLES]. [delta] is REAL like `pantry_item.quantity`.
+ * Stamps are fixed-width UTC text, so comparing the text compares the time. Twin: iOS v9.
+ */
+@Entity(tableName = "pantry_movement", indices = [Index(value = ["pantry_item_id", "created_at"])])
+data class PantryMovementEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "pantry_item_id") val pantryItemId: String,
+    val delta: Double,
+    val reason: String,
+    @ColumnInfo(name = "actor_id") val actorId: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
 @Dao
 interface MetaDao {
     @Query("SELECT value FROM meta WHERE `key` = :key")
@@ -389,6 +408,19 @@ interface OutboxDao {
 
     @Query("SELECT * FROM outbox_failed ORDER BY seq")
     fun observeFailed(): Flow<List<OutboxFailedEntity>>
+}
+
+/** D2's History reads (PANT-07). Each query names its own table, so a pull or a queued write re-emits it. */
+@Dao
+interface PantryMovementDao {
+    @Query("SELECT * FROM pantry_movement WHERE pantry_item_id = :itemId AND deleted_at IS NULL")
+    fun observeMovements(itemId: String): Flow<List<PantryMovementEntity>>
+
+    @Query("SELECT * FROM outbox WHERE table_name = 'pantry_item' AND op = 'delta' AND row_id = :itemId ORDER BY seq")
+    fun observeQueued(itemId: String): Flow<List<OutboxEntity>>
+
+    @Query("SELECT * FROM outbox_failed WHERE table_name = 'pantry_item' AND op = 'delta' AND row_id = :itemId ORDER BY seq")
+    fun observeFailed(itemId: String): Flow<List<OutboxFailedEntity>>
 }
 
 @Dao
@@ -799,15 +831,32 @@ val MIGRATION_7_8_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v9 (PANT-07): adds the pulled `pantry_movement` table (D2's History) and resets the pull cursor (same rule as v6), so the
+ * movements already on the server are pulled. Local only: no server change. Twin: web and iOS v9.
+ */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_8_9_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/9.json.
+val MIGRATION_8_9_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `pantry_movement` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `pantry_item_id` TEXT NOT NULL, `delta` REAL NOT NULL, `reason` TEXT NOT NULL, `actor_id` TEXT, `created_at` TEXT, `updated_at` TEXT, `deleted_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_pantry_movement_pantry_item_id_created_at` ON `pantry_movement` (`pantry_item_id`, `created_at`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
         ListItemEntity::class, PantryItemEntity::class, RecipeEntity::class, AssetEntity::class, MaintTaskEntity::class, StoreEntity::class, LocationEntity::class, ContractorEntity::class,
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
-        ItemPriceEntity::class,
+        ItemPriceEntity::class, PantryMovementEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {
@@ -819,4 +868,5 @@ abstract class HouseholdDatabase : RoomDatabase() {
     abstract fun deleted(): DeletedDao
     abstract fun attachments(): AttachmentDao
     abstract fun notificationPrefs(): NotificationPrefDao
+    abstract fun pantryMovements(): PantryMovementDao
 }

@@ -7,11 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.abodenestly.core.members.MembersCache
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
 import com.abodenestly.ui.LocalPendingFlushes
@@ -21,7 +23,7 @@ import java.util.UUID
 /**
  * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
  * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings and Eat soon (D3) are saved flags with a back handler, like
- * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline.
+ * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline. [meId] and [membersCache] name who moved the stock in D2's History.
  */
 @Composable
 fun PantryTab(
@@ -31,6 +33,8 @@ fun PantryTab(
     isOnline: StateFlow<Boolean>,
     shoppingOn: Boolean,
     modifier: Modifier = Modifier,
+    meId: UUID? = null,
+    membersCache: MembersCache? = null,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
@@ -44,6 +48,10 @@ fun PantryTab(
         val hook: suspend () -> Unit = { pantry.flushNow() }
         flushes?.pantry = hook
         onDispose { if (flushes != null && flushes.pantry === hook) flushes.pantry = null }
+    }
+    // D2's History names who moved the stock from the cached members list; without it, "Member" (PANT-07).
+    val people by produceState(PantryPeople(meId), householdId, meId, membersCache) {
+        value = PantryPeople.of(meId, membersCache?.let { cache -> runCatching { cache.read(householdId) }.getOrNull() })
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
@@ -62,7 +70,7 @@ fun PantryTab(
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
                 onOpenEatSoon = { eatSoonOpen = true },
-                storedSearch = search, onSearchChange = { search = it },
+                storedSearch = search, onSearchChange = { search = it }, people = people,
             )
         }
     }
