@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { PantryItem } from '@abodenestly/contract';
 import { Link, useSearchParams } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { useSync } from '../sync/SyncEngine.ts';
@@ -20,7 +21,7 @@ export function PantryOverview() {
   const sync = useSync();
   const syncRef = useRef(sync);
   syncRef.current = sync;
-  const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; id: string } | null>(null);
+  const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; item: PantryItem } | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
   const timers = useRef(new Map<string, { entry: { id: string; name: string }; timer: ReturnType<typeof setTimeout> }>());
 
@@ -69,7 +70,8 @@ export function PantryOverview() {
   const hasItems = visible.some((i) => i.deleted_at == null);
   const today = todayISO();
   const selectedName = rows.find((r) => r.id === selected)?.name;
-  const editing = sheet?.mode === 'edit' ? (data.items.find((i) => i.id === sheet.id && i.deleted_at == null) ?? null) : null;
+  // The row as it was when the sheet opened: a pull while the sheet is open must not change the diff `updateItem` writes.
+  const editing = sheet?.mode === 'edit' ? sheet.item : null;
 
   const defer = (entry: { id: string; name: string }) => {
     const old = timers.current.get(entry.id);
@@ -77,7 +79,7 @@ export function PantryOverview() {
     const timer = setTimeout(() => {
       timers.current.delete(entry.id);
       setPending((p) => p.filter((x) => x.id !== entry.id));
-      void deleteItem(db, deps, entry.id);
+      void deleteItem(db, deps, entry.id).catch(() => undefined);
     }, UNDO_MS);
     timers.current.set(entry.id, { entry, timer });
     setPending((p) => [entry, ...p.filter((x) => x.id !== entry.id)]);
@@ -156,7 +158,7 @@ export function PantryOverview() {
                     trailing={quantityLabel(i.quantity, i.unit)}
                     caption={expiryCaption(i.expires_at, today) ?? undefined}
                     captionTone={state === 'expired' ? 'danger' : state === 'soon' ? 'warn' : undefined}
-                    onOpen={() => setSheet({ mode: 'edit', id: i.id })}
+                    onOpen={() => setSheet({ mode: 'edit', item: i })}
                     onSwipeLeft={() => defer({ id: i.id, name: i.name })}
                     actions={
                       <button type="button" aria-label={`Delete ${i.name}`} onClick={() => defer({ id: i.id, name: i.name })}>

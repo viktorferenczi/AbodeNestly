@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Location, PantryItem } from '@abodenestly/contract';
 import { Sheet } from '../ui/Sheet.tsx';
 import { expiryState, formFrom, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
+import { locationRows } from './Locations.ts';
 import styles from './Pantry.module.css';
 
 type Props = {
@@ -30,7 +31,7 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
   const problem = validateItem(form.name);
   const expired = expiryState(form.expiresAt || null, today) === 'expired';
   // A place that was deleted elsewhere is not offered; the item then reads "No location".
-  const choices = locations.filter((l) => l.deleted_at == null);
+  const choices = locationRows(locations, []);
   const selected = choices.some((l) => l.id === form.locationId) ? form.locationId : '';
 
   async function submit(e?: FormEvent) {
@@ -108,6 +109,8 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
           Note
           <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} />
         </label>
+        {/* Enter in a single-line field submits; the visible Save lives in the footer. */}
+        <button type="submit" hidden />
         {failed ? <p role="alert">Could not save the item. Try again.</p> : null}
       </form>
     </Sheet>

@@ -120,7 +120,7 @@ export async function createItem(
     category_id: null,
     quantity: 1,
     low_threshold: null,
-    auto_add: false,
+    auto_add: true,
     barcode: null,
     deleted_at: null,
     created_at: now,

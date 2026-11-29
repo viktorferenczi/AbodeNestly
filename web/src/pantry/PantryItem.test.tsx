@@ -196,6 +196,52 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     await waitFor(() => expect(sync.kicks).toBe(1));
   });
 
+  it('the Location options come in D1 order: defaults, then custom places by name', async () => {
+    await seed([loc('c2', 'Zeta shelf', 'other'), loc('p', 'Pantry', 'pantry'), loc('c1', 'Attic', 'other'), loc('z', 'Freezer', 'freezer'), loc('f', 'Fridge', 'fridge')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const select = await screen.findByRole('combobox', { name: 'Location' });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Fridge', 'Freezer', 'Pantry', 'Attic', 'Zeta shelf', 'No location']);
+  });
+
+  it('Enter in Name submits the form', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const name = await screen.findByLabelText('Name');
+    const form = name.closest('form')!;
+    const submitter = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitter).toBeTruthy();
+    fireEvent.change(name, { target: { value: 'Peas' } });
+    fireEvent.click(submitter);
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]).toMatchObject({ op: 'upsert', data: { name: 'Peas', auto_add: true } });
+  });
+
+  it('Enter in an empty Name shows "Enter a name"', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const form = (await screen.findByLabelText('Name')).closest('form')!;
+    fireEvent.click(form.querySelector('button[type="submit"]')!);
+    expect(await screen.findByText('Enter a name')).toBeTruthy();
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('a pull while the sheet is open does not make the save revert other columns', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    fireEvent.change(await screen.findByLabelText('Expires'), { target: { value: '2027-01-05' } });
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.update('i1', { unit: 'kg' });
+    await db.close();
+    await wait(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect(Object.keys((await outbox())[0]!.data!)).toEqual(['expires_at']);
+  });
+
   it('Enter on an untouched empty name shows "Enter a name" and writes nothing; Save is disabled', async () => {
     await seed();
     await renderAt('/pantry');
