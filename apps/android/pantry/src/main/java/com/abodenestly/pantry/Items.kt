@@ -27,6 +27,14 @@ enum class ThresholdProblem(val message: String) {
 /** How close an item's expiry is (DESIGN D1): [Soon] is today up to 7 days ahead, [Expired] is before today. */
 enum class ExpiryState { Soon, Expired }
 
+/** D3's three headings, in the order they show. */
+enum class EatSoonKey(val title: String) { Today("Today"), Tomorrow("Tomorrow"), Week("This week") }
+
+/** One heading of D3 with its rows. */
+data class EatSoonGroup(val key: EatSoonKey, val items: List<PantryItemRecord>) {
+    val title: String get() = key.title
+}
+
 /** One heading of D1 with its rows. [id] is null for the trailing "No location" group. */
 data class ItemGroup(val id: String?, val name: String, val items: List<PantryItemRecord>) {
     /** A stable list identity, since the "No location" group has no id. */
@@ -72,6 +80,23 @@ object PantryItems {
             days <= SOON_DAYS -> ExpiryState.Soon
             else -> null
         }
+    }
+
+    /**
+     * DESIGN D3: items expiring on or before today + 7 days, grouped Today (including already expired), Tomorrow and This
+     * week (today + 2 to today + 7), each sorted by expiry and then by name ignoring case. An item with no expiry, or an
+     * unreadable one, is never listed and empty groups are left out. The rows are already live. Twins: web `eatSoonGroups`,
+     * iOS `PantryItems.eatSoonGroups`.
+     */
+    fun eatSoonGroups(items: List<PantryItemRecord>, today: LocalDate): List<EatSoonGroup> {
+        val dated = items.mapNotNull { item -> parse(item.expiresAt)?.let { day -> item to ChronoUnit.DAYS.between(today, day) } }
+            .sortedWith(compareBy<Pair<PantryItemRecord, Long>>({ it.second }, { it.first.name.lowercase() }, { it.first.id }))
+        fun rows(range: LongRange) = dated.filter { it.second in range }.map { it.first }
+        return listOf(
+            EatSoonGroup(EatSoonKey.Today, rows(Long.MIN_VALUE..0L)),
+            EatSoonGroup(EatSoonKey.Tomorrow, rows(1L..1L)),
+            EatSoonGroup(EatSoonKey.Week, rows(2L..SOON_DAYS)),
+        ).filter { it.items.isNotEmpty() }
     }
 
     /**
