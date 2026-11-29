@@ -128,16 +128,16 @@ describe('SHOP-08: sync loop', () => {
 
   it('does not overwrite a row that still has a queued change, but still advances the cursor', async () => {
     const { api, db, engine } = await setup();
-    // pantry_item is held back (the server does not accept it yet), so its mutation stays queued through a full push and pull.
-    await db.pantry_item.put({ id: 'p1', household_id: 'h1', name: 'mine', deleted_at: null });
-    await db.outbox.add({ table: 'pantry_item', op: 'upsert', payload: { id: 'm', table: 'pantry_item', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
+    // recipe is held back (the server does not accept it yet), so its mutation stays queued through a full push and pull.
+    await db.recipe.put({ id: 'p1', household_id: 'h1', name: 'mine', deleted_at: null });
+    await db.outbox.add({ table: 'recipe', op: 'upsert', payload: { id: 'm', table: 'recipe', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
     api.syncPullResults = [
-      { ok: true, value: { cursor: 3, has_more: false, changes: { pantry_item: [{ id: 'p1', household_id: 'h1', name: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', name: 'new', deleted_at: null }] } } },
+      { ok: true, value: { cursor: 3, has_more: false, changes: { recipe: [{ id: 'p1', household_id: 'h1', name: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', name: 'new', deleted_at: null }] } } },
     ];
     await engine.kick();
     expect(api.syncPullCalls).toHaveLength(1);
-    expect((await db.pantry_item.get('p1'))?.name).toBe('mine');
-    expect((await db.pantry_item.get('p2'))?.name).toBe('new');
+    expect((await db.recipe.get('p1'))?.name).toBe('mine');
+    expect((await db.recipe.get('p2'))?.name).toBe('new');
     expect(await readCursor(db)).toBe(3);
   });
 

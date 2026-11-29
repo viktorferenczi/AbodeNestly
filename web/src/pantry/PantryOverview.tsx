@@ -1,9 +1,14 @@
-import { useMemo, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
+import { useSync } from '../sync/SyncEngine.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
+import { ListRow } from '../ui/ListRow.tsx';
+import { UndoToast } from '../ui/UndoToast.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
-import { itemsIn, locationRows } from './Locations.ts';
+import { createItem, deleteItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, UNDO_MS, updateItem } from './Items.ts';
+import { locationRows } from './Locations.ts';
+import { PantryItemSheet } from './PantryItemSheet.tsx';
 import styles from './Pantry.module.css';
 
 // DESIGN D1, location part only (PANT-01). Items, chips, search and quick add arrive with PANT-02, -05 and -06.
@@ -12,6 +17,12 @@ export function PantryOverview() {
   const householdId = household?.id;
   const [params, setParams] = useSearchParams();
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
+  const sync = useSync();
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; id: string } | null>(null);
+  const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
+  const timers = useRef(new Map<string, { entry: { id: string; name: string }; timer: ReturnType<typeof setTimeout> }>());
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
@@ -23,13 +34,60 @@ export function PantryOverview() {
   }, [db, householdId]);
 
   const rows = useMemo(() => (data ? locationRows(data.locations, data.items) : null), [data]);
+  const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
 
-  if (status !== 'ready' || !modules.pantry || !rows || !data) return null;
+  // A delete is written after the undo window. Leaving the screen (or the page) writes what is still waiting.
+  useEffect(() => {
+    if (!db) return;
+    const flush = () => {
+      for (const { entry, timer } of timers.current.values()) {
+        clearTimeout(timer);
+        void deleteItem(db, deps, entry.id).catch(() => undefined);
+      }
+      timers.current.clear();
+      setPending([]);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [db, deps]);
+
+  const visible = useMemo(() => {
+    if (!data) return null;
+    const hidden = new Set(pending.map((p) => p.id));
+    return data.items.filter((i) => !hidden.has(i.id));
+  }, [data, pending]);
+
+  if (status !== 'ready' || !modules.pantry || !rows || !data || !visible || !db || !householdId) return null;
 
   // An id that no longer names a live location (deleted elsewhere, or a stale link) falls back to All.
   const asked = params.get('location');
   const selected = rows.some((r) => r.id === asked) ? asked : null;
-  const shown = itemsIn(data.items, selected);
+  const groups = itemRows(visible, data.locations, selected);
+  const hasItems = visible.some((i) => i.deleted_at == null);
+  const today = todayISO();
+  const selectedName = rows.find((r) => r.id === selected)?.name;
+  const editing = sheet?.mode === 'edit' ? (data.items.find((i) => i.id === sheet.id && i.deleted_at == null) ?? null) : null;
+
+  const defer = (entry: { id: string; name: string }) => {
+    const old = timers.current.get(entry.id);
+    if (old) clearTimeout(old.timer);
+    const timer = setTimeout(() => {
+      timers.current.delete(entry.id);
+      setPending((p) => p.filter((x) => x.id !== entry.id));
+      void deleteItem(db, deps, entry.id);
+    }, UNDO_MS);
+    timers.current.set(entry.id, { entry, timer });
+    setPending((p) => [entry, ...p.filter((x) => x.id !== entry.id)]);
+  };
+  const undo = (id: string) => {
+    const t = timers.current.get(id);
+    if (t) clearTimeout(t.timer);
+    timers.current.delete(id);
+    setPending((p) => p.filter((x) => x.id !== id));
+  };
   const pick = (id: string | null) => setParams(id ? { location: id } : {}, { replace: true });
   const segments = [{ id: null as string | null, name: 'All' }, ...rows];
 
@@ -57,6 +115,9 @@ export function PantryOverview() {
         <Link to="/pantry/settings" className={styles.link}>
           Settings
         </Link>
+        <button type="button" className={styles.plus} aria-label="Add item" onClick={() => setSheet({ mode: 'new' })}>
+          +
+        </button>
       </div>
       <div role="radiogroup" aria-label="Location" className={styles.segments}>
         {segments.map((s, index) => (
@@ -77,7 +138,63 @@ export function PantryOverview() {
           </button>
         ))}
       </div>
-      {shown.length === 0 ? <EmptyState title="Add what's in your fridge" text="Keep track of what you have at home, and what is about to run out." /> : null}
+      {!hasItems ? (
+        <EmptyState title="Add what's in your fridge" text="Keep track of what you have at home, and what is about to run out." />
+      ) : groups.length === 0 || groups.every((g) => g.items.length === 0) ? (
+        <EmptyState title={`Nothing in ${selectedName ?? 'this place'} yet`} text="Add an item here, or pick another place." />
+      ) : (
+        groups.map((g) => (
+          <section key={g.id ?? 'none'} className={styles.section} aria-label={g.name}>
+            {selected === null ? <h3 className={styles.subheading}>{g.name}</h3> : null}
+            <ul className={styles.rows} aria-label={g.name}>
+              {g.items.map((i) => {
+                const state = expiryState(i.expires_at, today);
+                return (
+                  <ListRow
+                    key={i.id}
+                    title={i.name}
+                    trailing={quantityLabel(i.quantity, i.unit)}
+                    caption={expiryCaption(i.expires_at, today) ?? undefined}
+                    captionTone={state === 'expired' ? 'danger' : state === 'soon' ? 'warn' : undefined}
+                    onOpen={() => setSheet({ mode: 'edit', id: i.id })}
+                    onSwipeLeft={() => defer({ id: i.id, name: i.name })}
+                    actions={
+                      <button type="button" aria-label={`Delete ${i.name}`} onClick={() => defer({ id: i.id, name: i.name })}>
+                        Delete
+                      </button>
+                    }
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        ))
+      )}
+      {pending.map((p, index) => (
+        <UndoToast key={p.id} index={pending.length - 1 - index} message={`Deleted ${p.name}`} onUndo={() => undo(p.id)} />
+      ))}
+      {sheet && (sheet.mode === 'new' || editing) ? (
+        <PantryItemSheet
+          item={editing}
+          locations={data.locations}
+          defaultLocationId={selected ?? rows[0]?.id ?? ''}
+          today={today}
+          onClose={() => setSheet(null)}
+          onDelete={
+            editing
+              ? () => {
+                  defer({ id: editing.id, name: editing.name });
+                  setSheet(null);
+                }
+              : undefined
+          }
+          onSave={async (fields) => {
+            if (editing) await updateItem(db, deps, editing, fields);
+            else await createItem(db, deps, { householdId, fields });
+            setSheet(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

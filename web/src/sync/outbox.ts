@@ -15,10 +15,16 @@ const SERVER_OWNED: ReadonlySet<string> = new Set([
 /** Tables whose `name_key` is a real, client-sent column (the item_price key); everywhere else the server derives it. Mirrors push.ts. */
 const CLIENT_NAME_KEY_TABLES: ReadonlySet<string> = new Set(['item_price']);
 
+/** Columns the server rejects in a push for one table: pantry quantity moves only by movements (SPEC §5). */
+const NEVER_SENT: Readonly<Record<string, ReadonlySet<string>>> = { pantry_item: new Set(['quantity']) };
+
 /** The fields of a write that may go to the server: the row minus the columns the server owns for `table`. */
 export function sendableFields(table: string, fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(fields).filter(([key]) => !SERVER_OWNED.has(key) || (key === 'name_key' && CLIENT_NAME_KEY_TABLES.has(table))),
+    Object.entries(fields).filter(
+      ([key]) =>
+        !NEVER_SENT[table]?.has(key) && (!SERVER_OWNED.has(key) || (key === 'name_key' && CLIENT_NAME_KEY_TABLES.has(table))),
+    ),
   );
 }
 

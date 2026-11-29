@@ -90,3 +90,11 @@
 .struck .title {
   text-decoration: line-through;
 }
+
+.warn {
+  color: var(--color-warn);
+}
+
+.danger {
+  color: var(--color-danger);
+}
