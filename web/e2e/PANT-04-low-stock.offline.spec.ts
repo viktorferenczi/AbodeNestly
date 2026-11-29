@@ -48,7 +48,7 @@ test.describe('PANT-04: low-stock threshold offline', () => {
 
     await context.setOffline(true);
     await page.getByRole('button', { name: /^Butter/ }).click();
-    await page.getByRole('button', { name: 'Increase quantity' }).click();
+    await page.getByRole('button', { name: 'Increase low stock threshold' }).click();
     await expect(page.getByRole('textbox', { name: 'Low stock threshold' })).toHaveValue('1');
     await page.getByRole('switch', { name: 'Add to shopping list automatically' }).uncheck();
     await page.getByRole('button', { name: 'Save' }).click();

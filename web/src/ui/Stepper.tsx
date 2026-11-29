@@ -48,7 +48,7 @@ export function Stepper({ value, onChange, label = 'Quantity', invalid, describe
 
   return (
     <div className={styles.stepper}>
-      <button type="button" className={styles.button} aria-label="Decrease quantity" {...press(-1)}>
+      <button type="button" className={styles.button} aria-label={`Decrease ${label.toLowerCase()}`} {...press(-1)}>
         −
       </button>
       <input
@@ -61,7 +61,7 @@ export function Stepper({ value, onChange, label = 'Quantity', invalid, describe
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <button type="button" className={styles.button} aria-label="Increase quantity" {...press(1)}>
+      <button type="button" className={styles.button} aria-label={`Increase ${label.toLowerCase()}`} {...press(1)}>
         +
       </button>
     </div>

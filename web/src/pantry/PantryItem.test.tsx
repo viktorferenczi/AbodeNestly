@@ -174,7 +174,7 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Flour/ }));
     await screen.findByRole('heading', { name: 'Edit item' });
     expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.queryByLabelText(/^quantity$/i)).toBeNull();
+    expect(screen.queryByLabelText(/quantity/i)).toBeNull();
     expect(screen.getByTestId('quantity').textContent).toBe('2 kg');
   });
 
@@ -313,7 +313,7 @@ describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
     await seed(defaults(), [item('i1', 'Butter', 'f')]);
     await renderAt('/pantry');
     await open(/^Butter/);
-    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase low stock threshold' }));
     expect((screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement).value).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await outbox()).toHaveLength(1));
@@ -425,9 +425,9 @@ describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
     await open(/^Butter/);
     const field = screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement;
     const stepper = field.parentElement!;
-    fireEvent.click(within(stepper).getByRole('button', { name: 'Increase quantity' }));
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Increase low stock threshold' }));
     expect(field.value).toBe('1');
-    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease quantity' }));
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
     expect(field.value).toBe('');
   });
 });
