@@ -51,7 +51,8 @@ fun PantryTab(
     }
     // D2's History names who moved the stock from the cached members list; without it, "Member" (PANT-07).
     val people by produceState(PantryPeople(meId), householdId, meId, membersCache) {
-        value = PantryPeople.of(meId, membersCache?.let { cache -> runCatching { cache.read(householdId) }.getOrNull() })
+        val cached = if (membersCache == null) null else runCatching { membersCache.read(householdId) }.getOrNull()
+        value = PantryPeople.of(meId, cached)
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
