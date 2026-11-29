@@ -69,7 +69,7 @@ async function renderAt(path: string, household = house()) {
 }
 
 const item = (id: string, name: string, location_id: string | null, over: Partial<PantryItem> = {}) =>
-  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, deleted_at: null, ...over }) as PantryItem;
+  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, low_threshold: null, auto_add: true, deleted_at: null, ...over }) as PantryItem;
 const dateStr = (offset: number) => {
   const d = new Date();
   d.setDate(d.getDate() + offset);
@@ -300,5 +300,159 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     await renderAt('/pantry', house({ module_pantry: false }));
     await wait(50);
     expect(screen.queryByTestId('pantry')).toBeNull();
+  });
+});
+
+describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
+  const open = async (name: RegExp) => {
+    fireEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByRole('heading', { name: 'Edit item' });
+  };
+
+  it('AC1 stepping + to 1 and saving queues one patch with only low_threshold: 1', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase low stock threshold' }));
+    expect((screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement).value).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    const out = await outbox();
+    expect(out[0]).toMatchObject({ op: 'upsert', row_id: 'i1', data: { low_threshold: 1 } });
+    expect(Object.keys(out[0]!.data!)).toEqual(['low_threshold']);
+  });
+
+  it('AC2 turning the switch off and saving patches only auto_add: false', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 1, auto_add: true })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    const sw = screen.getByRole('switch', { name: 'Add to shopping list automatically' }) as HTMLInputElement;
+    expect(sw.checked).toBe(true);
+    fireEvent.click(sw);
+    expect(sw.checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]!.data).toEqual({ auto_add: false });
+  });
+
+  it('AC3 with shopping off the switch is hidden, the threshold stays, and a threshold save does not touch auto_add', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 3, auto_add: false })]);
+    await renderAt('/pantry', house({ module_shopping: false }));
+    await open(/^Butter/);
+    expect(screen.queryByRole('switch')).toBeNull();
+    const field = screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement;
+    expect(field.value).toBe('3');
+    fireEvent.change(field, { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]!.data).toEqual({ low_threshold: 4 });
+    const db = await openHouseholdDb('h1');
+    expect((await db.pantry_item.get('i1'))?.auto_add).toBe(false);
+    await db.close();
+  });
+
+  it('AC4 offline (no network at all) the threshold change is queued as exactly one outbox row', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Low stock threshold' }), { target: { value: '0,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]!.data).toEqual({ low_threshold: 0.5 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('state edit: no banner when above the threshold or with none; an unchanged save writes nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { quantity: 5, low_threshold: 1 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    expect(screen.queryByText(/^Below threshold/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit item' })).toBeNull());
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('state low: the banner names the Groceries list with shopping on and auto-add on', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { quantity: 1, low_threshold: 1, auto_add: true })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    expect(screen.getByRole('status').textContent).toBe('Below threshold — on the Groceries list');
+  });
+
+  it('state low: the banner is plain with auto-add off, or with shopping off', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { quantity: 0, low_threshold: 1, auto_add: false })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    expect(screen.getByRole('status').textContent).toBe('Below threshold');
+    cleanup();
+    await Dexie.delete('abodenestly-h1');
+    await seed(defaults(), [item('i1', 'Butter', 'f', { quantity: 0, low_threshold: 1, auto_add: true })]);
+    await renderAt('/pantry', house({ module_shopping: false }));
+    await open(/^Butter/);
+    expect(screen.getByRole('status').textContent).toBe('Below threshold');
+  });
+
+  it('the banner follows the stored row, not the unsaved threshold', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { quantity: 1, low_threshold: null })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Low stock threshold' }), { target: { value: '5' } });
+    expect(screen.queryByText(/^Below threshold/)).toBeNull();
+  });
+
+  it('interactions: an invalid threshold shows the inline error and disables Save; clearing means no threshold (null)', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 2 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    const field = screen.getByRole('textbox', { name: 'Low stock threshold' });
+    fireEvent.change(field, { target: { value: 'abc' } });
+    expect(screen.getByRole('alert').textContent).toBe('Enter a number, or leave it empty');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(field, { target: { value: '' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    const hint = screen.getByText('Set a threshold to use this');
+    expect(screen.getByRole('switch', { name: 'Add to shopping list automatically' }).getAttribute('aria-describedby')).toBe(hint.id);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]!.data).toEqual({ low_threshold: null });
+  });
+
+  it('stepper: + from empty gives 1, − from 1 gives 0 and − from 0 clears it', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    const field = screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement;
+    const stepper = field.parentElement!;
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Increase low stock threshold' }));
+    expect(field.value).toBe('1');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('0');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('');
+  });
+
+  it('stepper: from a stored threshold of 0, + gives 1, − goes back to 0 and a second − clears', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 0 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    const field = screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement;
+    expect(field.value).toBe('0');
+    const stepper = field.parentElement!;
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Increase low stock threshold' }));
+    expect(field.value).toBe('1');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('0');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('');
+  });
+
+  it('the hint is not tied to the switch once a threshold is set', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 2 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    expect(screen.getByRole('switch', { name: 'Add to shopping list automatically' }).getAttribute('aria-describedby')).toBeNull();
   });
 });

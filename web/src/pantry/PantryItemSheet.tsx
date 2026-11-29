@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { Location, PantryItem } from '@abodenestly/contract';
+import { Stepper } from '../ui/Stepper.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
-import { expiryState, formFrom, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
+import { expiryState, formFrom, isLow, parseThreshold, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
 import { locationRows } from './Locations.ts';
 import styles from './Pantry.module.css';
 
@@ -12,14 +13,16 @@ type Props = {
   /** Where a new item starts: the segment's place, or the first default under All. */
   defaultLocationId: string;
   today: string;
+  /** Shopping module on: the auto-add switch shows. Off, it is hidden and the stored value is left alone. */
+  shoppingOn: boolean;
   onSave: (fields: ItemFields) => Promise<void>;
   /** Edit only: closes the sheet and starts the undo toast. */
   onDelete?: () => void;
   onClose: () => void;
 };
 
-// DESIGN D2, PANT-02 part: name, unit, location, added, expiry, note. Quantity is read-only text until PANT-03's stepper.
-export function PantryItemSheet({ item, locations, defaultLocationId, today, onSave, onDelete, onClose }: Props) {
+// DESIGN D2, PANT-02 and PANT-04 parts: name, unit, location, added, expiry, note, low-stock threshold and auto-add. Quantity is read-only text until PANT-03's stepper.
+export function PantryItemSheet({ item, locations, defaultLocationId, today, shoppingOn, onSave, onDelete, onClose }: Props) {
   const [form, setForm] = useState(() => formFrom(item, { locationId: defaultLocationId, today }));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -29,6 +32,13 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
     setDirty(true);
   };
   const problem = validateItem(form.name);
+  const badThreshold = !parseThreshold(form.lowThreshold).ok;
+  const thresholdErrorId = useId();
+  const thresholdHintId = useId();
+  const switchHintId = useId();
+  const noThreshold = form.lowThreshold.trim() === '';
+  // Low is judged on the stored row, not on the unsaved form.
+  const low = item != null && isLow(item);
   const expired = expiryState(form.expiresAt || null, today) === 'expired';
   // A place that was deleted elsewhere is not offered; the item then reads "No location".
   const choices = locationRows(locations, []);
@@ -61,7 +71,7 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
               Delete
             </button>
           ) : null}
-          <button type="button" className={styles.primary} disabled={busy || problem != null} onClick={() => void submit()}>
+          <button type="button" className={styles.primary} disabled={busy || problem != null || badThreshold} onClick={() => void submit()}>
             Save
           </button>
         </div>
@@ -71,6 +81,11 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
         {expired ? (
           <p role="status" className={styles.expired}>
             Expired
+          </p>
+        ) : null}
+        {low ? (
+          <p role="status" className={styles.low}>
+            {shoppingOn && item?.auto_add ? 'Below threshold — on the Groceries list' : 'Below threshold'}
           </p>
         ) : null}
         <label className={styles.field}>
@@ -105,6 +120,45 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, onS
           Expires
           <input type="date" value={form.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
         </label>
+        <div className={styles.field}>
+          <span>Low stock threshold</span>
+          <Stepper
+            label="Low stock threshold"
+            allowZero
+            value={form.lowThreshold}
+            onChange={(lowThreshold) => set({ lowThreshold })}
+            invalid={badThreshold}
+            describedBy={badThreshold ? thresholdErrorId : thresholdHintId}
+          />
+          {badThreshold ? (
+            <p id={thresholdErrorId} role="alert" className={styles.error}>
+              Enter a number, or leave it empty
+            </p>
+          ) : (
+            <p id={thresholdHintId} className={styles.hint}>
+              Leave empty to never add it automatically
+            </p>
+          )}
+        </div>
+        {shoppingOn ? (
+          <>
+            <label className={styles.switchRow}>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={form.autoAdd}
+                aria-describedby={noThreshold ? switchHintId : undefined}
+                onChange={(e) => set({ autoAdd: e.target.checked })}
+              />
+              Add to shopping list automatically
+            </label>
+            {noThreshold ? (
+              <p id={switchHintId} className={styles.hint}>
+                Set a threshold to use this
+              </p>
+            ) : null}
+          </>
+        ) : null}
         <label className={styles.field}>
           Note
           <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} />

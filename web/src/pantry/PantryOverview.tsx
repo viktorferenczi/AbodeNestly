@@ -189,6 +189,7 @@ export function PantryOverview() {
           locations={data.locations}
           defaultLocationId={selected ?? rows[0]?.id ?? ''}
           today={today}
+          shoppingOn={modules.shopping}
           onClose={() => setSheet(null)}
           onDelete={
             editing

@@ -2,14 +2,21 @@ import { useEffect, useRef } from 'react';
 import { stepQuantity } from '../lib/quantity.ts';
 import styles from './Stepper.module.css';
 
-type Props = { value: string; onChange: (text: string) => void; label?: string; invalid?: boolean; describedBy?: string };
+type Props = {
+  value: string;
+  onChange: (text: string) => void;
+  label?: string;
+  invalid?: boolean;
+  describedBy?: string;
+  allowZero?: boolean;
+};
 
 const HOLD_DELAY = 400;
 const HOLD_EVERY = 100;
 
 // DESIGN A6 Stepper. The value is the field text, so "0,5" and half-typed numbers survive; the caller validates.
 // Holding − or + repeats. A hold must not also fire the click that follows it.
-export function Stepper({ value, onChange, label = 'Quantity', invalid, describedBy }: Props) {
+export function Stepper({ value, onChange, label = 'Quantity', invalid, describedBy, allowZero = false }: Props) {
   const latest = useRef(value);
   latest.current = value;
   const timers = useRef<{ delay?: ReturnType<typeof setTimeout>; every?: ReturnType<typeof setInterval> }>({});
@@ -23,7 +30,7 @@ export function Stepper({ value, onChange, label = 'Quantity', invalid, describe
   useEffect(() => stop, []);
 
   const step = (dir: 1 | -1) => {
-    const next = stepQuantity(latest.current, dir);
+    const next = stepQuantity(latest.current, dir, { allowZero });
     latest.current = next;
     onChange(next);
   };
@@ -48,7 +55,7 @@ export function Stepper({ value, onChange, label = 'Quantity', invalid, describe
 
   return (
     <div className={styles.stepper}>
-      <button type="button" className={styles.button} aria-label="Decrease quantity" {...press(-1)}>
+      <button type="button" className={styles.button} aria-label={`Decrease ${label.toLowerCase()}`} {...press(-1)}>
         −
       </button>
       <input
@@ -61,7 +68,7 @@ export function Stepper({ value, onChange, label = 'Quantity', invalid, describe
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <button type="button" className={styles.button} aria-label="Increase quantity" {...press(1)}>
+      <button type="button" className={styles.button} aria-label={`Increase ${label.toLowerCase()}`} {...press(1)}>
         +
       </button>
     </div>

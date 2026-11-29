@@ -27,6 +27,32 @@ describe('Stepper', () => {
     expect(field().value).toBe('');
   });
 
+  it('without allowZero, 0 is unparseable and the buttons leave it alone', () => {
+    render(<Harness start="0" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    expect(field().value).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity' }));
+    expect(field().value).toBe('0');
+  });
+
+  it('allowZero: + from 0 gives 1, − from 1 gives 0, − from 0 clears, + on empty gives 1', () => {
+    function Zero({ start }: { start: string }) {
+      const [v, setV] = useState(start);
+      return <Stepper value={v} onChange={setV} allowZero />;
+    }
+    render(<Zero start="0" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    expect(field().value).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity' }));
+    expect(field().value).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity' }));
+    expect(field().value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity' }));
+    expect(field().value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    expect(field().value).toBe('1');
+  });
+
   it('accepts typed decimals with a comma', () => {
     render(<Harness />);
     fireEvent.change(field(), { target: { value: '0,5' } });

@@ -19,7 +19,7 @@ const upsert = (n: number, table: string, data: Record<string, unknown> = { name
   ({ id: id(n), table, op: 'upsert', row_id: id(n + 100), data, client_ts: '2026-11-08T10:12:00Z' }) as Mutation;
 
 // Records every statement; `fail` maps a statement prefix to an error to throw once.
-function fakeClient(fail: Record<string, { code: string; message: string }> = {}) {
+function fakeClient(fail: Record<string, { code: string; message: string }> = {}, updateHits = false) {
   const calls: Array<{ text: string; values?: unknown[] }> = [];
   return {
     calls,
@@ -28,6 +28,8 @@ function fakeClient(fail: Record<string, { code: string; message: string }> = {}
       const hit = Object.keys(fail).find((p) => text.startsWith(p) && values?.includes(fail[p]!.message));
       if (hit) throw Object.assign(new Error(fail[hit]!.message), { code: fail[hit]!.code });
       if (text.startsWith('select record_sync_mutation')) return { rows: [{ fresh: true }] };
+      // An upsert's UPDATE (`update t as t set`) finds no row unless a test says so, which lets the INSERT run.
+      if (text.includes(' as t set ') && !updateHits) return { rows: [] };
       if (text.startsWith('insert') || text.startsWith('update')) return { rows: [{ id: 'row' }] };
       return { rows: [] };
     }),
@@ -58,6 +60,26 @@ describe('pushMutations', () => {
     expect(res.rejected).toEqual([{ id: id(2), reason: 'unknown_table', detail: 'Unknown table nope' }]);
     expect(c.calls.filter((q) => q.text.startsWith('insert into'))).toHaveLength(2);
     expect(c.calls.some((q) => q.text.startsWith('rollback to savepoint'))).toBe(false);
+  });
+
+  it('an upsert that updates an existing row never runs the insert', async () => {
+    const c = fakeClient({}, true);
+    const res = await pushMutations(c, HID, [upsert(1, 'pantry_item', { low_threshold: 1 })]);
+    expect(res.applied).toEqual([id(1)]);
+    expect(c.calls.some((q) => q.text.startsWith('update pantry_item as t set'))).toBe(true);
+    expect(c.calls.some((q) => q.text.startsWith('insert'))).toBe(false);
+  });
+
+  it('an upsert whose update and insert both touch nothing is rls_denied', async () => {
+    const c = fakeClient();
+    c.query.mockImplementation(async (text: string) => {
+      c.calls.push({ text });
+      return { rows: text.startsWith('select record_sync_mutation') ? [{ fresh: true }] : [] };
+    });
+    const res = await pushMutations(c, HID, [upsert(1, 'store')]);
+    expect(res.rejected).toEqual([{ id: id(1), reason: 'rls_denied', detail: 'Row belongs to another household' }]);
+    const verbs = c.calls.map((q) => q.text.split(' ')[0]);
+    expect(verbs).toEqual(expect.arrayContaining(['update', 'insert', 'rollback']));
   });
 
   it('rejects a pull-only table and a delta as validation', async () => {
@@ -128,13 +150,31 @@ describe('pushMutations', () => {
 
 describe('buildUpsert', () => {
   it('drops server-owned keys and forces household and id', () => {
-    const { sql, values } = buildUpsert('shopping_list', ['name', 'is_template'], HID, id(5), {
+    const { update, insert, values } = buildUpsert('shopping_list', ['name', 'is_template'], HID, id(5), {
       id: 'evil', household_id: 'evil', created_at: 'x', updated_at: 'x', sync_seq: 9, share_token: 'tok',
       name: 'Weekly',
     });
     expect(values).toEqual([id(5), HID, 'Weekly']);
-    expect(sql).not.toMatch(/share_token|sync_seq|updated_at|created_at/);
-    expect(sql).toContain('name = excluded.name');
+    expect(update + insert).not.toMatch(/share_token|sync_seq|updated_at|created_at/);
+    expect(update).toContain('name = $3');
+  });
+
+  it('updates only the given columns in place and inserts with do nothing', () => {
+    const { update, insert, values } = buildUpsert('pantry_item', ['name', 'low_threshold', 'auto_add'], HID, id(5), {
+      low_threshold: 1,
+      auto_add: false,
+    });
+    expect(values).toEqual([id(5), HID, 1, false]);
+    expect(update).toBe(
+      'update pantry_item as t set household_id = $2, low_threshold = $3, auto_add = $4 where t.id = $1 and t.household_id = $2 returning t.id',
+    );
+    expect(insert).toContain('on conflict (id) do nothing returning t.id');
+  });
+
+  it('an empty patch still updates the row so sync_seq moves', () => {
+    const { update, values } = buildUpsert('store', ['name'], HID, id(5), {});
+    expect(values).toEqual([id(5), HID]);
+    expect(update).toContain('set household_id = $2 where t.id = $1');
   });
 });
 
@@ -142,10 +182,11 @@ describe('buildUpsert name_key', () => {
   const evil = { id: 'evil', household_id: 'evil', sync_seq: 9, name_key: 'whole milk', price: 1.2 };
 
   it('keeps name_key for item_price, which lists it, and still drops the other server-owned keys', () => {
-    const { sql, values } = buildUpsert('item_price', ['store_id', 'name_key', 'price', 'seen_at', 'deleted_at'], HID, id(5), evil);
+    const { update, insert, values } = buildUpsert('item_price', ['store_id', 'name_key', 'price', 'seen_at', 'deleted_at'], HID, id(5), evil);
     expect(values).toEqual([id(5), HID, 'whole milk', 1.2]);
-    expect(sql).toContain('name_key = excluded.name_key');
-    expect(sql).not.toMatch(/sync_seq/);
+    expect(update).toContain('name_key = $3');
+    expect(insert).toContain('name_key');
+    expect(update + insert).not.toMatch(/sync_seq/);
   });
 
   it('still drops name_key for list_item, which does not list it', () => {
@@ -156,13 +197,12 @@ describe('buildUpsert name_key', () => {
 
 describe('buildUpsert deleted_at', () => {
   it('stores server time for a non-null client value and keeps an existing tombstone', () => {
-    const { sql, values } = buildUpsert('store', ['name', 'deleted_at'], HID, id(5), {
+    const { update, insert, values } = buildUpsert('store', ['name', 'deleted_at'], HID, id(5), {
       deleted_at: '2020-01-01T00:00:00Z',
     });
     expect(values).toEqual([id(5), HID, '2020-01-01T00:00:00Z']);
-    expect(sql).toContain('case when $3::timestamptz is null then null else now() end');
-    expect(sql).toContain('coalesce(t.deleted_at, excluded.deleted_at)');
-    expect(sql).toContain('when excluded.deleted_at is null then null');
+    expect(insert).toContain('case when $3::timestamptz is null then null else now() end');
+    expect(update).toContain('deleted_at = case when $3::timestamptz is null then null else coalesce(t.deleted_at, now()) end');
   });
 });
 
