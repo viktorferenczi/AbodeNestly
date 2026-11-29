@@ -2,7 +2,7 @@ import type { Location, PantryItem } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openHouseholdDb } from '../sync/db.ts';
-import { addOne, createItem, deleteItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, consumeOne, validateItem } from './Items.ts';
+import { addOne, createItem, deleteItem, finishItem, expiryCaption, expiryState, formFrom, isLow, itemRows, parseThreshold, toFields, updateItem, consumeOne, validateItem } from './Items.ts';
 
 const loc = (id: string, name: string, kind: Location['kind'], over: Partial<Location> = {}) =>
   ({ id, household_id: 'h1', name, kind, deleted_at: null, ...over }) as Location;
@@ -259,5 +259,44 @@ describe('PANT-03: quick plus and minus', () => {
     await deleteItem(db, deps, 'i1');
     expect((await outboxOf(db)).map((o) => o.op)).toEqual(['delete']);
     await db.close();
+  });
+});
+
+describe('PANT-05: finishItem', () => {
+  const outboxOf = async (db: Awaited<ReturnType<typeof openHouseholdDb>>) =>
+    (await db.outbox.toArray()).map((r) => r.payload as { op: string; row_id: string; data?: Record<string, unknown> });
+  const seedItem = async (quantity: number) => {
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.put(item('i1', 'Milk', 'f', { quantity }));
+    return db;
+  };
+
+  it('PANT-05: used queues a used movement of -q, then the delete', async () => {
+    const db = await seedItem(2);
+    await finishItem(db, deps, 'i1', 'used');
+    const out = await outboxOf(db);
+    expect(out.map((o) => o.op)).toEqual(['delta', 'delete']);
+    expect(out[0]!.data).toMatchObject({ delta: -2, reason: 'used' });
+    expect((await db.pantry_item.get('i1'))?.deleted_at).not.toBeNull();
+    await db.close();
+  });
+
+  it('PANT-05: discarded queues a discarded movement of -q, then the delete', async () => {
+    const db = await seedItem(2.5);
+    await finishItem(db, deps, 'i1', 'discarded');
+    const out = await outboxOf(db);
+    expect(out.map((o) => o.op)).toEqual(['delta', 'delete']);
+    expect(out[0]!.data).toMatchObject({ delta: -2.5, reason: 'discarded' });
+    await db.close();
+  });
+
+  it('PANT-05: at quantity 0 or less no movement is queued, but the delete still is', async () => {
+    for (const q of [0, -1]) {
+      await Dexie.delete('abodenestly-h1');
+      const db = await seedItem(q);
+      await finishItem(db, deps, 'i1', 'used');
+      expect((await outboxOf(db)).map((o) => o.op)).toEqual(['delete']);
+      await db.close();
+    }
   });
 });
