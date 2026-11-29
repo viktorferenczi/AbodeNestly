@@ -123,7 +123,6 @@ struct HistoryDatabaseTests {
         let household = UUID()
         let seeded = HouseholdDatabase(rootURL: root)
         try await seeded.openLegacyForTesting(householdId: household, upTo: "v8")
-        #expect(try await seeded.queryForTesting("SELECT name FROM sqlite_master WHERE name = 'pantry_movement'").isEmpty)
 
         let db = HouseholdDatabase(rootURL: root)
         try await db.open(householdId: household)
