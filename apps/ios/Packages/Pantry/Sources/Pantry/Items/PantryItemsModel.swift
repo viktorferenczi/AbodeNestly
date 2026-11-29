@@ -67,6 +67,12 @@ public final class PantryItemsModel {
     public var sheet: PantryItemSheetState?
     /// The row whose inline stepper is open (DESIGN D1), at most one.
     public private(set) var adjusting: UUID?
+    /// What the search field shows (DESIGN D1, PANT-06). Every edit restarts the debounce; emptying it applies at once.
+    public var searchText = "" {
+        didSet { if searchText != oldValue { restartSearchDebounce() } }
+    }
+    /// The trimmed search text the list is filtered by. It follows `searchText` after the debounce.
+    public private(set) var query = ""
 
     /// Deletes whose window has ended and whose write is running: no toast, no Undo, row still hidden.
     private var writing: Set<UUID> = []
@@ -78,6 +84,8 @@ public final class PantryItemsModel {
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
     @ObservationIgnored private let undoWindow: Duration
+    @ObservationIgnored private let searchDebounce: Duration
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     /// A write is running: a second tap on Save does nothing.
     @ObservationIgnored private var busy = false
@@ -85,7 +93,8 @@ public final class PantryItemsModel {
     public init(
         householdId: UUID, database: HouseholdDatabase, locations: PantrySettingsModel,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
-        makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = PantryItems.undoWindow
+        makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = PantryItems.undoWindow,
+        searchDebounce: Duration = .milliseconds(150)
     ) {
         self.householdId = householdId
         self.database = database
@@ -94,6 +103,7 @@ public final class PantryItemsModel {
         self.now = now
         self.makeId = makeId
         self.undoWindow = undoWindow
+        self.searchDebounce = searchDebounce
     }
 
     /// Live locations, defaults first, then by name (the segment and the D2 picker).
@@ -117,8 +127,33 @@ public final class PantryItemsModel {
     /// DESIGN D3: the Today, Tomorrow and This week groups, without items being finished.
     public var eatSoon: [EatSoonGroup] { PantryItems.eatSoonGroups(visible, today: today) }
 
+    /// The search field is offered only when the household has items to search.
+    public var showsSearch: Bool { !visible.isEmpty }
+
+    /// D1's groups: the visible items that match `query`, then grouped by place. D3 does not use this.
     public func groups(selected: UUID?) -> [ItemGroup] {
-        PantryItems.rows(items: visible, locations: locationRows, selected: selected)
+        PantryItems.rows(items: PantryItems.filter(visible, query: query), locations: locationRows, selected: selected)
+    }
+
+    private func restartSearchDebounce() {
+        searchTask?.cancel()
+        searchTask = nil
+        if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applyQuery()
+            return
+        }
+        let delay = searchDebounce
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.applyQuery()
+        }
+    }
+
+    private func applyQuery() {
+        query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An open stepper stays open unless the filter now hides its row.
+        if let open = adjusting, !PantryItems.filter(visible, query: query).contains(where: { $0.id == open }) { adjusting = nil }
     }
 
     /// Follows the local items (and, through the settings model, the locations) until cancelled or the household's

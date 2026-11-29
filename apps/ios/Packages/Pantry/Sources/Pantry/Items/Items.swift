@@ -232,6 +232,21 @@ public enum PantryItems {
         return shoppingOn && item.autoAdd ? "Below threshold — on the Groceries list" : "Below threshold"
     }
 
+    /// DESIGN D1 search (PANT-06): items whose name contains the trimmed query, ignoring case and accents. An empty query
+    /// keeps everything. Web twin: `filterItems` in `web/src/pantry/PantryFilter.ts`.
+    public static func filter(_ items: [PantryItemRow], query: String) -> [PantryItemRow] {
+        let needle = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !needle.isEmpty else { return items }
+        return items.filter { fold($0.name).contains(needle) }
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    /// `No items match "milk"` for D1's `filtered-empty` when a search is active.
+    public static func noMatchTitle(query: String) -> String { "No items match \"\(query)\"" }
+
     /// "Nothing in Fridge yet" for D1's `filtered-empty`.
     public static func filteredEmptyTitle(place: String?) -> String { "Nothing in \(place ?? "this place") yet" }
 
