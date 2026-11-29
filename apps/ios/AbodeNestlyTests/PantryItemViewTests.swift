@@ -165,12 +165,13 @@ struct PantryItemViewTests {
 
     // MARK: D2
 
-    @Test("PANT-02: AC5 the sheet has no quantity field: only name, unit and note take text, and quantity reads as text")
+    @Test("PANT-02: AC5 the sheet has no quantity field: only name, unit, note and the threshold take text, and quantity reads as text")
     func noQuantityField() throws {
         let milk = PantryItemRow(id: UUID(), name: "Milk", quantity: 2, unit: "l")
         let view = try sheet(item: milk).inspect()
         let fields = try view.findAll(ViewType.TextField.self).map { try $0.accessibilityIdentifier() }
-        #expect(Set(fields) == ["itemsheet.name", "itemsheet.unit", "itemsheet.note"])
+        // The threshold stepper's field (PANT-04) is the only other one, and it is never the quantity.
+        #expect(Set(fields) == ["itemsheet.name", "itemsheet.unit", "itemsheet.note", "stepper.field"])
         #expect(try view.find(viewWithAccessibilityIdentifier: "itemsheet.quantity").text().string() == "2 l")
         #expect(try sheet().inspect().find(viewWithAccessibilityIdentifier: "itemsheet.quantity").text().string() == "1")
     }

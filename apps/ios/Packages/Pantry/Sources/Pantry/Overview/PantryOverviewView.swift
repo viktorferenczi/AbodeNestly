@@ -9,19 +9,22 @@ import UI
 public struct PantryOverviewView: View {
     @Bindable private var model: PantryItemsModel
     private let isOnline: Bool
+    private let shoppingOn: Bool
     private let onOpenSettings: () -> Void
     @SceneStorage("pantry.location") private var stored = ""
 
-    public init(model: PantryItemsModel, isOnline: Bool, onOpenSettings: @escaping () -> Void) {
+    /// `shoppingOn` is the household's shopping module flag: with it off the item sheet hides the auto-add switch.
+    public init(model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void) {
         self.model = model
         self.isOnline = isOnline
+        self.shoppingOn = shoppingOn
         self.onOpenSettings = onOpenSettings
     }
 
     public var body: some View {
         PantryOverviewContent(
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
-            onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings
+            onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn
         )
     }
 }
@@ -33,6 +36,8 @@ struct PantryOverviewContent: View {
     let selected: UUID?
     let onSelect: (UUID?) -> Void
     let onOpenSettings: () -> Void
+    /// Last, with a default, so a test that does not care leaves it off.
+    var shoppingOn = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +73,7 @@ struct PantryOverviewContent: View {
             switch state {
             case .new(let locationId):
                 PantryItemSheet(
-                    item: nil, locations: model.locationRows, defaultLocationId: locationId, today: model.today,
+                    item: nil, locations: model.locationRows, defaultLocationId: locationId, today: model.today, shoppingOn: shoppingOn,
                     onSave: { fields in
                         guard await model.create(fields) else { return false }
                         model.closeSheet()
@@ -78,7 +83,7 @@ struct PantryOverviewContent: View {
                 )
             case .edit(let snapshot):
                 PantryItemSheet(
-                    item: snapshot, locations: model.locationRows, defaultLocationId: nil, today: model.today,
+                    item: snapshot, locations: model.locationRows, defaultLocationId: nil, today: model.today, shoppingOn: shoppingOn,
                     onSave: { fields in
                         guard await model.save(snapshot, fields) else { return false }
                         model.closeSheet()

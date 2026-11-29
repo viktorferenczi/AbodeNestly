@@ -6,7 +6,9 @@ import ViewInspector
 @MainActor
 private struct StepperHost: View {
     @State var text: String
-    var body: some View { QuantityStepper(text: $text) }
+    var label = "Quantity"
+    var allowZero = false
+    var body: some View { QuantityStepper(text: $text, label: label, allowZero: allowZero) }
 }
 
 @MainActor
@@ -18,6 +20,16 @@ struct QuantityStepperTests {
         #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.field").textField().input() == "2")
         #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.minus").accessibilityLabel().string() == "Decrease quantity")
         #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.plus").accessibilityLabel().string() == "Increase quantity")
+    }
+
+    @Test("A6: a label names the field and both buttons; allowZero is off by default so shopping reads as before")
+    func labelled() throws {
+        let view = try StepperHost(text: "", label: "Low stock threshold", allowZero: true).inspect()
+        #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.field").accessibilityLabel().string() == "Low stock threshold")
+        #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.minus").accessibilityLabel().string() == "Decrease low stock threshold")
+        #expect(try view.find(viewWithAccessibilityIdentifier: "stepper.plus").accessibilityLabel().string() == "Increase low stock threshold")
+        let plain = try StepperHost(text: "").inspect()
+        #expect(try plain.find(viewWithAccessibilityIdentifier: "stepper.field").accessibilityLabel().string() == "Quantity")
     }
 
     @Test("A6: parse accepts comma and rejects more than three decimals", arguments: [

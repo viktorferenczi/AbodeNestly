@@ -2,8 +2,8 @@ import Contract
 import Foundation
 import GRDB
 
-/// A live `pantry_item` row as D1 and D2 read it (PANT-02). Category, threshold, barcode and photo arrive with PANT-04,
-/// -08, -09 and -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns.
+/// A live `pantry_item` row as D1 and D2 read it (PANT-02, PANT-04). Category, barcode and photo arrive with PANT-08,
+/// -09 and -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns.
 public struct PantryItemRow: Sendable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
@@ -15,10 +15,14 @@ public struct PantryItemRow: Sendable, Equatable, Identifiable {
     public var addedAt: String
     public var expiresAt: String?
     public var note: String?
+    /// `nil` means no threshold: never low, never auto-added (PANT-04).
+    public var lowThreshold: Double?
+    /// Whether X1 may add the item to the shopping list when it is low. The schema default is true.
+    public var autoAdd: Bool
 
     public init(
         id: UUID, name: String, locationId: UUID? = nil, quantity: Double = 1, unit: String? = nil, addedAt: String = "",
-        expiresAt: String? = nil, note: String? = nil
+        expiresAt: String? = nil, note: String? = nil, lowThreshold: Double? = nil, autoAdd: Bool = true
     ) {
         self.id = id
         self.name = name
@@ -28,6 +32,8 @@ public struct PantryItemRow: Sendable, Equatable, Identifiable {
         self.addedAt = addedAt
         self.expiresAt = expiresAt
         self.note = note
+        self.lowThreshold = lowThreshold
+        self.autoAdd = autoAdd
     }
 }
 
@@ -39,14 +45,22 @@ public struct PantryItemFields: Sendable, Equatable {
     public var addedAt: String
     public var expiresAt: String?
     public var note: String?
+    /// `nil` is no threshold.
+    public var lowThreshold: Double?
+    public var autoAdd: Bool
 
-    public init(name: String, unit: String?, locationId: UUID?, addedAt: String, expiresAt: String?, note: String?) {
+    public init(
+        name: String, unit: String?, locationId: UUID?, addedAt: String, expiresAt: String?, note: String?,
+        lowThreshold: Double? = nil, autoAdd: Bool = true
+    ) {
         self.name = name
         self.unit = unit
         self.locationId = locationId
         self.addedAt = addedAt
         self.expiresAt = expiresAt
         self.note = note
+        self.lowThreshold = lowThreshold
+        self.autoAdd = autoAdd
     }
 }
 
@@ -60,7 +74,7 @@ extension HouseholdDatabase {
             try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, name, location_id, quantity, unit, added_at, expires_at, note FROM pantry_item
+                SELECT id, name, location_id, quantity, unit, added_at, expires_at, note, low_threshold, auto_add FROM pantry_item
                 WHERE household_id = ? AND deleted_at IS NULL
                 """,
                 arguments: [key]
@@ -71,12 +85,14 @@ extension HouseholdDatabase {
                 let added: String? = row["added_at"]
                 let expires: String? = row["expires_at"]
                 let note: String? = row["note"]
+                let threshold: Double? = row["low_threshold"]
+                let autoAdd: Bool? = row["auto_add"]
                 let name: String = row["name"]
                 let locationId: UUID? = location.flatMap { UUID(uuidString: $0) }
                 guard let id = UUID(uuidString: row["id"]) else { return nil }
                 return PantryItemRow(
                     id: id, name: name, locationId: locationId, quantity: quantity ?? 1, unit: unit, addedAt: added ?? "",
-                    expiresAt: expires, note: note
+                    expiresAt: expires, note: note, lowThreshold: threshold, autoAdd: autoAdd ?? true
                 )
             }
         }
@@ -95,9 +111,10 @@ extension HouseholdDatabase {
 
     /// Stores a new item and queues its upsert in one transaction. The upsert carries no `quantity` (the server rejects a
     /// push that names it and fills in its default of 1), so the local row shows 1 until the next pull brings the real
-    /// value. `auto_add` is the schema default, true. The caller kicks sync afterwards.
+    /// value. The threshold and `auto_add` come from `fields` (PANT-04). The caller kicks sync afterwards.
     public func createPantryItem(householdId: UUID, id: UUID, fields: PantryItemFields, now: Date = Date()) throws {
         let stamp = now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: .gmt))
+        let threshold: JSONValue = fields.lowThreshold.map { JSONValue.double($0) } ?? .null
         try upsert(
             table: "pantry_item",
             row: [
@@ -105,7 +122,8 @@ extension HouseholdDatabase {
                 "name": .string(fields.name.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "unit": Self.json(fields.unit), "location_id": Self.json(fields.locationId?.uuidString.lowercased()),
                 "added_at": .string(fields.addedAt), "expires_at": Self.json(fields.expiresAt), "note": Self.json(fields.note),
-                "category_id": .null, "low_threshold": .null, "auto_add": .bool(true), "barcode": .null, "deleted_at": .null,
+                "category_id": .null, "low_threshold": threshold,
+                "auto_add": .bool(fields.autoAdd), "barcode": .null, "deleted_at": .null,
                 "created_at": .string(stamp), "updated_at": .string(stamp), "sync_seq": .int(0),
             ],
             now: now

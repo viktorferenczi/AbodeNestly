@@ -1,6 +1,7 @@
 import Contract
 import Foundation
 import Sync
+import UI
 
 /// Why an item cannot be saved.
 public enum ItemProblem: Equatable, Sendable {
@@ -9,6 +10,17 @@ public enum ItemProblem: Equatable, Sendable {
     public var message: String {
         switch self {
         case .empty: "Enter a name"
+        }
+    }
+}
+
+/// Why the low-stock threshold cannot be saved (PANT-04). A blank field is fine: it means no threshold.
+public enum ThresholdProblem: Equatable, Sendable {
+    case notANumber
+
+    public var message: String {
+        switch self {
+        case .notANumber: "Enter a number, or leave it empty"
         }
     }
 }
@@ -151,6 +163,30 @@ public enum PantryItems {
         name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : nil
     }
 
+    /// The threshold field's text: blank is no threshold (`.valid(nil)`, never auto-add); otherwise a number from 0 with
+    /// at most 3 decimals, a comma accepted. 0 is real ("low when out"). Web twin: `parseThreshold`.
+    public static func parseThreshold(_ text: String) -> QuantityText.Parse {
+        QuantityText.parse(text, allowZero: true)
+    }
+
+    /// `nil` when the field can be saved.
+    public static func validate(threshold text: String) -> ThresholdProblem? {
+        parseThreshold(text) == .invalid ? .notANumber : nil
+    }
+
+    /// DESIGN D2 `low`: the stored quantity is at or under the threshold. No threshold is never low.
+    public static func isLow(_ item: PantryItemRow) -> Bool {
+        guard let threshold = item.lowThreshold else { return false }
+        return item.quantity <= threshold
+    }
+
+    /// The D2 `low` banner, judged on the stored row: it names the list only when shopping is on and the item's `auto_add`
+    /// is on, so it never claims a list line that cannot exist. `nil` when the item is not low.
+    public static func lowBanner(_ item: PantryItemRow, shoppingOn: Bool) -> String? {
+        guard isLow(item) else { return nil }
+        return shoppingOn && item.autoAdd ? "Below threshold — on the Groceries list" : "Below threshold"
+    }
+
     /// "Nothing in Fridge yet" for D1's `filtered-empty`.
     public static func filteredEmptyTitle(place: String?) -> String { "Nothing in \(place ?? "this place") yet" }
 
@@ -165,6 +201,10 @@ public enum PantryItems {
         if fields.addedAt != before.addedAt { changed["added_at"] = .string(fields.addedAt) }
         if fields.expiresAt != before.expiresAt { changed["expires_at"] = text(fields.expiresAt) }
         if fields.note != before.note { changed["note"] = text(fields.note) }
+        if fields.lowThreshold != before.lowThreshold {
+            changed["low_threshold"] = fields.lowThreshold.map { JSONValue.double($0) } ?? .null
+        }
+        if fields.autoAdd != before.autoAdd { changed["auto_add"] = .bool(fields.autoAdd) }
         return changed
     }
 }

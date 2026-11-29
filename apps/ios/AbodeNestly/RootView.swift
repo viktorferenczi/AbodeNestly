@@ -402,7 +402,9 @@ private struct MainTabs: View {
         } else if tab == .shopping, let householdId = household?.id ?? session.currentHouseholdId {
             ShoppingScreen(householdId: householdId, userId: session.userId, environment: environment)
         } else if tab == .pantry, let householdId = household?.id ?? session.currentHouseholdId {
-            PantryScreen(householdId: householdId, environment: environment, flushes: flushes)
+            PantryScreen(
+                householdId: householdId, shoppingOn: household?.moduleShopping == true, environment: environment, flushes: flushes
+            )
         } else {
             Text(title(tab))
                 .foregroundStyle(Tokens.text)
@@ -500,6 +502,8 @@ private struct PantryScreen: View {
     @State private var items: PantryItemsModel
     @State private var path: [PantryRoute] = []
     @Environment(\.scenePhase) private var scenePhase
+    /// The shopping module is on: the item sheet shows the auto-add switch (PANT-04).
+    let shoppingOn: Bool
     let environment: AppEnvironment
     let flushes: PendingFlushes
 
@@ -507,8 +511,9 @@ private struct PantryScreen: View {
         case settings
     }
 
-    init(householdId: UUID, environment: AppEnvironment, flushes: PendingFlushes) {
+    init(householdId: UUID, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
         self.flushes = flushes
+        self.shoppingOn = shoppingOn
         self.environment = environment
         let sync = environment.sync
         let settings = PantrySettingsModel(
@@ -523,7 +528,8 @@ private struct PantryScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             PantryOverviewView(
-                model: items, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
+                model: items, isOnline: environment.network.isOnline, shoppingOn: shoppingOn,
+                onOpenSettings: { path.append(.settings) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
