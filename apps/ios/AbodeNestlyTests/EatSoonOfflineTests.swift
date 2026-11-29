@@ -46,6 +46,9 @@ struct EatSoonOfflineTests {
         model.finish(try #require(model.stored.first), reason: .used)
         #expect(model.visible.isEmpty && model.eatSoon.isEmpty)
         await h.settle { model.pending.isEmpty && model.stored.isEmpty }
+        // The commit's own kick may not have run yet; a kick of ours fails the same way, so the phase is settled either way.
+        await engine.kick()
+        for _ in 0..<400 where await engine.currentPhase != .offline { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(await engine.currentPhase == .offline)
         let queued = try await h.outbox("pantry_item")
         #expect(queued.map(\.op) == ["delta", "delete"] && queued.allSatisfy { $0.rowId == id.uuidString.lowercased() })
@@ -63,9 +66,11 @@ struct EatSoonOfflineTests {
         }
         await engine.kick()
         let pushed = try #require(bodies.withLock { $0.first })
-        let mine = try JSONDecoder().decode(SyncPushBody.self, from: pushed).mutations.filter { $0.table == "pantry_item" }
-        #expect(mine.map(\.op) == ["delta", "delete"])
-        #expect(mine[0].data?["reason"] == .string("used") && mine[0].data?["field"] == .string("quantity"))
+        let all = try JSONDecoder().decode(SyncPushBody.self, from: pushed).mutations.filter { $0.table == "pantry_item" }
+        // The seeded item's own upsert rides in the same batch, first; then the used movement, then the delete.
+        #expect(all.map(\.op) == ["upsert", "delta", "delete"])
+        let delta = try #require(all.first { $0.op == "delta" })
+        #expect(delta.data?["reason"] == .string("used") && delta.data?["field"] == .string("quantity"))
         #expect(try await h.outbox("pantry_item").isEmpty)
         #expect(await engine.currentPhase == .idle)
     }
