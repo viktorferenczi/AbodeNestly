@@ -17,17 +17,22 @@ func seedDefaultLocations(_ db: HouseholdDatabase, _ household: UUID) async thro
     try await db.upsert(table: "location", row: locationRow(name: "Pantry", kind: "pantry"))
 }
 
-/// A household database plus a settings model on it, following the local rows.
+/// A household database plus a settings model and an items model on it, following the local rows (PANT-02 shares it).
 @MainActor
 final class LocationsHarness {
     let household = UUID()
     let db: HouseholdDatabase
     let model: PantrySettingsModel
+    let items: PantryItemsModel
     private let kicks = KickCounter()
     private var follower: Task<Void, Never>?
+    private var itemsFollower: Task<Void, Never>?
     private var seededOutbox = 0
 
-    init(makeId: @escaping @MainActor () -> UUID = { UUID() }, seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }) async throws {
+    init(
+        makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = .seconds(30),
+        seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }
+    ) async throws {
         let db = try await openSyncDatabase(household)
         self.db = db
         try await seed(db, household)
@@ -35,8 +40,14 @@ final class LocationsHarness {
         let kicks = kicks
         model = PantrySettingsModel(householdId: household, database: db, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId)
         let model = model
+        items = PantryItemsModel(
+            householdId: household, database: db, locations: model, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId,
+            undoWindow: undoWindow
+        )
+        let items = items
         follower = Task { await model.start() }
-        await settle { model.loaded }
+        itemsFollower = Task { await items.start() }
+        await settle { model.loaded && items.isReady }
     }
 
     var kickCount: Int { get async { await kicks.count } }
@@ -50,7 +61,10 @@ final class LocationsHarness {
         try await db.outboxForTesting().dropFirst(seededOutbox).filter { $0.table == table }.map { ($0.op, $0.rowId, $0.data) }
     }
 
-    deinit { follower?.cancel() }
+    deinit {
+        follower?.cancel()
+        itemsFollower?.cancel()
+    }
 }
 
 @Suite("PANT-01 locations logic")

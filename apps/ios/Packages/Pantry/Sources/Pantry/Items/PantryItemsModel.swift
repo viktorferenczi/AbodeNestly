@@ -1,0 +1,232 @@
+import Foundation
+import Observation
+import Sync
+
+/// The D2 sheet, when open. `edit` holds the row as it was when the sheet opened, so a pull that arrives while it is
+/// open cannot change which columns the save writes.
+public enum PantryItemSheetState: Identifiable, Equatable {
+    case new(locationId: UUID?)
+    case edit(PantryItemRow)
+
+    public var id: String {
+        switch self {
+        case .new: "new"
+        case .edit(let row): row.id.uuidString
+        }
+    }
+}
+
+/// A delete inside its undo window. The row is hidden at once and soft-deleted when the window ends (DESIGN A6).
+public struct PendingItemDelete: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+
+    public init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    public var message: String { "Deleted \(name)" }
+}
+
+/// DESIGN D1 items and D2. Reads only the local database, so it works offline; every write goes through the outbox in
+/// one local transaction and then kicks sync. Locations come from the shared `PantrySettingsModel`, so one observation
+/// of them serves D1, D2 and D4. Web twin: `web/src/pantry/PantryOverview.tsx`.
+@Observable
+@MainActor
+public final class PantryItemsModel {
+    public private(set) var stored: [PantryItemRow] = []
+    /// `false` until the first read, so the empty state does not flash.
+    public private(set) var loaded = false
+    /// Set when a write could not be stored locally.
+    public private(set) var writeFailed = false
+    /// Deletes inside their undo window, newest first. Their rows are already hidden.
+    public private(set) var pending: [PendingItemDelete] = []
+    /// The D2 sheet, when open.
+    public var sheet: PantryItemSheetState?
+
+    /// Deletes whose window has ended and whose write is running: no toast, no Undo, row still hidden.
+    private var writing: Set<UUID> = []
+
+    @ObservationIgnored private let householdId: UUID
+    @ObservationIgnored private let database: HouseholdDatabase
+    @ObservationIgnored private let locations: PantrySettingsModel
+    @ObservationIgnored private let kick: @Sendable () async -> Void
+    @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private let makeId: @MainActor () -> UUID
+    @ObservationIgnored private let undoWindow: Duration
+    @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
+    /// A write is running: a second tap on Save does nothing.
+    @ObservationIgnored private var busy = false
+
+    public init(
+        householdId: UUID, database: HouseholdDatabase, locations: PantrySettingsModel,
+        kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
+        makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = PantryItems.undoWindow
+    ) {
+        self.householdId = householdId
+        self.database = database
+        self.locations = locations
+        self.kick = kick
+        self.now = now
+        self.makeId = makeId
+        self.undoWindow = undoWindow
+    }
+
+    /// Live locations, defaults first, then by name (the segment and the D2 picker).
+    public var locationRows: [LocationRow] { locations.rows }
+
+    /// Both the items and the locations have been read.
+    public var isReady: Bool { loaded && locations.loaded }
+
+    /// The local calendar date, for the added date and the expiry captions.
+    public var today: String { PantryItems.todayISO(now: now()) }
+
+    /// Live items without those waiting to be deleted.
+    public var visible: [PantryItemRow] {
+        let hidden = Set(pending.map(\.id))
+        return stored.filter { !hidden.contains($0.id) }
+    }
+
+    /// The Undo toasts to show; a delete whose write has begun has none.
+    public var toasts: [PendingItemDelete] { pending.filter { !writing.contains($0.id) } }
+
+    public func groups(selected: UUID?) -> [ItemGroup] {
+        PantryItems.rows(items: visible, locations: locationRows, selected: selected)
+    }
+
+    /// Follows the local items (and, through the settings model, the locations) until cancelled or the household's
+    /// database closes. An open edit sheet closes when a pull soft-deletes its row.
+    public func start() async {
+        async let following: Void = locations.start()
+        for await rows in await database.observePantryItems(householdId: householdId) {
+            stored = rows
+            loaded = true
+            if case .edit(let snapshot)? = sheet, !rows.contains(where: { $0.id == snapshot.id }) { sheet = nil }
+        }
+        // A stream that ended at once (database not open): nothing cached to show.
+        loaded = true
+        await following
+    }
+
+    // MARK: Sheet
+
+    /// Opens D2 as `new`, starting in the selected place (the first default under All).
+    public func openNew(selected: UUID?) {
+        sheet = .new(locationId: selected ?? locationRows.first?.id)
+    }
+
+    public func open(_ item: PantryItemRow) { sheet = .edit(item) }
+
+    public func closeSheet() { sheet = nil }
+
+    // MARK: Writes
+
+    /// Stores a new item. `false` when the name is blank, a write is already running or the write failed; the sheet then
+    /// stays open. The item exists locally and in the outbox before this returns (AC4).
+    public func create(_ fields: PantryItemFields) async -> Bool {
+        guard !busy, PantryItems.validate(name: fields.name) == nil else { return false }
+        busy = true
+        defer { busy = false }
+        var fields = fields
+        fields.name = fields.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await database.createPantryItem(householdId: householdId, id: makeId(), fields: fields, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return false
+        }
+        await kick()
+        return true
+    }
+
+    /// Saves an edit against `before`, the row as the sheet opened. Only the changed columns are written and queued; an
+    /// unchanged save writes nothing and does not kick sync. `true` when the sheet may close.
+    public func save(_ before: PantryItemRow, _ fields: PantryItemFields) async -> Bool {
+        guard !busy, PantryItems.validate(name: fields.name) == nil else { return false }
+        var fields = fields
+        fields.name = fields.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changes = PantryItems.changes(from: before, to: fields)
+        if changes.isEmpty { return true }
+        busy = true
+        defer { busy = false }
+        do {
+            try await database.updatePantryItem(id: before.id, changes: changes, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return false
+        }
+        await kick()
+        return true
+    }
+
+    // MARK: Delete with undo (DESIGN A6)
+
+    /// The row leaves the list now and is soft-deleted after the undo window, unless Undo comes first. Closes its sheet.
+    public func delete(_ item: PantryItemRow) {
+        if case .edit(let open)? = sheet, open.id == item.id { sheet = nil }
+        guard !writing.contains(item.id) else { return }
+        timers.removeValue(forKey: item.id)?.cancel()
+        pending.removeAll { $0.id == item.id }
+        pending.insert(PendingItemDelete(id: item.id, name: item.name), at: 0)
+        let window = undoWindow
+        let id = item.id
+        timers[id] = Task { [weak self] in
+            try? await Task.sleep(for: window)
+            guard !Task.isCancelled, let self else { return }
+            self.timers[id] = nil
+            await self.commit(id)
+        }
+    }
+
+    /// Undo inside the window: nothing was written. Once the window ends the write has begun and Undo is gone.
+    public func undo(_ id: UUID) {
+        guard !writing.contains(id) else { return }
+        timers.removeValue(forKey: id)?.cancel()
+        pending.removeAll { $0.id == id }
+    }
+
+    /// Leaving the screen (or the app) writes what is still waiting rather than dropping it.
+    public func flush() async {
+        let waiting = pending.map(\.id).filter { !writing.contains($0) }
+        for id in waiting {
+            timers.removeValue(forKey: id)?.cancel()
+            writing.insert(id)
+        }
+        // Every local write first, so no later delete waits behind the network; then one kick.
+        var wrote = false
+        for id in waiting {
+            do {
+                try await database.deletePantryItem(householdId: householdId, id: id, now: now())
+                wrote = true
+            } catch {
+                // Swallowed, as in `commit`: the toast ends and the row comes back.
+            }
+        }
+        let done = Set(waiting)
+        pending.removeAll { done.contains($0.id) }
+        writing.subtract(done)
+        if wrote { await kick() }
+    }
+
+    /// The soft delete behind the window. A failed write is swallowed: the toast is gone and the row comes back, and
+    /// only a save in the sheet shows an error.
+    private func commit(_ id: UUID) async {
+        guard pending.contains(where: { $0.id == id }), !writing.contains(id) else { return }
+        writing.insert(id)
+        let wrote: Bool
+        do {
+            try await database.deletePantryItem(householdId: householdId, id: id, now: now())
+            wrote = true
+        } catch {
+            wrote = false
+        }
+        // The row stays hidden until the write is visible, so it never flickers back.
+        pending.removeAll { $0.id == id }
+        writing.remove(id)
+        // The kick waits on the network, so it runs after the toast and the pending state are gone.
+        if wrote { await kick() }
+    }
+}

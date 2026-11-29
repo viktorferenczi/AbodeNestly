@@ -66,9 +66,19 @@ private struct RealtimeKey: Equatable {
     let awake: Bool
 }
 
+/// Writes that wait inside an undo window and must be committed before the open household changes: once the switch
+/// opens the next household's database, a late write would run against the wrong one. The screen registers on appear.
+@MainActor
+final class PendingFlushes {
+    var pantry: (@MainActor () async -> Void)?
+
+    func run() async { await pantry?() }
+}
+
 private struct SignedInView: View {
     let session: SessionModel
     let environment: AppEnvironment
+    @State private var flushes = PendingFlushes()
     @State private var welcome: WelcomeModel
     /// Lives as long as the signed-in session, not the Profile screen, so queued edits drain on reconnect
     /// and on foreground wherever the person is (interim stand-in for SHOP-08's `SyncEngine.kick()`).
@@ -136,7 +146,7 @@ private struct SignedInView: View {
         }) {
             if let userId = session.userId {
                 SwitcherSheet(
-                    userId: userId, session: session, environment: environment,
+                    userId: userId, session: session, environment: environment, flushes: flushes,
                     onDismiss: { showSwitcher = false },
                     onCreateOrJoin: {
                         wantsWelcome = true
@@ -248,10 +258,12 @@ private struct SignedInView: View {
                 )
             case .household(let id, _):
                 // A new id rebuilds the tabs so nothing pushed (Settings, Members) keeps the old household's model.
-                MainTabs(session: session, profile: profile, household: session.household, environment: environment)
+                MainTabs(
+                    session: session, profile: profile, household: session.household, environment: environment, flushes: flushes
+                )
                     .id(id)
             case .home:
-                MainTabs(session: session, profile: profile, household: nil, environment: environment)
+                MainTabs(session: session, profile: profile, household: nil, environment: environment, flushes: flushes)
             }
         }
     }
@@ -263,15 +275,20 @@ private struct MainTabs: View {
     let profile: ProfileModel
     let household: LandingHousehold?
     let environment: AppEnvironment
+    let flushes: PendingFlushes
     @State private var homePath: [HomeRoute] = []
 
     fileprivate enum HomeRoute: Hashable { case settings, members, profile, search, recentlyDeleted }
 
-    init(session: SessionModel, profile: ProfileModel, household: LandingHousehold?, environment: AppEnvironment) {
+    init(
+        session: SessionModel, profile: ProfileModel, household: LandingHousehold?, environment: AppEnvironment,
+        flushes: PendingFlushes
+    ) {
         self.session = session
         self.profile = profile
         self.household = household
         self.environment = environment
+        self.flushes = flushes
     }
 
     /// The selection lives on the session so it survives a household switch (CORE-07 AC2).
@@ -385,7 +402,7 @@ private struct MainTabs: View {
         } else if tab == .shopping, let householdId = household?.id ?? session.currentHouseholdId {
             ShoppingScreen(householdId: householdId, userId: session.userId, environment: environment)
         } else if tab == .pantry, let householdId = household?.id ?? session.currentHouseholdId {
-            PantryScreen(householdId: householdId, environment: environment)
+            PantryScreen(householdId: householdId, environment: environment, flushes: flushes)
         } else {
             Text(title(tab))
                 .foregroundStyle(Tokens.text)
@@ -475,29 +492,38 @@ private struct ShoppingScreen: View {
     }
 }
 
-/// The Pantry tab: the location segment (PANT-01, D1) with Pantry settings (D4) pushed on its own stack. One
-/// `PantrySettingsModel` serves both screens, so a rename shows on the segment at once.
+/// The Pantry tab: the location segment and the items (PANT-01, PANT-02, D1) with Pantry settings (D4) pushed on its
+/// own stack. One `PantrySettingsModel` serves both screens, so a rename shows on the segment at once, and the items
+/// model follows its locations rather than opening a second observation.
 private struct PantryScreen: View {
     @State private var model: PantrySettingsModel
+    @State private var items: PantryItemsModel
     @State private var path: [PantryRoute] = []
+    @Environment(\.scenePhase) private var scenePhase
     let environment: AppEnvironment
+    let flushes: PendingFlushes
 
     enum PantryRoute: Hashable {
         case settings
     }
 
-    init(householdId: UUID, environment: AppEnvironment) {
+    init(householdId: UUID, environment: AppEnvironment, flushes: PendingFlushes) {
+        self.flushes = flushes
         self.environment = environment
         let sync = environment.sync
-        _model = State(initialValue: PantrySettingsModel(
+        let settings = PantrySettingsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        )
+        _model = State(initialValue: settings)
+        _items = State(initialValue: PantryItemsModel(
+            householdId: householdId, database: environment.database, locations: settings, kick: { await sync.kick() }
         ))
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             PantryOverviewView(
-                model: model, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
+                model: items, isOnline: environment.network.isOnline, onOpenSettings: { path.append(.settings) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
@@ -505,6 +531,13 @@ private struct PantryScreen: View {
                     PantrySettingsView(model: model, isOnline: environment.network.isOnline)
                 }
             }
+        }
+        // A delete still inside its undo window is written when the person leaves the tab or the app, not dropped.
+        // A household switch awaits `flushes` first; this stays as the fallback for every other way out.
+        .onAppear { [items] in flushes.pantry = { await items.flush() } }
+        .onDisappear { Task { await items.flush() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { Task { await items.flush() } }
         }
     }
 }
@@ -750,7 +783,7 @@ private struct SwitcherSheet: View {
     let onCreateOrJoin: () -> Void
 
     init(
-        userId: UUID, session: SessionModel, environment: AppEnvironment,
+        userId: UUID, session: SessionModel, environment: AppEnvironment, flushes: PendingFlushes,
         onDismiss: @escaping () -> Void, onCreateOrJoin: @escaping () -> Void
     ) {
         self.onDismiss = onDismiss
@@ -762,7 +795,11 @@ private struct SwitcherSheet: View {
             current: currentId.flatMap { HouseholdCache().read(userId: userId, householdId: $0) },
             api: environment.api, cache: HouseholdsCache(), database: environment.database,
             isOnline: { network.isOnline },
-            perform: { [session] id, openSettings in try await session.switchTo(id, openSettings: openSettings) }
+            perform: { [session, flushes] id, openSettings in
+                // Commit deletes still inside their undo window to this household before the next one opens.
+                await flushes.run()
+                try await session.switchTo(id, openSettings: openSettings)
+            }
         ))
     }
 
