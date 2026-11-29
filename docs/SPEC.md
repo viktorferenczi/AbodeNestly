@@ -1531,7 +1531,7 @@ create table pantry_movement (
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
   sync_seq        bigint not null default nextval('sync_seq_global'),
-  constraint pantry_movement_delta_nonzero check (delta <> 0),
+  constraint pantry_movement_delta_nonzero check (delta <> 0 and delta <> 'NaN'::numeric),
   constraint pantry_movement_reason_check
     check (reason in ('added','used','restocked','discarded','adjusted')),
   foreign key (pantry_item_id, household_id) references pantry_item(id, household_id) on delete cascade

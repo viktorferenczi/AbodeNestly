@@ -5,7 +5,7 @@
 --  * Same-household FK: (pantry_item_id, household_id) references pantry_item(id, household_id), the unique
 --    key PANT-02-db added for this. RLS only checks membership of the movement's own household, so a plain
 --    pantry_item_id FK would let a member move another household's stock.
---  * delta <> 0: a zero movement means nothing and would clutter History.
+--  * delta <> 0 and not NaN: a zero movement means nothing and would clutter History.
 --
 -- Append-only for members: insert, update and delete are revoked from anon and authenticated, then insert is
 -- granted per column. Editing or deleting a movement would make History disagree with the quantity; a
@@ -34,7 +34,7 @@ create table pantry_movement (
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
   sync_seq        bigint not null default nextval('sync_seq_global'),
-  constraint pantry_movement_delta_nonzero check (delta <> 0),
+  constraint pantry_movement_delta_nonzero check (delta <> 0 and delta <> 'NaN'::numeric),
   constraint pantry_movement_reason_check
     check (reason in ('added','used','restocked','discarded','adjusted')),
   foreign key (pantry_item_id, household_id) references pantry_item(id, household_id) on delete cascade

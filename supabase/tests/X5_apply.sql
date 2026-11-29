@@ -1,7 +1,7 @@
 -- X5-db: pantry_movement applies its delta to pantry_item.quantity, and members can only append movements.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(27);
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'a1@example.com', 'authenticated', 'authenticated'),
@@ -77,6 +77,9 @@ select throws_ok($$delete from public.pantry_movement
 select throws_ok($$insert into public.pantry_movement (household_id, pantry_item_id, delta, reason)
   values (current_setting('test.home')::uuid, '00000000-0000-0000-0000-00000000a001', 0, 'adjusted')$$,
   '23514', null, 'X5: a zero delta is rejected');
+select throws_ok($$insert into public.pantry_movement (household_id, pantry_item_id, delta, reason)
+  values (current_setting('test.home')::uuid, '00000000-0000-0000-0000-00000000a001', 'NaN', 'adjusted')$$,
+  '23514', null, 'X5: a NaN delta is rejected');
 select throws_ok($$insert into public.pantry_movement (household_id, pantry_item_id, delta, reason)
   values (current_setting('test.home')::uuid, '00000000-0000-0000-0000-00000000a001', 1, 'eaten')$$,
   '23514', null, 'X5: an unknown reason is rejected');
