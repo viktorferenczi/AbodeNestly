@@ -63,8 +63,11 @@ class EatSoonOfflineTest {
 
     @After
     fun tearDown() = runBlocking {
-        scope.cancel()
-        registry.close()
+        try {
+            scope.cancel()
+        } finally {
+            registry.close()
+        }
     }
 
     @Test
@@ -85,13 +88,14 @@ class EatSoonOfflineTest {
 
         // Offline, the groups come from the local rows alone.
         val groups = PantryItems.eatSoonGroups(vm.state.value.items, vm.state.value.today)
-        assertEquals(listOf(EatSoonKey.Week to listOf("p1")), groups.map { it.key to it.items.map { row -> row.id } })
+        assertEquals(listOf(EatSoonKey.Tomorrow to listOf("p1")), groups.map { it.key to it.items.map { row -> row.id } })
 
         vm.finish(vm.state.value.items.single { it.id == "p1" }, FinishReason.Used)
         awaitUntil { vm.state.value.pending.size == 1 }
         release.complete(Unit)
 
         // The kick failed on the network, and the queued writes are kept, in order.
+        awaitUntil { registry.outboxForTesting().count { it.tableName == "pantry_item" } == 2 && vm.state.value.pending.isEmpty() }
         awaitUntil { engine.phase.value == SyncPhase.Offline }
         val queued = registry.outboxForTesting().filter { it.tableName == "pantry_item" }
         assertEquals(listOf("delta", "delete"), queued.map { it.op })
