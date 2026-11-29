@@ -6,6 +6,7 @@ import type {
   ListItem,
   Location,
   NotificationPref,
+  PantryItem,
   ShoppingList,
   Store,
   SyncRejection,
@@ -51,7 +52,7 @@ export class HouseholdDb extends Dexie {
   shopping_list!: Table<ShoppingList, string>;
   activity!: Table<Activity, string>;
   list_item!: Table<ListItem, string>;
-  pantry_item!: Table<NamedRow & { location_id?: string | null }, string>;
+  pantry_item!: Table<PantryItem, string>;
   recipe!: Table<NamedRow, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;

@@ -1,0 +1,304 @@
+import type { Household, Location, Profile } from '@abodenestly/contract';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import Dexie from 'dexie';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { RequireModule } from '../app/RequireModule.tsx';
+import { Shell } from '../app/Shell.tsx';
+import { ApiProvider } from '../core/api/ApiProvider.tsx';
+import { FakeApiClient } from '../core/api/FakeApiClient.ts';
+import { AuthProvider } from '../core/auth/AuthProvider.tsx';
+import { FakeAuthClient } from '../core/auth/FakeAuthClient.ts';
+import { writeLastHousehold } from '../core/auth/lastHousehold.ts';
+import { FakeSync } from '../sync/FakeSync.ts';
+import { openHouseholdDb } from '../sync/db.ts';
+import { SyncProvider } from '../sync/SyncEngine.ts';
+import { PantryOverview } from './PantryOverview.tsx';
+import { PantrySettings } from './PantrySettings.tsx';
+import type { PantryItem } from '@abodenestly/contract';
+
+vi.mock('./Items.ts', async (orig) => ({ ...(await orig<typeof import('./Items.ts')>()), UNDO_MS: 150 }));
+
+const house = (over: Partial<Household> = {}) =>
+  ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
+const loc = (id: string, name: string, kind: Location['kind']) => ({ id, household_id: 'h1', name, kind, deleted_at: null }) as Location;
+const defaults = () => [loc('f', 'Fridge', 'fridge'), loc('z', 'Freezer', 'freezer'), loc('p', 'Pantry', 'pantry')];
+
+async function seed(locations: Location[] = defaults(), items: PantryItem[] = []) {
+  const db = await openHouseholdDb('h1');
+  await db.location.bulkPut(locations);
+  await db.pantry_item.bulkPut(items);
+  await db.close();
+}
+
+async function renderAt(path: string, household = house()) {
+  const api = new FakeApiClient();
+  api.fetchHousehold = async () => ({ ok: true, value: { household, role: 'owner' } });
+  api.fetchMyHouseholdsResult = { ok: true, value: [{ household, role: 'owner' }] };
+  writeLastHousehold('h1');
+  const auth = new FakeAuthClient({ user: { id: 'u1' } });
+  auth.profile = { id: 'u1', display_name: 'Ada' } as Profile;
+  const sync = new FakeSync();
+  const wrap = (el: React.ReactNode) => <SyncProvider engine={sync}>{el}</SyncProvider>;
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Shell />,
+        children: [
+          { path: '/', element: <p>home</p> },
+          {
+            element: <RequireModule module="pantry" />,
+            children: [
+              { path: '/pantry', element: wrap(<PantryOverview />) },
+              { path: '/pantry/settings', element: wrap(<PantrySettings />) },
+            ],
+          },
+        ],
+      },
+    ],
+    { initialEntries: [path] },
+  );
+  render(
+    <AuthProvider client={auth}>
+      <ApiProvider client={api}>
+        <RouterProvider router={router} />
+      </ApiProvider>
+    </AuthProvider>,
+  );
+  return { sync, router };
+}
+
+const item = (id: string, name: string, location_id: string | null, over: Partial<PantryItem> = {}) =>
+  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, deleted_at: null, ...over }) as PantryItem;
+const dateStr = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+async function outbox() {
+  const db = await openHouseholdDb('h1');
+  const rows = await db.outbox.toArray();
+  await db.close();
+  return rows.map((r) => r.payload as { table: string; op: string; row_id: string; data?: Record<string, unknown> });
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+beforeEach(async () => {
+  localStorage.clear();
+  await Dexie.delete('abodenestly-h1');
+});
+afterEach(() => cleanup());
+
+describe('PANT-02: pantry items (D1, D2)', () => {
+  it('AC1 + with a name and location Freezer lists the item under Freezer, and under the Freezer segment', async () => {
+    await seed();
+    const { router } = await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    expect(screen.getByRole('heading', { name: 'New item' })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Peas' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Location' }), { target: { value: 'z' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const freezer = await screen.findByRole('list', { name: 'Freezer' });
+    expect(within(freezer).getByRole('button', { name: /^Peas/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Freezer' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?location=z'));
+    expect(within(screen.getByRole('list', { name: 'Freezer' })).getByRole('button', { name: /^Peas/ })).toBeTruthy();
+    const out = await outbox();
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ table: 'pantry_item', op: 'upsert', data: { name: 'Peas', location_id: 'z' } });
+  });
+
+  it('a new item starts in the selected location', async () => {
+    await seed();
+    await renderAt('/pantry?location=z');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    expect((await screen.findByRole('combobox', { name: 'Location' }) as HTMLSelectElement).value).toBe('z');
+  });
+
+  it('AC2 an expiry shows as the row caption; a past one shows the danger caption and the Expired state on the sheet', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Milk' } });
+    fireEvent.change(screen.getByLabelText('Expires'), { target: { value: dateStr(30) } });
+    expect(screen.queryByText('Expired')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Expires /)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Milk/ }));
+    expect(screen.getByRole('heading', { name: 'Edit item' })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('Expires'), { target: { value: dateStr(-1) } });
+    expect(screen.getByText('Expired')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const caption = await screen.findByText(/^Expired /);
+    expect(caption.className).toMatch(/danger/);
+  });
+
+  it('a soon expiry is worded and warn-coloured', async () => {
+    await seed(defaults(), [item('i1', 'Cream', 'f', { expires_at: dateStr(2) })]);
+    await renderAt('/pantry');
+    const caption = await screen.findByText(/· soon$/);
+    expect(caption.className).toMatch(/warn/);
+  });
+
+  it('AC3 Delete closes the sheet with an Undo toast; Undo restores the item and writes nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    expect(screen.queryByRole('heading', { name: 'Edit item' })).toBeNull();
+    expect(screen.getByText('Deleted Butter')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Butter/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: /^Butter/ })).toBeTruthy();
+    await wait(300);
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('AC3 letting the toast expire soft-deletes the item with one delete in the outbox', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Butter' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]).toMatchObject({ table: 'pantry_item', op: 'delete', row_id: 'i1' });
+    const db = await openHouseholdDb('h1');
+    expect((await db.pantry_item.get('i1'))?.deleted_at).not.toBeNull();
+    await db.close();
+  });
+
+  it('AC5 the sheet has no quantity input; the quantity shows as text with the unit', async () => {
+    await seed(defaults(), [item('i1', 'Flour', 'p', { quantity: 2, unit: 'kg' })]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Flour/ }));
+    await screen.findByRole('heading', { name: 'Edit item' });
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByLabelText(/quantity/i)).toBeNull();
+    expect(screen.getByTestId('quantity').textContent).toBe('2 kg');
+  });
+
+  it('editing the expiry queues only expires_at; an unchanged save writes nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    const { sync } = await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit item' })).toBeNull());
+    expect(await outbox()).toHaveLength(0);
+    expect(sync.kicks).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Butter/ }));
+    fireEvent.change(await screen.findByLabelText('Expires'), { target: { value: '2027-01-05' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    const out = await outbox();
+    expect(out[0]).toMatchObject({ row_id: 'i1', data: { expires_at: '2027-01-05' } });
+    expect(Object.keys(out[0]!.data!)).toEqual(['expires_at']);
+    await waitFor(() => expect(sync.kicks).toBe(1));
+  });
+
+  it('the Location options come in D1 order: defaults, then custom places by name', async () => {
+    await seed([loc('c2', 'Zeta shelf', 'other'), loc('p', 'Pantry', 'pantry'), loc('c1', 'Attic', 'other'), loc('z', 'Freezer', 'freezer'), loc('f', 'Fridge', 'fridge')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const select = await screen.findByRole('combobox', { name: 'Location' });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Fridge', 'Freezer', 'Pantry', 'Attic', 'Zeta shelf', 'No location']);
+  });
+
+  it('Enter in Name submits the form', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const name = await screen.findByLabelText('Name');
+    const form = name.closest('form')!;
+    const submitter = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitter).toBeTruthy();
+    fireEvent.change(name, { target: { value: 'Peas' } });
+    fireEvent.click(submitter);
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect((await outbox())[0]).toMatchObject({ op: 'upsert', data: { name: 'Peas', auto_add: true } });
+  });
+
+  it('Enter in an empty Name shows "Enter a name"', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const form = (await screen.findByLabelText('Name')).closest('form')!;
+    fireEvent.click(form.querySelector('button[type="submit"]')!);
+    expect(await screen.findByText('Enter a name')).toBeTruthy();
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('a pull while the sheet is open does not make the save revert other columns', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    fireEvent.change(await screen.findByLabelText('Expires'), { target: { value: '2027-01-05' } });
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.update('i1', { unit: 'kg' });
+    await db.close();
+    await wait(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await outbox()).toHaveLength(1));
+    expect(Object.keys((await outbox())[0]!.data!)).toEqual(['expires_at']);
+  });
+
+  it('a pull that soft-deletes the row closes the open sheet and queues nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    await screen.findByLabelText('Name');
+    const db = await openHouseholdDb('h1');
+    await db.pantry_item.update('i1', { deleted_at: '2026-11-29T00:00:00Z' });
+    await db.close();
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('Enter on an untouched empty name shows "Enter a name" and writes nothing; Save is disabled', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const name = await screen.findByLabelText('Name');
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Enter a name')).toBeNull();
+    fireEvent.submit(name.closest('form')!);
+    expect(await screen.findByText('Enter a name')).toBeTruthy();
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('a failed write is shown only inside the sheet and keeps it open', async () => {
+    await seed();
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Peas' } });
+    const spy = vi.spyOn(Dexie.prototype, 'transaction' as never).mockRejectedValueOnce(new Error('boom') as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Could not save the item. Try again.')).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).getByText('Could not save the item. Try again.')).toBeTruthy();
+    spy.mockRestore();
+  });
+
+  it('states: empty, populated with group headings, and filtered-empty for a place with nothing in it', async () => {
+    await seed();
+    const { router } = await renderAt('/pantry');
+    expect(await screen.findByText("Add what's in your fridge")).toBeTruthy();
+    cleanup();
+    await Dexie.delete('abodenestly-h1');
+    await seed(defaults(), [item('i1', 'Butter', 'f'), item('i2', 'Peas', 'z')]);
+    const second = await renderAt('/pantry');
+    await screen.findByRole('list', { name: 'Fridge' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Fridge', 'Freezer']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Pantry' }));
+    expect(await screen.findByText('Nothing in Pantry yet')).toBeTruthy();
+    expect(screen.queryByText("Add what's in your fridge")).toBeNull();
+    void router;
+    void second;
+  });
+
+  it('module off renders nothing', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f')]);
+    await renderAt('/pantry', house({ module_pantry: false }));
+    await wait(50);
+    expect(screen.queryByTestId('pantry')).toBeNull();
+  });
+});
