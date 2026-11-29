@@ -314,8 +314,11 @@ struct PantryStepperOfflineTests {
         }
         await engine.kick()
         let pushed = try #require(bodies.withLock { $0.first })
-        let mine = try JSONDecoder().decode(SyncPushBody.self, from: pushed).mutations.filter { $0.table == "pantry_item" }
-        #expect(mine.count == 3 && mine.allSatisfy { $0.op == "delta" })
+        let all = try JSONDecoder().decode(SyncPushBody.self, from: pushed).mutations.filter { $0.table == "pantry_item" }
+        // The seeded item's own upsert rides in the same batch, ahead of the deltas.
+        #expect(all.first?.op == "upsert")
+        let mine = all.filter { $0.op == "delta" }
+        #expect(mine.count == 3)
         #expect(mine.map { $0.data?["reason"] } == [.string("added"), .string("used"), .string("used")])
         #expect(mine.map { number($0.data?["delta"]) } == [1, -1, -1])
         #expect(mine.allSatisfy { $0.data?["quantity"] == nil })

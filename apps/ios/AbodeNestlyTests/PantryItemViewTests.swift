@@ -147,7 +147,7 @@ struct PantryItemViewTests {
             try await db.upsert(table: "pantry_item", row: pantryRow(name: "Milk"))
         })
         await h.settle { h.items.stored.count == 1 && h.model.rows.count == 3 }
-        try overview(h).find(viewWithAccessibilityIdentifier: "pantry.row").button().tap()
+        try overview(h).find(viewWithAccessibilityIdentifier: "pantry.row").find(ViewType.Button.self).tap()
         #expect(h.items.sheet == .edit(try #require(h.items.stored.first)))
         h.items.closeSheet()
         let freezer = h.model.rows[1]
