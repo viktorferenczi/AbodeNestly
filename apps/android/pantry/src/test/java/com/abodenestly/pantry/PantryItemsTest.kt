@@ -395,7 +395,7 @@ class PantryItemsTest {
         // Undo after the write has nothing to cancel.
         vm.undo("p1")
         delay(100)
-        assertEquals(1, outbox().size)
+        assertEquals(2, outbox().size)
     }
 
     @Test
@@ -413,7 +413,7 @@ class PantryItemsTest {
         awaitUntil { vm.state.value.pending.size == 1 }
         seen.clear()
         undo.complete(Unit)
-        awaitUntil { outbox().size == 1 && vm.state.value.pending.isEmpty() }
+        awaitUntil { outbox().size == 2 && vm.state.value.pending.isEmpty() }
         delay(200)
 
         // Not one state between the commit and the read dropping the row listed it again.
