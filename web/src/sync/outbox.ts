@@ -55,6 +55,19 @@ export function mutate(db: HouseholdDb, overrides: Partial<MutateDeps> = {}) {
     deps.onQueued?.();
   }
 
+  const deltaPayload = (id: string, delta: number, reason: MovementReason): Mutation => ({
+    id: deps.uuid(),
+    table: 'pantry_item',
+    op: 'delta',
+    row_id: id,
+    data: { field: 'quantity', delta, reason },
+    client_ts: deps.now(),
+  });
+  const applyDelta = (id: string, delta: number) =>
+    db.table('pantry_item').where('id').equals(id).modify((r: { quantity?: number }) => {
+      r.quantity = (r.quantity ?? 0) + delta;
+    });
+
   return {
     /** Stores the full row locally and queues its fields minus the server-owned columns. */
     upsert(table: SyncTable, row: Row): Promise<void> {
@@ -77,21 +90,25 @@ export function mutate(db: HouseholdDb, overrides: Partial<MutateDeps> = {}) {
       const payload: Mutation = { id: deps.uuid(), table, op: 'delete', row_id: id, client_ts: deps.now() };
       return commit(table, 'delete', payload, () => db.table(table).update(id, { deleted_at: deps.now() }));
     },
-    /** Pantry quantity changes are deltas, never absolute writes (AGENTS.md). Pushed once PANT-03-api accepts them. */
+    /** Pantry quantity changes are deltas, never absolute writes (AGENTS.md). */
     delta(id: string, delta: number, reason: MovementReason): Promise<void> {
-      const payload: Mutation = {
-        id: deps.uuid(),
-        table: 'pantry_item',
-        op: 'delta',
-        row_id: id,
-        data: { field: 'quantity', delta, reason },
-        client_ts: deps.now(),
-      };
-      return commit('pantry_item', 'delta', payload, () =>
-        db.table('pantry_item').where('id').equals(id).modify((r: { quantity?: number }) => {
-          r.quantity = (r.quantity ?? 0) + delta;
-        }),
-      );
+      return commit('pantry_item', 'delta', deltaPayload(id, delta, reason), () => applyDelta(id, delta));
+    },
+    /**
+     * A pantry delete (DESIGN D1): the movement is queued first so it pushes before the delete, and both commit
+     * with the local change in one transaction. `delta` 0 queues no movement.
+     */
+    async removeWithDelta(id: string, delta: number, reason: MovementReason): Promise<void> {
+      await db.transaction('rw', db.pantry_item, db.outbox, async () => {
+        if (delta !== 0) {
+          await applyDelta(id, delta);
+          await db.outbox.add({ table: 'pantry_item', op: 'delta', payload: deltaPayload(id, delta, reason) });
+        }
+        await db.pantry_item.update(id, { deleted_at: deps.now() });
+        const payload: Mutation = { id: deps.uuid(), table: 'pantry_item', op: 'delete', row_id: id, client_ts: deps.now() };
+        await db.outbox.add({ table: 'pantry_item', op: 'delete', payload });
+      });
+      deps.onQueued?.();
     },
   };
 }

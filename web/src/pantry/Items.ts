@@ -173,5 +173,22 @@ export async function updateItem(db: HouseholdDb, deps: Partial<MutateDeps>, bef
   return true;
 }
 
-// TODO(X5/PANT-03): enqueue the `discarded` movement here, in the same transaction, once pantry_movement is a server table.
-export const deleteItem = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => mutate(db, deps).remove('pantry_item', id);
+/**
+ * Minus on a row (DESIGN D1): one unit as `used`, but never more than is left, so 0.5 goes to 0 and not below.
+ * Returns false (and writes nothing) at 0 or less.
+ */
+export async function useOne(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<boolean> {
+  const q = (await db.pantry_item.get(id))?.quantity ?? 0;
+  if (q <= 0) return false;
+  await mutate(db, deps).delta(id, -Math.min(1, q), 'used');
+  return true;
+}
+
+/** Plus on a row: one unit as `added`. */
+export const addOne = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => mutate(db, deps).delta(id, 1, 'added');
+
+/** Delete: what is left is `discarded` first (none when nothing is), then the soft delete, in one transaction. */
+export async function deleteItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: string): Promise<void> {
+  const q = (await db.pantry_item.get(id))?.quantity ?? 0;
+  await mutate(db, deps).removeWithDelta(id, q > 0 ? -q : 0, 'discarded');
+}

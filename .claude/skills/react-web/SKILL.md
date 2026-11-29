@@ -41,6 +41,7 @@ void sync.kick();
 ```
 - Helper `mutate()` in `sync/outbox.ts` does this for `upsert`, `delete` and `delta`. UI code never calls `fetch` for data writes.
 - Pantry quantity: `mutate.delta('pantry_item', id, -1, 'used')` and update the local `quantity` optimistically.
+  - Row +/− (PANT-03): `useOne`/`addOne` in `pantry/Items.ts` queue `used` (-min(1, q)) and `added` (+1); `deleteItem` queues `discarded` then the soft delete in one transaction via `mutate().removeWithDelta`. The swipe right and the "Adjust" button toggle one open row stepper.
 - Core settings (create household, invites, module toggles, members) call the API directly; they require network and show a "needs connection" state when offline.
 
 ## Sync loop (`sync/sync.ts`)

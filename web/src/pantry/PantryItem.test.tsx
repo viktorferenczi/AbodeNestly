@@ -157,12 +157,14 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     expect(await outbox()).toHaveLength(0);
   });
 
-  it('AC3 letting the toast expire soft-deletes the item with one delete in the outbox', async () => {
+  it('AC3 letting the toast expire soft-deletes the item: the discarded movement first, then the delete', async () => {
     await seed(defaults(), [item('i1', 'Butter', 'f')]);
     await renderAt('/pantry');
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Butter' }));
-    await waitFor(async () => expect(await outbox()).toHaveLength(1));
-    expect((await outbox())[0]).toMatchObject({ table: 'pantry_item', op: 'delete', row_id: 'i1' });
+    await waitFor(async () => expect(await outbox()).toHaveLength(2));
+    const out = await outbox();
+    expect(out[0]).toMatchObject({ table: 'pantry_item', op: 'delta', row_id: 'i1', data: { field: 'quantity', delta: -1, reason: 'discarded' } });
+    expect(out[1]).toMatchObject({ table: 'pantry_item', op: 'delete', row_id: 'i1' });
     const db = await openHouseholdDb('h1');
     expect((await db.pantry_item.get('i1'))?.deleted_at).not.toBeNull();
     await db.close();
@@ -174,7 +176,7 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Flour/ }));
     await screen.findByRole('heading', { name: 'Edit item' });
     expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.queryByLabelText(/quantity/i)).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByLabelText(/quantity/i)).toBeNull();
     expect(screen.getByTestId('quantity').textContent).toBe('2 kg');
   });
 
@@ -454,5 +456,91 @@ describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
     await renderAt('/pantry');
     await open(/^Butter/);
     expect(screen.getByRole('switch', { name: 'Add to shopping list automatically' }).getAttribute('aria-describedby')).toBeNull();
+  });
+});
+
+describe('PANT-03: quick plus and minus (D1)', () => {
+  const swipeRight = (el: HTMLElement) => {
+    fireEvent.pointerDown(el, { clientX: 100 });
+    fireEvent.pointerMove(el, { clientX: 220 });
+    fireEvent.pointerUp(el, { clientX: 220 });
+  };
+  const rowOf = async (name: string) => (await screen.findByRole('button', { name: new RegExp(`^${name}`) })).parentElement!;
+
+  it('AC1 a swipe right shows Use one, the quantity and Add one; so does the Adjust button', async () => {
+    await seed(defaults(), [item('i1', 'Milk', 'f', { quantity: 2, unit: 'l' }), item('i2', 'Eggs', 'f', { quantity: 6 })]);
+    await renderAt('/pantry');
+    expect(screen.queryByRole('button', { name: 'Use one Milk' })).toBeNull();
+    swipeRight(await rowOf('Milk'));
+    expect(await screen.findByRole('button', { name: 'Use one Milk' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add one Milk' })).toBeTruthy();
+    expect(screen.getByText('2 l').getAttribute('aria-live')).toBe('polite');
+    // Another row opening closes this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Adjust quantity of Eggs' }));
+    expect(screen.getByRole('button', { name: 'Adjust quantity of Eggs' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Use one Eggs' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use one Milk' })).toBeNull();
+  });
+
+  it('Escape closes the open stepper, and a second swipe right closes it too', async () => {
+    await seed(defaults(), [item('i1', 'Milk', 'f')]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Adjust quantity of Milk' }));
+    expect(screen.getByRole('button', { name: 'Use one Milk' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Use one Milk' })).toBeNull();
+    swipeRight(await rowOf('Milk'));
+    expect(await screen.findByRole('button', { name: 'Use one Milk' })).toBeTruthy();
+    swipeRight(await rowOf('Milk'));
+    expect(screen.queryByRole('button', { name: 'Use one Milk' })).toBeNull();
+  });
+
+  it('AC2 and AC3 minus queues -1 used and plus +1 added, and the shown quantity follows', async () => {
+    await seed(defaults(), [item('i1', 'Milk', 'f', { quantity: 3 })]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Adjust quantity of Milk' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use one Milk' }));
+    await waitFor(() => expect(screen.getByText('2')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Add one Milk' }));
+    await waitFor(() => expect(screen.getByText('3')).toBeTruthy());
+    const out = await outbox();
+    expect(out.map((o) => [o.op, o.data])).toEqual([
+      ['delta', { field: 'quantity', delta: -1, reason: 'used' }],
+      ['delta', { field: 'quantity', delta: 1, reason: 'added' }],
+    ]);
+  });
+
+  it('AC4 offline (no network at all) both buttons change the quantity and queue a delta each, without a quantity key', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await seed(defaults(), [item('i1', 'Milk', 'f', { quantity: 1 })]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Adjust quantity of Milk' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use one Milk' }));
+    await waitFor(() => expect(screen.getByText('0')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Add one Milk' }));
+    await waitFor(() => expect(screen.getByText('1')).toBeTruthy());
+    const out = await outbox();
+    expect(out).toHaveLength(2);
+    expect(out.every((o) => o.op === 'delta' && !('quantity' in o.data!))).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('minus is disabled at 0, and a negative server quantity shows as 0', async () => {
+    await seed(defaults(), [item('i1', 'Milk', 'f', { quantity: -2 })]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: 'Adjust quantity of Milk' }));
+    expect((screen.getByRole('button', { name: 'Use one Milk' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('0')).toBeTruthy();
+  });
+
+  it('swipe left still deletes with the undo toast', async () => {
+    await seed(defaults(), [item('i1', 'Milk', 'f')]);
+    await renderAt('/pantry');
+    const row = await rowOf('Milk');
+    fireEvent.pointerDown(row, { clientX: 220 });
+    fireEvent.pointerMove(row, { clientX: 100 });
+    fireEvent.pointerUp(row, { clientX: 100 });
+    expect(await screen.findByText('Deleted Milk')).toBeTruthy();
   });
 });
