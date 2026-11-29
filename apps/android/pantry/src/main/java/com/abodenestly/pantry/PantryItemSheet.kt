@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -54,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.abodenestly.ui.LocalTokens
+import com.abodenestly.ui.QuantityStepper
+import com.abodenestly.ui.QuantityText
 import com.abodenestly.ui.Tokens
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -61,7 +65,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * DESIGN D2 in a [ModalBottomSheet]: name, unit, location, added, expiry and note, with Delete on an existing item.
+ * DESIGN D2 in a [ModalBottomSheet]: name, unit, location, added, expiry, note and the low-stock settings, with Delete on an existing item.
  * Dismissing it (swipe, scrim, Back) is Cancel. Category, Suggest and the photo arrive with PANT-08 and PANT-10.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,10 +77,11 @@ internal fun PantryItemSheet(
     onSave: suspend (ItemDraft) -> Boolean,
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
+    shoppingOn: Boolean,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, containerColor = LocalTokens.current.bg) {
-        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose)
+        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn)
     }
 }
 
@@ -86,7 +91,9 @@ internal fun PantryItemSheet(
  * at the top when the expiry is before [today], and Cancel, Save and (on an edit) Delete. [sheet] is the row as it was
  * when the sheet opened, so a pull cannot change what the save writes. Save is off while the name is blank and while a
  * save is in flight. An empty name is not nagged about until something was typed or the keyboard's action was pressed,
- * which then says "Enter a name". [onSave] answers whether the item was stored; the sheet stays open with its own message
+ * which then says "Enter a name". The "Low stock" section (PANT-04) holds the threshold stepper (blank is none) and, only while
+ * [shoppingOn], the auto-add switch; a `low` row (judged on [sheet]'s stored row, not the form) gets a banner at the top.
+ * Save is also off for a threshold that is not a number. [onSave] answers whether the item was stored; the sheet stays open with its own message
  * when it was not, so the failure shows nowhere else. Tested directly so Robolectric never drives the popup.
  */
 @Composable
@@ -97,6 +104,7 @@ internal fun PantryItemSheetContent(
     onSave: suspend (ItemDraft) -> Boolean,
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
+    shoppingOn: Boolean = false,
 ) {
     val tokens = LocalTokens.current
     val editing = (sheet as? ItemSheetState.Edit)?.item
@@ -110,6 +118,8 @@ internal fun PantryItemSheetContent(
     var addedAt by rememberSaveable(identity) { mutableStateOf(start.addedAt) }
     var expiresAt by rememberSaveable(identity) { mutableStateOf(start.expiresAt.orEmpty()) }
     var note by rememberSaveable(identity) { mutableStateOf(start.note) }
+    var lowThreshold by rememberSaveable(identity) { mutableStateOf(start.lowThreshold) }
+    var autoAdd by rememberSaveable(identity) { mutableStateOf(start.autoAdd) }
     var touched by rememberSaveable(identity) { mutableStateOf(false) }
     var picking by rememberSaveable(identity) { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
@@ -120,6 +130,9 @@ internal fun PantryItemSheetContent(
     val save by rememberUpdatedState(onSave)
     val problem = PantryItems.validate(name)
     val shown = if (touched) problem else null
+    val thresholdProblem = PantryItems.validateThreshold(lowThreshold)
+    val noThreshold = PantryItems.parseThreshold(lowThreshold) == QuantityText.Parse.Blank
+    val lowBanner = editing?.let { PantryItems.lowBanner(it, shoppingOn) }
     val offered = if (places.any { it.id == locationId }) locationId else ""
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -128,10 +141,10 @@ internal fun PantryItemSheetContent(
         // The keyboard's action reaches here even while Save is off, so an empty name still says why.
         touched = true
         if (problem != null) problemCount++
-        if (problem != null || saving) return
+        if (problem != null || thresholdProblem != null || saving) return
         saving = true
         failed = false
-        val draft = ItemDraft(name, unit, offered.ifEmpty { null }, addedAt, expiresAt.ifEmpty { null }, note)
+        val draft = ItemDraft(name, unit, offered.ifEmpty { null }, addedAt, expiresAt.ifEmpty { null }, note, lowThreshold, autoAdd)
         scope.launch {
             val saved = save(draft)
             saving = false
@@ -154,6 +167,9 @@ internal fun PantryItemSheetContent(
                 "Expired", style = MaterialTheme.typography.titleSmall, color = tokens.danger,
                 modifier = Modifier.testTag("itemsheet.expired"),
             )
+        }
+        lowBanner?.let {
+            Text(it, style = MaterialTheme.typography.titleSmall, color = tokens.warn, modifier = Modifier.testTag("itemsheet.low"))
         }
         OutlinedTextField(
             value = name,
@@ -210,6 +226,10 @@ internal fun PantryItemSheetContent(
             maxLines = 4,
             modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).testTag("itemsheet.note"),
         )
+        LowStockSection(
+            threshold = lowThreshold, onThreshold = { lowThreshold = it }, problem = thresholdProblem, noThreshold = noThreshold,
+            shoppingOn = shoppingOn, autoAdd = autoAdd, onAutoAdd = { autoAdd = it },
+        )
         if (failed) {
             // A fresh node per failure, so TalkBack announces a repeat failure again.
             key(failureCount) {
@@ -226,7 +246,7 @@ internal fun PantryItemSheetContent(
             ) { Text("Cancel", color = tokens.accent) }
             Button(
                 onClick = { submit() },
-                enabled = problem == null && !saving,
+                enabled = problem == null && thresholdProblem == null && !saving,
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.accent, contentColor = tokens.surface),
                 modifier = Modifier.weight(1f).heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("itemsheet.save"),
             ) { Text("Save") }
@@ -242,6 +262,64 @@ internal fun PantryItemSheetContent(
     when (picking) {
         "added" -> DatePickDialog(PantryItems.parse(addedAt) ?: today, { addedAt = it.toString() }, { picking = "" })
         "expires" -> DatePickDialog(PantryItems.parse(expiresAt) ?: today, { expiresAt = it.toString() }, { picking = "" })
+    }
+}
+
+/**
+ * PANT-04: the threshold stepper (empty means none; 0 is allowed) with its helper or inline problem, and, when [shoppingOn],
+ * the auto-add switch. With shopping off nothing here touches `auto_add`. The switch stays enabled with no threshold; its
+ * caption sits inside the toggleable row, so TalkBack reads "Set a threshold to use this" on the switch itself.
+ */
+@Composable
+private fun LowStockSection(
+    threshold: String,
+    onThreshold: (String) -> Unit,
+    problem: ThresholdProblem?,
+    noThreshold: Boolean,
+    shoppingOn: Boolean,
+    autoAdd: Boolean,
+    onAutoAdd: (Boolean) -> Unit,
+) {
+    val tokens = LocalTokens.current
+    Column(Modifier.fillMaxWidth().testTag("itemsheet.lowstock"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Low stock", style = MaterialTheme.typography.labelLarge, color = tokens.text2,
+            modifier = Modifier.semantics { heading() },
+        )
+        QuantityStepper(
+            value = threshold, onValueChange = onThreshold, modifier = Modifier.testTag("itemsheet.threshold"),
+            isError = problem != null, label = "Low stock threshold", allowZero = true,
+        )
+        if (problem != null) {
+            Text(
+                problem.message, color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("itemsheet.thresholdProblem").semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        } else {
+            Text(
+                "Leave empty to never add it automatically", color = tokens.text2, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("itemsheet.thresholdHint"),
+            )
+        }
+        if (shoppingOn) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget)
+                    .toggleable(value = autoAdd, role = Role.Switch, onValueChange = onAutoAdd)
+                    .testTag("itemsheet.autoAdd"),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Add to shopping list automatically", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge, color = tokens.text,
+                    )
+                    Switch(checked = autoAdd, onCheckedChange = null)
+                }
+                if (noThreshold) {
+                    Text("Set a threshold to use this", color = tokens.text2, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("itemsheet.autoAddHint"))
+                }
+            }
+        }
     }
 }
 

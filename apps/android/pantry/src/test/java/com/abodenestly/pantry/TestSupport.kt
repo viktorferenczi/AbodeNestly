@@ -37,12 +37,14 @@ fun seedItem(
     expiresAt: String? = null,
     note: String? = null,
     deletedAt: String? = null,
+    lowThreshold: Double? = null,
+    autoAdd: Boolean? = null,
 ) = runBlocking {
     registry.withSearchDao { dao ->
         dao.upsertPantryItem(
             PantryItemEntity(
                 id, householdId, name, deletedAt, locationId = locationId, quantity = quantity, unit = unit,
-                addedAt = addedAt, expiresAt = expiresAt, note = note,
+                addedAt = addedAt, expiresAt = expiresAt, note = note, lowThreshold = lowThreshold, autoAdd = autoAdd,
             ),
         )
     }

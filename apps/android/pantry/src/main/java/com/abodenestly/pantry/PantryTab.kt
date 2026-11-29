@@ -21,7 +21,7 @@ import java.util.UUID
 /**
  * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
  * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings is a saved flag with a back handler, like
- * the Shopping tab's Stores. Reads and writes go to the local database, so everything works offline.
+ * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline.
  */
 @Composable
 fun PantryTab(
@@ -29,6 +29,7 @@ fun PantryTab(
     database: DatabaseRegistry,
     sync: SyncEngine,
     isOnline: StateFlow<Boolean>,
+    shoppingOn: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
@@ -52,7 +53,7 @@ fun PantryTab(
             BackHandler { settingsOpen = false }
             PantrySettingsScreen(pantry, onBack = { settingsOpen = false })
         } else {
-            PantryOverviewScreen(pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true })
+            PantryOverviewScreen(pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn)
         }
     }
 }

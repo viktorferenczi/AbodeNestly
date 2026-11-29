@@ -122,8 +122,8 @@ class PantryItemComposeTest {
         rule.setContent {
             AbodeTheme {
                 var selection by rememberSaveable { mutableStateOf(stored) }
-                PantryOverviewHost(vm, stored = selection, onSelect = { selection = it }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { PantryItemSheetContent(sheet, places, day, onSave, onDelete, onClose) }
+                PantryOverviewHost(vm, stored = selection, onSelect = { selection = it }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose, shopping ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { PantryItemSheetContent(sheet, places, day, onSave, onDelete, onClose, shopping) }
                 }
             }
         }
@@ -254,8 +254,8 @@ class PantryItemComposeTest {
         rule.onAllNodes(hasSetTextAction().and(hasText("Quantity"))).assertCountEquals(0)
         rule.onNodeWithTag("itemsheet.quantity", useUnmergedTree = true).assertTextEquals("2 l")
         rule.onNodeWithTag("itemsheet.quantity", useUnmergedTree = true).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.SetText))
-        // The editable fields are exactly Name, Unit and Note.
-        rule.onAllNodes(hasSetTextAction()).assertCountEquals(3)
+        // The editable fields are exactly Name, Unit, Note and (PANT-04) the low stock threshold.
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(4)
     }
 
     @Test
