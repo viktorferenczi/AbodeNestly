@@ -191,8 +191,24 @@ public final class PantryItemsModel {
     /// Leaving the screen (or the app) writes what is still waiting rather than dropping it.
     public func flush() async {
         let waiting = pending.map(\.id).filter { !writing.contains($0) }
-        for id in waiting { timers.removeValue(forKey: id)?.cancel() }
-        for id in waiting { await commit(id) }
+        for id in waiting {
+            timers.removeValue(forKey: id)?.cancel()
+            writing.insert(id)
+        }
+        // Every local write first, so no later delete waits behind the network; then one kick.
+        var wrote = false
+        for id in waiting {
+            do {
+                try await database.deletePantryItem(id: id, now: now())
+                wrote = true
+            } catch {
+                // Swallowed, as in `commit`: the toast ends and the row comes back.
+            }
+        }
+        let done = Set(waiting)
+        pending.removeAll { done.contains($0.id) }
+        writing.subtract(done)
+        if wrote { await kick() }
     }
 
     /// The soft delete behind the window. A failed write is swallowed: the toast is gone and the row comes back, and

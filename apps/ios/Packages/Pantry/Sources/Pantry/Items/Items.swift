@@ -57,14 +57,21 @@ public enum PantryItems {
 
     /// `YYYY-MM-DD` for the day `date` falls on in `calendar` (what a `DatePicker` shows).
     public static func iso(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = gregorian(like: calendar).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
     /// Midnight of `iso` in `calendar`, so a `DatePicker` in that calendar shows the same day; `nil` when not a date.
     public static func date(_ iso: String, calendar: Calendar = .current) -> Date? {
         guard let parts = parse(iso) else { return nil }
-        return calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
+        return gregorian(like: calendar).date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
+    }
+
+    /// The Gregorian calendar in `calendar`'s zone: the local day boundary, but ISO strings never carry another era's year.
+    private static func gregorian(like calendar: Calendar) -> Calendar {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
     }
 
     private static func parse(_ iso: String) -> (year: Int, month: Int, day: Int)? {

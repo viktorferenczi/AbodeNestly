@@ -119,6 +119,14 @@ struct PantryItemsLogicTests {
         #expect(PantryItems.todayISO(now: pantryNow).count == 10)
     }
 
+    @Test("PANT-02: a non-Gregorian calendar still gives a Gregorian ISO year and round-trips")
+    func gregorianIso() throws {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let date = try #require(PantryItems.date("2026-12-03", calendar: buddhist))
+        #expect(PantryItems.iso(date, calendar: buddhist) == "2026-12-03")
+    }
+
     @Test("PANT-02: changes names only the columns that differ, in the server's names")
     func changes() {
         let place = UUID()
@@ -387,6 +395,24 @@ struct PantryItemsModelTests {
         #expect(h.items.pending.isEmpty && h.items.toasts.isEmpty)
         let rows = try await queued(h)
         #expect(rows.filter { $0.op == "delete" }.map(\.rowId) == [id.uuidString.lowercased()])
+        #expect(await h.kickCount == 1)
+    }
+
+    @Test("PANT-02: flush writes every waiting delete locally and kicks once")
+    func flushBatches() async throws {
+        let a = UUID(), b = UUID()
+        let h = try await LocationsHarness(seed: { db, _ in
+            try await db.upsert(table: "pantry_item", row: pantryRow(a, name: "Milk"))
+            try await db.upsert(table: "pantry_item", row: pantryRow(b, name: "Eggs"))
+        })
+        await h.settle { h.items.stored.count == 2 }
+        for row in h.items.stored { h.items.delete(row) }
+        await h.items.flush()
+        #expect(h.items.pending.isEmpty && h.items.toasts.isEmpty)
+        let rows = try await queued(h)
+        #expect(Set(rows.filter { $0.op == "delete" }.map(\.rowId)) == [a.uuidString.lowercased(), b.uuidString.lowercased()])
+        let local = try await h.db.queryForTesting("SELECT deleted_at FROM pantry_item")
+        #expect(local.count == 2 && local.allSatisfy { $0["deleted_at"] != "NULL" })
         #expect(await h.kickCount == 1)
     }
 }
