@@ -413,13 +413,14 @@ describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(field, { target: { value: '' } });
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('Set a threshold to use this')).toBeTruthy();
+    const hint = screen.getByText('Set a threshold to use this');
+    expect(screen.getByRole('switch', { name: 'Add to shopping list automatically' }).getAttribute('aria-describedby')).toBe(hint.id);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await outbox()).toHaveLength(1));
     expect((await outbox())[0]!.data).toEqual({ low_threshold: null });
   });
 
-  it('stepper: + from empty gives 1 and − from 1 clears it', async () => {
+  it('stepper: + from empty gives 1, − from 1 gives 0 and − from 0 clears it', async () => {
     await seed(defaults(), [item('i1', 'Butter', 'f')]);
     await renderAt('/pantry');
     await open(/^Butter/);
@@ -428,6 +429,30 @@ describe('PANT-04: low-stock threshold and auto-add (D2)', () => {
     fireEvent.click(within(stepper).getByRole('button', { name: 'Increase low stock threshold' }));
     expect(field.value).toBe('1');
     fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('0');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
     expect(field.value).toBe('');
+  });
+
+  it('stepper: from a stored threshold of 0, + gives 1, − goes back to 0 and a second − clears', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 0 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    const field = screen.getByRole('textbox', { name: 'Low stock threshold' }) as HTMLInputElement;
+    expect(field.value).toBe('0');
+    const stepper = field.parentElement!;
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Increase low stock threshold' }));
+    expect(field.value).toBe('1');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('0');
+    fireEvent.click(within(stepper).getByRole('button', { name: 'Decrease low stock threshold' }));
+    expect(field.value).toBe('');
+  });
+
+  it('the hint is not tied to the switch once a threshold is set', async () => {
+    await seed(defaults(), [item('i1', 'Butter', 'f', { low_threshold: 2 })]);
+    await renderAt('/pantry');
+    await open(/^Butter/);
+    expect(screen.getByRole('switch', { name: 'Add to shopping list automatically' }).getAttribute('aria-describedby')).toBeNull();
   });
 });

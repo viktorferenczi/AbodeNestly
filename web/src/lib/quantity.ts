@@ -14,12 +14,17 @@ export function parseQuantity(text: string): QtyParse {
 /** The text a quantity is shown as in the field (no float noise, no trailing zeros). */
 export const quantityText = (q: number | null): string => (q == null ? '' : String(Math.round(q * 1000) / 1000));
 
-/** Stepper arithmetic on the field text: + on empty gives 1, − below 1 clears. Unparseable text stays as it is. */
-export function stepQuantity(text: string, dir: 1 | -1): string {
-  const parsed = parseQuantity(text);
+/** Stepper arithmetic on the field text: + on empty gives 1, − below 1 clears. Unparseable text stays as it is.
+ *  `allowZero` (the low-stock threshold) treats "0" as a value: + gives "1", − from "1" gives "0", − from "0" clears. */
+export function stepQuantity(text: string, dir: 1 | -1, opts: { allowZero?: boolean } = {}): string {
+  const t = text.trim();
+  const zero = opts.allowZero && /^0+([.,]0{1,3})?$/.test(t);
+  const parsed = zero ? ({ ok: true, value: 0 } as const) : parseQuantity(text);
   if (!parsed.ok) return text;
   const current = parsed.value;
   if (dir === 1) return quantityText((current ?? 0) + 1);
-  if (current == null || current - 1 <= 0) return '';
-  return quantityText(current - 1);
+  if (current == null) return '';
+  // With zero allowed (a stored threshold of 0 is real), − walks down to "0" and only a second − clears.
+  if (opts.allowZero) return current === 0 ? '' : quantityText(Math.max(current - 1, 0));
+  return current - 1 <= 0 ? '' : quantityText(current - 1);
 }

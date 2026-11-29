@@ -25,16 +25,22 @@ export function classifyError(e: unknown): { reason: Reason; detail: string } | 
   return null;
 }
 
-// Upsert merge: only the columns present in `data` are written on conflict. Server-owned columns
-// are dropped unless the table lists them explicitly (item_price.name_key, which a trigger normalises);
-// any other key outside the table's column list is a validation error.
+// Upsert merge: only the columns present in `data` are written. Server-owned columns are dropped
+// unless the table lists them explicitly (item_price.name_key, which a trigger normalises); any other
+// key outside the table's column list is a validation error.
+//
+// A client patch carries only the changed columns, and Postgres checks NOT NULL on the proposed insert
+// row before it looks for a conflict, so one `insert ... on conflict do update` rejects a patch that
+// omits a required column (pantry_item.name, list_item.list_id) with 23502. An upsert is therefore an
+// UPDATE of the existing row first, and the INSERT only runs when that touched nothing. Both statements
+// take the same parameters: $1 id, $2 household_id, then one per key.
 export function buildUpsert(
   table: string,
   columns: readonly string[],
   householdId: string,
   rowId: string,
   data: Record<string, unknown>,
-): { sql: string; values: unknown[] } {
+): { update: string; insert: string; values: unknown[] } {
   const keys: string[] = [];
   for (const key of Object.keys(data)) {
     if (SERVER_OWNED.has(key) && !columns.includes(key)) continue;
@@ -48,18 +54,23 @@ export function buildUpsert(
   const placeholders = cols.map((c, i) =>
     c === 'deleted_at' ? `case when $${i + 1}::timestamptz is null then null else now() end` : `$${i + 1}`,
   );
-  // The household_id guard keeps an upsert from moving a row that belongs to another household.
-  // An existing tombstone keeps its time so repeated full-row upserts don't slide the purge window.
-  const updates = ['household_id', ...keys].map((c) =>
-    c === 'deleted_at'
-      ? 'deleted_at = case when excluded.deleted_at is null then null else coalesce(t.deleted_at, excluded.deleted_at) end'
-      : `${c} = excluded.${c}`,
-  );
+  // household_id is always set (to the value the WHERE already requires) so a patch with no other
+  // columns still updates the row and bumps sync_seq. An existing tombstone keeps its time so repeated
+  // full-row upserts don't slide the purge window.
+  const sets = ['household_id', ...keys].map((c) => {
+    const n = cols.indexOf(c) + 1;
+    return c === 'deleted_at'
+      ? `deleted_at = case when $${n}::timestamptz is null then null else coalesce(t.deleted_at, now()) end`
+      : `${c} = $${n}`;
+  });
   return {
-    sql:
+    // The household_id guard keeps an upsert from touching a row that belongs to another household.
+    update: `update ${table} as t set ${sets.join(', ')} where t.id = $1 and t.household_id = $2 returning t.id`,
+    // No row to update: create it. A conflict here means the id lives in another household (or is
+    // invisible to this user), which inserts nothing.
+    insert:
       `insert into ${table} as t (${cols.join(', ')}) values (${placeholders.join(', ')}) ` +
-      `on conflict (id) do update set ${updates.join(', ')} where t.household_id = excluded.household_id ` +
-      'returning t.id',
+      'on conflict (id) do nothing returning t.id',
     values,
   };
 }
@@ -78,9 +89,9 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
     if (res.rows.length === 0) throw new Reject('rls_denied', 'Row not found in this household');
     return;
   }
-  const { sql, values } = buildUpsert(m.table, def.columns, householdId, m.row_id, m.data);
-  const res = await client.query(sql, values);
-  if (res.rows.length === 0) throw new Reject('rls_denied', 'Row belongs to another household');
+  const { update, insert, values } = buildUpsert(m.table, def.columns, householdId, m.row_id, m.data);
+  if ((await client.query(update, values)).rows.length > 0) return;
+  if ((await client.query(insert, values)).rows.length === 0) throw new Reject('rls_denied', 'Row belongs to another household');
 }
 
 // Applies mutations in order inside the caller's transaction. Each runs in its own savepoint so a

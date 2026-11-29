@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { adminClient, createUser, deleteUser, signInWithMagicLink, type E2eUser } from './helpers/auth.ts';
-import { outboxCount } from './helpers/outbox.ts';
+import { outboxCount, outboxFailedCount } from './helpers/outbox.ts';
 
 // TESTING §6: act offline through the UI, see the row and one outbox entry per write, reconnect, check the push body and an empty outbox.
 test.describe('PANT-04: low-stock threshold offline', () => {
@@ -62,5 +62,13 @@ test.describe('PANT-04: low-stock threshold offline', () => {
     expect(items).toContainEqual(expect.objectContaining({ op: 'upsert', data: { low_threshold: 1, auto_add: false } }));
     expect(items.every((m) => !('quantity' in (m.data ?? {})))).toBe(true);
     await expect.poll(() => outboxCount(page, householdId)).toBe(0);
+    // A rejected patch moves to outbox_failed instead of staying queued, so an empty outbox alone proves nothing.
+    expect(await outboxFailedCount(page, householdId)).toBe(0);
+    await expect
+      .poll(async () => {
+        const { data } = await adminClient().from('pantry_item').select('low_threshold, auto_add').eq('household_id', householdId).eq('name', 'Butter').maybeSingle();
+        return data;
+      })
+      .toEqual({ low_threshold: 1, auto_add: false });
   });
 });

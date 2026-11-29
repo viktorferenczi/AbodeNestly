@@ -35,6 +35,8 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
   const badThreshold = !parseThreshold(form.lowThreshold).ok;
   const thresholdErrorId = useId();
   const thresholdHintId = useId();
+  const switchHintId = useId();
+  const noThreshold = form.lowThreshold.trim() === '';
   // Low is judged on the stored row, not on the unsaved form.
   const low = item != null && isLow(item);
   const expired = expiryState(form.expiresAt || null, today) === 'expired';
@@ -122,6 +124,7 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
           <span>Low stock threshold</span>
           <Stepper
             label="Low stock threshold"
+            allowZero
             value={form.lowThreshold}
             onChange={(lowThreshold) => set({ lowThreshold })}
             invalid={badThreshold}
@@ -140,10 +143,20 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
         {shoppingOn ? (
           <>
             <label className={styles.switchRow}>
-              <input type="checkbox" role="switch" checked={form.autoAdd} onChange={(e) => set({ autoAdd: e.target.checked })} />
+              <input
+                type="checkbox"
+                role="switch"
+                checked={form.autoAdd}
+                aria-describedby={noThreshold ? switchHintId : undefined}
+                onChange={(e) => set({ autoAdd: e.target.checked })}
+              />
               Add to shopping list automatically
             </label>
-            {form.lowThreshold.trim() === '' ? <p className={styles.hint}>Set a threshold to use this</p> : null}
+            {noThreshold ? (
+              <p id={switchHintId} className={styles.hint}>
+                Set a threshold to use this
+              </p>
+            ) : null}
           </>
         ) : null}
         <label className={styles.field}>

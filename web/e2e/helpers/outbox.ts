@@ -43,3 +43,19 @@ export async function outboxCount(page: Page, householdId: string): Promise<numb
     householdId,
   );
 }
+
+/** Mutations the server rejected; the sync loop parks them here instead of retrying. */
+export async function outboxFailedCount(page: Page, householdId: string): Promise<number> {
+  return page.evaluate(
+    (hid) =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open(`abodenestly-${hid}`);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const req = open.result.transaction('outbox_failed').objectStore('outbox_failed').count();
+          req.onsuccess = () => (open.result.close(), resolve(req.result));
+        };
+      }),
+    householdId,
+  );
+}
