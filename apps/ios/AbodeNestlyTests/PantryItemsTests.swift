@@ -368,7 +368,7 @@ struct PantryItemsModelTests {
         #expect(await h.kickCount == 0)
     }
 
-    @Test("PANT-02: AC3 once the window ends the item is soft-deleted with one queued delete")
+    @Test("PANT-02: AC3 once the window ends the item is soft-deleted with one queued delete, after the PANT-03 discarded movement")
     func deleteCommits() async throws {
         let id = UUID()
         let h = try await LocationsHarness(undoWindow: .milliseconds(20), seed: { db, _ in
@@ -378,7 +378,7 @@ struct PantryItemsModelTests {
         h.items.delete(try #require(h.items.stored.first))
         await h.settle { h.items.pending.isEmpty && h.items.stored.isEmpty }
         let rows = try await queued(h)
-        #expect(rows.count == 1 && rows[0].op == "delete" && rows[0].rowId == id.uuidString.lowercased())
+        #expect(rows.map(\.op) == ["delta", "delete"] && rows.allSatisfy { $0.rowId == id.uuidString.lowercased() })
         let local = try await h.db.queryForTesting("SELECT deleted_at FROM pantry_item")
         #expect(local[0]["deleted_at"] != "NULL")
         #expect(await h.kickCount == 1)

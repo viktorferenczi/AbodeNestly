@@ -44,6 +44,8 @@ public final class PantryItemsModel {
     public private(set) var pending: [PendingItemDelete] = []
     /// The D2 sheet, when open.
     public var sheet: PantryItemSheetState?
+    /// The row whose inline stepper is open (DESIGN D1), at most one.
+    public private(set) var adjusting: UUID?
 
     /// Deletes whose window has ended and whose write is running: no toast, no Undo, row still hidden.
     private var writing: Set<UUID> = []
@@ -162,11 +164,40 @@ public final class PantryItemsModel {
         return true
     }
 
+    // MARK: Quick plus and minus (DESIGN D1, PANT-03)
+
+    /// Opens the row's stepper, closing another row's, or closes it when it is the open one.
+    public func toggleAdjust(_ id: UUID) { adjusting = adjusting == id ? nil : id }
+
+    /// Minus: one unit as `used`, at most what is left. Nothing happens at 0. A failed write is swallowed, as for delete.
+    public func consumeOne(_ item: PantryItemRow) async {
+        let wrote: Bool
+        do {
+            wrote = try await database.consumePantryItem(householdId: householdId, id: item.id, now: now())
+        } catch {
+            wrote = false
+        }
+        if wrote { await kick() }
+    }
+
+    /// Plus: one unit as `added`.
+    public func addOne(_ item: PantryItemRow) async {
+        let wrote: Bool
+        do {
+            try await database.addPantryItem(householdId: householdId, id: item.id, now: now())
+            wrote = true
+        } catch {
+            wrote = false
+        }
+        if wrote { await kick() }
+    }
+
     // MARK: Delete with undo (DESIGN A6)
 
     /// The row leaves the list now and is soft-deleted after the undo window, unless Undo comes first. Closes its sheet.
     public func delete(_ item: PantryItemRow) {
         if case .edit(let open)? = sheet, open.id == item.id { sheet = nil }
+        if adjusting == item.id { adjusting = nil }
         guard !writing.contains(item.id) else { return }
         timers.removeValue(forKey: item.id)?.cancel()
         pending.removeAll { $0.id == item.id }
