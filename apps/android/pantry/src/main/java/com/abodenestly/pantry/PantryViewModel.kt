@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
 import com.abodenestly.sync.PantryItemRecord
+import com.abodenestly.sync.addPantryItem
+import com.abodenestly.sync.consumePantryItem
 import com.abodenestly.sync.createLocation
 import com.abodenestly.sync.createPantryItem
 import com.abodenestly.sync.deletePantryItem
@@ -141,6 +143,35 @@ class PantryViewModel(
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value, today = today()))
 
+    // --- the row stepper (D1) ---
+
+    private val adjustingId = MutableStateFlow<String?>(null)
+
+    /** The one row whose inline stepper is open, if any (DESIGN D1). Opening another row closes this one. */
+    val adjusting: StateFlow<String?> = adjustingId
+
+    /** Opens the stepper on [id], or closes it when it is the open one. */
+    fun toggleAdjust(id: String) {
+        adjustingId.update { open -> if (open == id) null else id }
+    }
+
+    /**
+     * Minus: one unit as `used` (never more than is left), then a sync kick. At 0 or less nothing is written. Each tap is its own
+     * movement. A failed write is swallowed, as a row delete is.
+     */
+    fun consumeOne(id: String) {
+        scope.launch {
+            if (attempt { database.consumePantryItem(householdId, id, now()) }) kick()
+        }
+    }
+
+    /** Plus: one unit as `added`, then a sync kick. */
+    fun addOne(id: String) {
+        scope.launch {
+            if (attempt { database.addPantryItem(householdId, id, now()); true }) kick()
+        }
+    }
+
     // --- the D2 sheet ---
 
     /** Opens D2 as `new`, starting in [selected] (the first location in D1 order under All). */
@@ -240,6 +271,7 @@ class PantryViewModel(
     /** The row leaves the list now and is soft-deleted after the undo window, unless [undo] comes first. Closes its sheet. */
     fun delete(item: PantryItemRecord) {
         sheet.update { open -> if (open is ItemSheetState.Edit && open.item.id == item.id) null else open }
+        adjustingId.update { open -> if (open == item.id) null else open }
         // A delete whose write has begun has nothing left to wait for.
         if (item.id in committing) return
         // A second delete of the same item replaces the first, so only one write is ever queued.
@@ -319,6 +351,17 @@ class PantryViewModel(
         try {
             block()
             true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Runs a local write that says whether it wrote anything; false when it did not or could not be stored. */
+    private suspend fun attempt(block: suspend () -> Boolean): Boolean = withContext(NonCancellable) {
+        try {
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

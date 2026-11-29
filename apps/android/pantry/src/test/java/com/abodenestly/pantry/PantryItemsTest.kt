@@ -386,15 +386,16 @@ class PantryItemsTest {
         awaitUntil { vm.state.value.pending.size == 1 }
         undo.complete(Unit)
 
-        awaitUntil { outbox().size == 1 && vm.state.value.pending.isEmpty() }
-        assertEquals("delete", outbox().single().op)
-        assertEquals("p1", outbox().single().rowId)
+        // What is left (the default 1) is queued as `discarded` first, then the delete.
+        awaitUntil { outbox().size == 2 && vm.state.value.pending.isEmpty() }
+        assertEquals(listOf("delta", "delete"), outbox().map { it.op })
+        assertEquals(listOf("p1", "p1"), outbox().map { it.rowId })
         assertEquals(1, kicks.get())
         assertTrue(vm.state.value.items.isEmpty())
         // Undo after the write has nothing to cancel.
         vm.undo("p1")
         delay(100)
-        assertEquals(1, outbox().size)
+        assertEquals(2, outbox().size)
     }
 
     @Test
@@ -412,7 +413,7 @@ class PantryItemsTest {
         awaitUntil { vm.state.value.pending.size == 1 }
         seen.clear()
         undo.complete(Unit)
-        awaitUntil { outbox().size == 1 && vm.state.value.pending.isEmpty() }
+        awaitUntil { outbox().size == 2 && vm.state.value.pending.isEmpty() }
         delay(200)
 
         // Not one state between the commit and the read dropping the row listed it again.
@@ -439,9 +440,9 @@ class PantryItemsTest {
         vm.flush()
         undo.complete(Unit)
 
-        awaitUntil { outbox().size == 1 && vm.state.value.pending.isEmpty() }
+        awaitUntil { outbox().size == 2 && vm.state.value.pending.isEmpty() }
         delay(100)
-        assertEquals(listOf("delete"), outbox().map { it.op })
+        assertEquals(listOf("delta", "delete"), outbox().map { it.op })
     }
 
     @Test
@@ -501,13 +502,13 @@ class PantryItemsTest {
         // What the app shell does: await the flush, then open the next household.
         flushes.run()
         // flushNow returns only after the local write: no polling needed.
-        assertEquals(listOf("delete"), outbox().map { it.op })
+        assertEquals(listOf("delta", "delete"), outbox().map { it.op })
         registry.open(other)
 
         assertEquals(0, outbox().size)
         assertTrue(vm.state.value.pending.isEmpty())
         registry.open(household)
-        assertEquals(listOf("delete"), outbox().map { it.op })
+        assertEquals(listOf("delta", "delete"), outbox().map { it.op })
         assertTrue(registry.pantryItemRows(household).first().isEmpty())
     }
 
@@ -527,7 +528,7 @@ class PantryItemsTest {
         flushing.join()
         awaitUntil { vm.state.value.pending.isEmpty() }
 
-        assertEquals(listOf("delete", "delete"), outbox().map { it.op })
+        assertEquals(listOf("delta", "delete", "delta", "delete"), outbox().map { it.op })
         assertTrue(registry.pantryItemRows(household).first().isEmpty())
     }
 }

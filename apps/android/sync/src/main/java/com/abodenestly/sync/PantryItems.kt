@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Callable
 
 /**
  * A live `pantry_item` row as D1 and D2 read it (PANT-02). Category, barcode and photo arrive with PANT-08, -09 and
@@ -98,13 +99,41 @@ suspend fun DatabaseRegistry.updatePantryItem(householdId: UUID, id: String, cha
 }
 
 /**
- * Soft delete. The `discarded` movement joins it with PANT-03/X5, once `pantry_movement` is a server table. A delete
+ * Minus on a row (DESIGN D1): one unit as `used`, but never more than is left, so 0.5 goes to 0. The quantity is read and
+ * the delta queued in one transaction, so two quick taps at 1 queue one movement. False, nothing written, at 0 or less.
+ * Throws [DatabaseNotOpenException], touching nothing, when another household is open. Twin: iOS `consumePantryItem`.
+ */
+suspend fun DatabaseRegistry.consumePantryItem(householdId: UUID, id: String, now: Instant = Instant.now()): Boolean =
+    withOpenFor(householdId) { db ->
+        db.runInTransaction(Callable {
+            val raw = db.openHelper.writableDatabase
+            val quantity = pantryQuantity(raw, id)
+            if (quantity <= 0) return@Callable false
+            applyDelta(raw, id, -minOf(1.0, quantity), "used", now)
+            true
+        })
+    }
+
+/** Plus on a row: one unit as `added`. */
+suspend fun DatabaseRegistry.addPantryItem(householdId: UUID, id: String, now: Instant = Instant.now()) {
+    delta(householdId, id, 1.0, "added", now)
+}
+
+/**
+ * Soft delete. What is left is queued first as a `discarded` movement (none at 0 or less), then the delete, in one
+ * transaction, so the movement is pushed first and an undone delete (which never gets here) writes nothing. A delete
  * delayed by an undo window can arrive after a household switch, so it names its household and throws
  * [DatabaseNotOpenException], touching nothing, when another one is open.
  */
 suspend fun DatabaseRegistry.deletePantryItem(householdId: UUID, id: String, now: Instant = Instant.now()) {
-    // TODO(X5/PANT-03): queue the `discarded` movement here, in the same transaction, once pantry_movement is a server table.
-    remove(householdId, "pantry_item", id, now)
+    withOpenFor(householdId) { db ->
+        db.runInTransaction(Callable {
+            val raw = db.openHelper.writableDatabase
+            val quantity = pantryQuantity(raw, id)
+            if (quantity > 0) applyDelta(raw, id, -quantity, "discarded", now)
+            storeRemove(raw, "pantry_item", id, now)
+        })
+    }
 }
 
 private fun text(value: String?) = if (value == null) JsonNull else JsonPrimitive(value)

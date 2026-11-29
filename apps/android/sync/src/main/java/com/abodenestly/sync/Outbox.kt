@@ -157,31 +157,50 @@ suspend fun DatabaseRegistry.remove(householdId: UUID, table: String, id: String
     requireWritable(table)
     withOpenFor(householdId) { db ->
         db.runInTransaction(Callable {
-            val raw = db.openHelper.writableDatabase
-            if (hasLocalTable(raw, table) && !rowExists(raw, table, id)) return@Callable Unit
-            if (columnsOf(raw, table).contains("deleted_at")) {
-                val cv = ContentValues().apply { put("deleted_at", DatabaseRegistry.stamp(now.atOffset(java.time.ZoneOffset.UTC))) }
-                raw.update(table, SQLiteDatabase.CONFLICT_NONE, cv, "id = ?", arrayOf(id))
-            }
-            queue(raw, table, "delete", id, null, now)
-            Unit
+            storeRemove(db.openHelper.writableDatabase, table, id, now)
         })
     }
 }
 
+/** The body of [remove], for a caller that has its own transaction (a pantry delete that queues a movement first). */
+internal fun storeRemove(raw: SupportSQLiteDatabase, table: String, id: String, now: Instant) {
+    if (hasLocalTable(raw, table) && !rowExists(raw, table, id)) return
+    if (columnsOf(raw, table).contains("deleted_at")) {
+        val cv = ContentValues().apply { put("deleted_at", DatabaseRegistry.stamp(now.atOffset(java.time.ZoneOffset.UTC))) }
+        raw.update(table, SQLiteDatabase.CONFLICT_NONE, cv, "id = ?", arrayOf(id))
+    }
+    queue(raw, table, "delete", id, null, now)
+}
+
 /**
- * Queues a pantry quantity delta (SPEC §6.2). Never write `pantry_item.quantity` directly. Queue-only for now: the
- * optimistic local update arrives with PANT-* when the local `pantry_item` table has a quantity.
+ * Moves a pantry quantity by [delta] (SPEC §6.2). Never write `pantry_item.quantity` directly. The local quantity changes
+ * at once and the movement is queued in the same transaction, so the row and the outbox agree offline. The delta and the
+ * resulting quantity are rounded to 3 decimals, so repeated taps leave no float noise. Twin: iOS `HouseholdDatabase.delta`.
  */
 suspend fun DatabaseRegistry.delta(householdId: UUID, pantryItemId: String, delta: Double, reason: String, now: Instant = Instant.now()) {
     withOpenFor(householdId) { db ->
         db.runInTransaction(Callable {
-            val data = buildJsonObject { put("field", "quantity"); put("delta", delta); put("reason", reason) }
-            queue(db.openHelper.writableDatabase, "pantry_item", "delta", pantryItemId, data, now)
-            Unit
+            applyDelta(db.openHelper.writableDatabase, pantryItemId, delta, reason, now)
         })
     }
 }
+
+/** The body of [delta], for a caller that has its own transaction (a read that decides the delta, or a delete). */
+internal fun applyDelta(raw: SupportSQLiteDatabase, pantryItemId: String, delta: Double, reason: String, now: Instant) {
+    val rounded = round3(delta)
+    if ("quantity" in columnsOf(raw, "pantry_item")) {
+        raw.execSQL("UPDATE pantry_item SET quantity = ROUND(COALESCE(quantity, 1) + ?, 3) WHERE id = ?", arrayOf<Any>(rounded, pantryItemId))
+    }
+    val data = buildJsonObject { put("field", "quantity"); put("delta", rounded); put("reason", reason) }
+    queue(raw, "pantry_item", "delta", pantryItemId, data, now)
+}
+
+/** Rounds to 3 decimals, the precision of `pantry_item.quantity`. */
+internal fun round3(value: Double): Double = Math.round(value * 1000.0) / 1000.0
+
+/** The stored quantity of a pantry row: 0 when there is no such row, 1 when the row has no quantity yet (as [PantryItemRecord] reads it). Read inside the caller's transaction. */
+internal fun pantryQuantity(raw: SupportSQLiteDatabase, id: String): Double =
+    raw.query("SELECT quantity FROM pantry_item WHERE id = ?", arrayOf(id)).use { c -> if (!c.moveToFirst()) 0.0 else if (c.isNull(0)) 1.0 else c.getDouble(0) }
 
 private fun requireWritable(table: String) = require(table in WRITABLE_TABLES) { "Not a syncable table: $table" }
 
