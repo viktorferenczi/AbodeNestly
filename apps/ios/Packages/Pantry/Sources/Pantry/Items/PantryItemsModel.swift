@@ -16,17 +16,38 @@ public enum PantryItemSheetState: Identifiable, Equatable {
     }
 }
 
-/// A delete inside its undo window. The row is hidden at once and soft-deleted when the window ends (DESIGN A6).
+/// How an item is finished: D1's delete, or D3's Used and Discard (PANT-05). A delete and a discard both queue a
+/// `discarded` movement; they differ in the toast.
+public enum FinishReason: Equatable, Sendable {
+    case deleted, used, discarded
+
+    /// The movement reason queued with what is left.
+    public var movement: String { self == .used ? "used" : "discarded" }
+
+    var verb: String {
+        switch self {
+        case .deleted: "Deleted"
+        case .used: "Used"
+        case .discarded: "Discarded"
+        }
+    }
+}
+
+/// A finish inside its undo window. The row is hidden at once and written when the window ends (DESIGN A6). Named for
+/// D1's delete, which it began as; D3's Used and Discard share it.
 public struct PendingItemDelete: Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
+    public var reason: FinishReason
 
-    public init(id: UUID, name: String) {
+    public init(id: UUID, name: String, reason: FinishReason = .deleted) {
         self.id = id
         self.name = name
+        self.reason = reason
     }
 
-    public var message: String { "Deleted \(name)" }
+    /// "Deleted Milk", "Used Milk" or "Discarded Milk".
+    public var message: String { "\(reason.verb) \(name)" }
 }
 
 /// DESIGN D1 items and D2. Reads only the local database, so it works offline; every write goes through the outbox in
@@ -92,6 +113,9 @@ public final class PantryItemsModel {
 
     /// The Undo toasts to show; a delete whose write has begun has none.
     public var toasts: [PendingItemDelete] { pending.filter { !writing.contains($0.id) } }
+
+    /// DESIGN D3: the Today, Tomorrow and This week groups, without items being finished.
+    public var eatSoon: [EatSoonGroup] { PantryItems.eatSoonGroups(visible, today: today) }
 
     public func groups(selected: UUID?) -> [ItemGroup] {
         PantryItems.rows(items: visible, locations: locationRows, selected: selected)
@@ -194,14 +218,18 @@ public final class PantryItemsModel {
 
     // MARK: Delete with undo (DESIGN A6)
 
-    /// The row leaves the list now and is soft-deleted after the undo window, unless Undo comes first. Closes its sheet.
-    public func delete(_ item: PantryItemRow) {
+    /// D1's delete: `finish` with the `deleted` toast.
+    public func delete(_ item: PantryItemRow) { finish(item, reason: .deleted) }
+
+    /// The row leaves the list now and is written (the `reason` movement of what is left, then the soft delete) after the
+    /// undo window, unless Undo comes first. Closes its sheet.
+    public func finish(_ item: PantryItemRow, reason: FinishReason) {
         if case .edit(let open)? = sheet, open.id == item.id { sheet = nil }
         if adjusting == item.id { adjusting = nil }
         guard !writing.contains(item.id) else { return }
         timers.removeValue(forKey: item.id)?.cancel()
         pending.removeAll { $0.id == item.id }
-        pending.insert(PendingItemDelete(id: item.id, name: item.name), at: 0)
+        pending.insert(PendingItemDelete(id: item.id, name: item.name, reason: reason), at: 0)
         let window = undoWindow
         let id = item.id
         timers[id] = Task { [weak self] in
@@ -221,35 +249,35 @@ public final class PantryItemsModel {
 
     /// Leaving the screen (or the app) writes what is still waiting rather than dropping it.
     public func flush() async {
-        let waiting = pending.map(\.id).filter { !writing.contains($0) }
-        for id in waiting {
-            timers.removeValue(forKey: id)?.cancel()
-            writing.insert(id)
+        let waiting = pending.filter { !writing.contains($0.id) }
+        for entry in waiting {
+            timers.removeValue(forKey: entry.id)?.cancel()
+            writing.insert(entry.id)
         }
         // Every local write first, so no later delete waits behind the network; then one kick.
         var wrote = false
-        for id in waiting {
+        for entry in waiting {
             do {
-                try await database.deletePantryItem(householdId: householdId, id: id, now: now())
+                try await database.finishPantryItem(householdId: householdId, id: entry.id, reason: entry.reason.movement, now: now())
                 wrote = true
             } catch {
                 // Swallowed, as in `commit`: the toast ends and the row comes back.
             }
         }
-        let done = Set(waiting)
+        let done = Set(waiting.map(\.id))
         pending.removeAll { done.contains($0.id) }
         writing.subtract(done)
         if wrote { await kick() }
     }
 
-    /// The soft delete behind the window. A failed write is swallowed: the toast is gone and the row comes back, and
+    /// The write behind the window. A failed write is swallowed: the toast is gone and the row comes back, and
     /// only a save in the sheet shows an error.
     private func commit(_ id: UUID) async {
-        guard pending.contains(where: { $0.id == id }), !writing.contains(id) else { return }
+        guard let entry = pending.first(where: { $0.id == id }), !writing.contains(id) else { return }
         writing.insert(id)
         let wrote: Bool
         do {
-            try await database.deletePantryItem(householdId: householdId, id: id, now: now())
+            try await database.finishPantryItem(householdId: householdId, id: id, reason: entry.reason.movement, now: now())
             wrote = true
         } catch {
             wrote = false

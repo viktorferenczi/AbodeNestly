@@ -166,13 +166,20 @@ extension HouseholdDatabase {
     /// delayed by an undo window can arrive after a household switch, so it names the household it belongs to and
     /// throws `notOpen`, touching nothing, when another one is open.
     public func deletePantryItem(householdId: UUID, id: UUID, now: Date = Date()) throws {
+        try finishPantryItem(householdId: householdId, id: id, reason: "discarded", now: now)
+    }
+
+    /// Finishes an item (DESIGN D1 delete, D3 Used and Discard): what is left is queued first as a movement with `reason`
+    /// (`used` or `discarded`; none at 0 or less), then the soft delete, in one write. Same household rule as
+    /// `deletePantryItem`.
+    public func finishPantryItem(householdId: UUID, id: UUID, reason: String, now: Date = Date()) throws {
         let pool = try requirePool()
         guard handle?.householdId == householdId else { throw HouseholdDatabaseError.notOpen }
         let rowId = id.uuidString.lowercased()
         try pool.write { db in
             try Self.requireTable(db, "pantry_item")
             let quantity = try Double.fetchOne(db, sql: "SELECT quantity FROM pantry_item WHERE id = ?", arguments: [rowId]) ?? 0
-            if quantity > 0 { try Self.applyDelta(db, rowId: rowId, delta: -quantity, reason: "discarded", now: now) }
+            if quantity > 0 { try Self.applyDelta(db, rowId: rowId, delta: -quantity, reason: reason, now: now) }
             try Self.update(db, table: "pantry_item", rowId: rowId, values: ["deleted_at": .string(Self.text(now))])
             try Self.queue(db, table: "pantry_item", op: "delete", rowId: rowId, data: nil, now: now)
         }

@@ -5,17 +5,22 @@ import UI
 /// DESIGN D1, locations and items (PANT-01, PANT-02). The Pantry tab root: "+" (Add item) and a gear to Pantry
 /// settings (D4), the location segment (All, then the locations) and the items grouped by place, or the `empty` and
 /// `filtered-empty` states. The selection is held in `@SceneStorage`, so it survives a relaunch; an id that names no
-/// live location falls back to All. The summary chips, search and quick add arrive with PANT-05 and -06.
+/// live location falls back to All. An "Eat soon" button opens D3 (PANT-05). The summary chips, search and quick add arrive later.
 public struct PantryOverviewView: View {
     @Bindable private var model: PantryItemsModel
     private let isOnline: Bool
     private let shoppingOn: Bool
     private let onOpenSettings: () -> Void
+    private let onOpenEatSoon: () -> Void
     @SceneStorage("pantry.location") private var stored = ""
 
     /// `shoppingOn` is the household's shopping module flag: with it off the item sheet hides the auto-add switch.
-    public init(model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void) {
+    public init(
+        model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void,
+        onOpenEatSoon: @escaping () -> Void
+    ) {
         self.model = model
+        self.onOpenEatSoon = onOpenEatSoon
         self.isOnline = isOnline
         self.shoppingOn = shoppingOn
         self.onOpenSettings = onOpenSettings
@@ -24,7 +29,8 @@ public struct PantryOverviewView: View {
     public var body: some View {
         PantryOverviewContent(
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
-            onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn
+            onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
+            onOpenEatSoon: onOpenEatSoon
         )
     }
 }
@@ -38,6 +44,8 @@ struct PantryOverviewContent: View {
     let onOpenSettings: () -> Void
     /// Last, with a default, so a test that does not care leaves it off.
     var shoppingOn = false
+    /// Also last and defaulted, for the same reason (DESIGN D3, PANT-05).
+    var onOpenEatSoon: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,6 +107,11 @@ struct PantryOverviewContent: View {
                 Button { model.openNew(selected: selected) } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add item")
                     .accessibilityIdentifier("pantry.add")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: onOpenEatSoon) { Image(systemName: "clock.badge.exclamationmark") }
+                    .accessibilityLabel("Eat soon")
+                    .accessibilityIdentifier("pantry.eatsoon")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onOpenSettings) { Image(systemName: "gearshape") }
