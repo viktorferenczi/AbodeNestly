@@ -73,7 +73,7 @@ public enum Categories {
             !$0.isDeleted && $0.id != exceptId
                 && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(trimmed) == .orderedSame
         }
-        return twin.map { .duplicate(trimmed) }
+        return twin == nil ? nil : .duplicate(trimmed)
     }
 
     /// Empty is "no shelf life"; otherwise whole days from 1 to 3650.
