@@ -113,6 +113,9 @@ public final class PantryItemsModel {
     /// Live locations, defaults first, then by name (the segment and the D2 picker).
     public var locationRows: [LocationRow] { locations.rows }
 
+    /// Every stored category, deleted ones included, for D2's picker and Suggest (PANT-08).
+    public var categories: [CategoryRow] { locations.storedCategories }
+
     /// Both the items and the locations have been read.
     public var isReady: Bool { loaded && locations.loaded }
 

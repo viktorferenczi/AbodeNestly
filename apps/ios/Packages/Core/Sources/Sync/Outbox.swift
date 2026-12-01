@@ -5,8 +5,8 @@ import GRDB
 /// Which tables the sync loop sends and which columns it never sends.
 public enum SyncTables {
     /// Tables the server accepts mutations for (api/_lib/sync/tables.ts). Rows queued for other tables wait, unsent and
-    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02.
-    public static let pushable = ["store", "shopping_list", "list_item", "location", "item_price", "pantry_item"]
+    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08.
+    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item"]
 
     /// Every table SPEC §6.2 names; the closed set a write may target (table names go into SQL text).
     static let known: Set<String> = [

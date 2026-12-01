@@ -263,6 +263,24 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-08: the server's `category` columns, so categories are stored and queued offline and D2's picker and D4 read
+        // them locally. `default_shelf_days` is nullable (no shelf life); the stamps are nullable like v6. Cursor reset per
+        // the v6 rule, or the seeded defaults below the old cursor never arrive.
+        migrator.registerMigration("v10") { db in
+            try db.create(table: "category") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("default_shelf_days", .integer)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("deleted_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX category_household_idx ON category (household_id)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

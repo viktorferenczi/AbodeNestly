@@ -1,14 +1,18 @@
+import Contract
 import Foundation
 import Observation
 import Sync
 
-/// DESIGN D4 and D1's location segment. Reads only the local database, so it works offline; every write goes through
-/// the outbox in one local transaction and then kicks sync. There is no delete: items reference locations (PANT-02).
+/// DESIGN D4, D1's location segment and D2's category picker. Reads only the local database, so it works offline; every
+/// write goes through the outbox in one local transaction and then kicks sync. There is no location delete: items
+/// reference locations (PANT-02); a category can be soft-deleted (PANT-08).
 /// Web twin: `web/src/pantry/PantrySettings.tsx`.
 @Observable
 @MainActor
 public final class PantrySettingsModel {
     public private(set) var stored: [LocationRow] = []
+    /// Every stored category, soft-deleted ones included (D2 keeps naming a category that was deleted elsewhere).
+    public private(set) var storedCategories: [CategoryRow] = []
     /// `false` until the first read, so the empty state does not flash.
     public private(set) var loaded = false
     /// Set when a write could not be stored locally.
@@ -43,6 +47,12 @@ public final class PantrySettingsModel {
 
     public var isDefaultsOnly: Bool { Locations.isDefaultsOnly(stored) }
 
+    /// Live categories by name, ignoring case (D4's list and D2's picker).
+    public var categoryRows: [CategoryRow] { Categories.rows(storedCategories) }
+
+    /// DESIGN D4 `defaults-only` for categories: exactly the ten seeded ones.
+    public var categoriesDefaultsOnly: Bool { Categories.isDefaultsOnly(storedCategories) }
+
     /// Follows the local rows until the last caller goes away or the household's database closes. Callers share one
     /// observation: a second `start()` joins it instead of opening another, and the observation stops only when every
     /// caller has been cancelled, so one view disappearing does not stop the other's updates.
@@ -65,17 +75,23 @@ public final class PantrySettingsModel {
     }
 
     private func observe(generation: Int) async {
+        async let followingCategories: Void = observeCategories()
         for await rows in await database.observeLocations(householdId: householdId) {
             stored = rows
             loaded = true
         }
         // A stream that ended at once (database not open): nothing cached to show.
         loaded = true
+        await followingCategories
         guard generation == observationsStarted else { return }
         observation = nil
         let ending = waiters.values
         waiters = [:]
         for continuation in ending { continuation.finish() }
+    }
+
+    private func observeCategories() async {
+        for await rows in await database.observeCategories(householdId: householdId) { storedCategories = rows }
     }
 
     /// Saves a new location and returns its id, or `nil` when the name is not valid, a write is already running or
@@ -115,5 +131,74 @@ public final class PantrySettingsModel {
         }
         await kick()
         return true
+    }
+
+    // MARK: Categories (PANT-08)
+
+    /// Saves a new category and returns its id, or `nil` when the name or shelf life is not valid, a write is already
+    /// running or the write failed. The category exists locally and in the outbox before this returns (AC4).
+    @discardableResult
+    public func createCategory(name: String, shelfDays: Int?) async -> UUID? {
+        guard !busy, Categories.validate(name: name, existing: storedCategories) == nil, Self.valid(shelfDays: shelfDays) else {
+            return nil
+        }
+        busy = true
+        defer { busy = false }
+        let id = makeId()
+        do {
+            try await database.createCategory(householdId: householdId, id: id, name: name, shelfDays: shelfDays, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return nil
+        }
+        await kick()
+        return id
+    }
+
+    /// Edits a category; only the changed columns are written and queued. A save that changes nothing closes without
+    /// writing or kicking sync. `true` when the sheet may close, `false` when the input is invalid, the category is gone,
+    /// or the write failed.
+    public func updateCategory(id: UUID, name: String, shelfDays: Int?) async -> Bool {
+        guard !busy, let current = categoryRows.first(where: { $0.id == id }),
+            Categories.validate(name: name, existing: storedCategories, exceptId: id) == nil, Self.valid(shelfDays: shelfDays)
+        else { return false }
+        var changes: [String: JSONValue] = [:]
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != current.name { changes["name"] = .string(trimmed) }
+        if shelfDays != current.defaultShelfDays { changes["default_shelf_days"] = shelfDays.map { JSONValue.int($0) } ?? .null }
+        if changes.isEmpty { return true }
+        busy = true
+        defer { busy = false }
+        do {
+            try await database.updateCategory(id: id, changes: changes, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return false
+        }
+        await kick()
+        return true
+    }
+
+    /// Soft-deletes a category; items keep their `category_id`. `true` when the sheet may close.
+    public func deleteCategory(id: UUID) async -> Bool {
+        guard !busy, categoryRows.contains(where: { $0.id == id }) else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            try await database.deleteCategory(id: id, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return false
+        }
+        await kick()
+        return true
+    }
+
+    private static func valid(shelfDays: Int?) -> Bool {
+        guard let shelfDays else { return true }
+        return (Categories.minShelfDays...Categories.maxShelfDays).contains(shelfDays)
     }
 }
