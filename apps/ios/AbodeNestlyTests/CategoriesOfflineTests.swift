@@ -31,7 +31,7 @@ struct CategoriesOfflineTests {
         let items = PantryItemsModel(householdId: h.household, database: h.db, locations: settings, kick: { await engine.kick() })
         let follower = Task { await items.start() }
         defer { follower.cancel() }
-        await h.settle { items.isReady && settings.categoryRows.count == 10 }
+        await h.settle { items.isReady }
         #expect(settings.categoryRows.count == 10)
 
         let id = try #require(await settings.createCategory(name: "Leftovers", shelfDays: 3))

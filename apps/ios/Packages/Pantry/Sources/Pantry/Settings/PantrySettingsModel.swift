@@ -13,8 +13,11 @@ public final class PantrySettingsModel {
     public private(set) var stored: [LocationRow] = []
     /// Every stored category, soft-deleted ones included (D2 keeps naming a category that was deleted elsewhere).
     public private(set) var storedCategories: [CategoryRow] = []
-    /// `false` until the first read, so the empty state does not flash.
-    public private(set) var loaded = false
+    /// `false` until the first read of both locations and categories (or until either stream has ended), so neither the
+    /// empty state flashes nor D2 sees an empty category list and shows a live category as "(deleted)".
+    public var loaded: Bool { locationsLoaded && categoriesLoaded }
+    private var locationsLoaded = false
+    private var categoriesLoaded = false
     /// Set when a write could not be stored locally.
     public private(set) var writeFailed = false
 
@@ -78,10 +81,10 @@ public final class PantrySettingsModel {
         async let followingCategories: Void = observeCategories()
         for await rows in await database.observeLocations(householdId: householdId) {
             stored = rows
-            loaded = true
+            locationsLoaded = true
         }
         // A stream that ended at once (database not open): nothing cached to show.
-        loaded = true
+        locationsLoaded = true
         await followingCategories
         guard generation == observationsStarted else { return }
         observation = nil
@@ -91,7 +94,11 @@ public final class PantrySettingsModel {
     }
 
     private func observeCategories() async {
-        for await rows in await database.observeCategories(householdId: householdId) { storedCategories = rows }
+        for await rows in await database.observeCategories(householdId: householdId) {
+            storedCategories = rows
+            categoriesLoaded = true
+        }
+        categoriesLoaded = true
     }
 
     /// Saves a new location and returns its id, or `nil` when the name is not valid, a write is already running or

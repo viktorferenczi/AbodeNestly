@@ -200,6 +200,20 @@ struct CategoriesWriteTests {
         #expect(await h.kickCount == 1)
     }
 
+    @Test("PANT-08: the model is not loaded until locations and categories have both been read")
+    func loadedWaitsForCategories() async throws {
+        let household = UUID()
+        let db = try await openSyncDatabase(household)
+        try await seedDefaultCategories(db, household)
+        let model = PantrySettingsModel(householdId: household, database: db, kick: {})
+        #expect(!model.loaded)
+        let follower = Task { await model.start() }
+        defer { follower.cancel() }
+        for _ in 0..<2000 where !model.loaded { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.loaded)
+        #expect(model.categoryRows.count == 10)
+    }
+
     @Test("PANT-08: a bad name or shelf life writes nothing")
     func createInvalid() async throws {
         let h = try await LocationsHarness(seed: seedDefaultCategories)
