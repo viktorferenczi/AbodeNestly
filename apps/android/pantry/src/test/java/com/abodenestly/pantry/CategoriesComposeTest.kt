@@ -28,6 +28,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -104,6 +106,17 @@ class CategoriesComposeTest {
 
     private fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
 
+    /** The Settings list is a LazyColumn: bring an item into the viewport by its key before reading its size or position. */
+    private fun scrollListToKey(key: String) {
+        rule.onNodeWithTag("pantrysettings.list").performScrollToKey(key)
+        rule.waitForIdle()
+    }
+
+    private fun scrollListToTop() {
+        rule.onNodeWithTag("pantrysettings.list").performScrollToIndex(0)
+        rule.waitForIdle()
+    }
+
     private fun tap(tag: String) {
         rule.onNodeWithTag(tag).performScrollTo()
         rule.onNodeWithTag(tag).performClick()
@@ -174,10 +187,15 @@ class CategoriesComposeTest {
         openSettings()
         await("pantrysettings.category.Dairy")
         rule.onNodeWithTag("pantrysettings.categories").assertTextEquals("Categories")
+        // The heading is a lazy item below the Locations rows: scroll it into view so its size is not read clipped.
+        scrollListToKey("categories.heading")
         rule.onNodeWithTag("pantrysettings.newCategory").assertContentDescriptionEquals("Add category")
         rule.onNodeWithTag("pantrysettings.newCategory").assertHeightIsAtLeast(48.dp)
         rule.onNodeWithTag("pantrysettings.newCategory").assertWidthIsAtLeast(48.dp)
         val names = listOf("Bakery", "Dairy", "Drinks", "Dry goods", "Fish", "Frozen", "Fruit & veg", "Meat", "Other", "Tins & jars")
+        // Read every top from one scroll position (the viewport is tall enough to hold them all) so the tops are comparable.
+        scrollListToTop()
+        names.forEach { await("pantrysettings.category.$it") }
         val tops = names.map { top("pantrysettings.category.$it") }
         assertEquals(tops.sorted(), tops)
         // Locations come first, then the Categories heading.
@@ -230,6 +248,8 @@ class CategoriesComposeTest {
         assertEquals("Leftovers", data["name"]!!.jsonPrimitive.content)
         assertEquals("3", data["default_shelf_days"]!!.jsonPrimitive.content)
         // Alphabetical among the others: Fruit & veg, Leftovers, Meat.
+        scrollListToTop()
+        listOf("Fruit & veg", "Leftovers", "Meat").forEach { await("pantrysettings.category.$it") }
         assertTrue(top("pantrysettings.category.Fruit & veg") < top("pantrysettings.category.Leftovers"))
         assertTrue(top("pantrysettings.category.Leftovers") < top("pantrysettings.category.Meat"))
     }
