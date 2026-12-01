@@ -67,7 +67,7 @@ then `call setup_scoped('<table>');` which attaches the sync trigger, enables RL
 - Attachment rows are created by the API in `/attachments/sign`; the client uploads to the signed URL.
 
 ## Seed data (`supabase/seed.sql`)
-Global `category` defaults (with shelf days), global `checklist_template` rows for spring/autumn, no household rows.
+Global `checklist_template` rows for spring/autumn, no household rows. `category` is household-scoped: its defaults (with shelf days) are inserted per household by `create_household`, and a migration that adds defaults must backfill existing households.
 
 ## Testing
 Follow `docs/TESTING.md` §3 (`-db` row).

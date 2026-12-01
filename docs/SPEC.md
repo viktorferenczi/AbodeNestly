@@ -738,7 +738,7 @@ All cross-module behaviour is listed here. Nothing else may couple modules.
 | X5 | Pantry → Pantry | Trigger `pantry_movement_apply` (AFTER INSERT) | — | Applies `delta` to `pantry_item.quantity`. The only way quantity changes. |
 | X6 | Any → Core | Application code in API/sync | — | Sync writes an `activity` row for user-visible actions: check-off, pantry add/use, task done, member joined. |
 | X7 | Core → All | `household.module_*` flags | — | Sync rejects mutations for a disabled module's tables with `module_disabled`. Clients hide the module's tab. Triggers check the flag. |
-| X8 | Core → Shopping, Pantry | Function `create_household()` (security definer) | — (flags default on at insert) | Inserts one `shopping_list` named Groceries and `location` rows Fridge, Freezer, Pantry for the new household. The rows are kept if a module is later switched off (hidden by X7, not deleted). |
+| X8 | Core → Shopping, Pantry | Function `create_household()` (security definer) | — (flags default on at insert) | Inserts one `shopping_list` named Groceries, `location` rows Fridge, Freezer, Pantry and ten default `category` rows (Dairy 7, Meat 3, Fish 2, Fruit & veg 5, Bakery 4, Frozen 90 shelf days; Dry goods, Tins & jars, Drinks, Other with none) for the new household. The rows are kept if a module is later switched off (hidden by X7, not deleted). |
 
 Module disabled matrix — what still works:
 
@@ -801,7 +801,7 @@ abodenestly/
 ├── apps/android/            ← Gradle project
 ├── supabase/
 │   ├── migrations/
-│   └── seed.sql             ← global categories, checklist templates
+│   └── seed.sql             ← global checklist templates (categories are per household, seeded by create_household)
 ├── .claude/skills/          ← per-area development skills (see AGENTS.md)
 ├── AGENTS.md                ← shared agent instructions and roles
 ├── CLAUDE.md                ← planning and implementing agent; points to AGENTS.md
@@ -1081,7 +1081,7 @@ create trigger member_last_owner before update on member
   for each row execute function reject_last_owner_exit();
 create trigger member_sync before insert or update on member for each row execute function set_sync_fields();
 
--- Seeds the owner membership, the Groceries list and the default locations (CORE-02).
+-- Seeds the owner membership, the Groceries list, the default locations (CORE-02) and the default categories (PANT-08).
 create or replace function create_household(p_name text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare hid uuid;
@@ -1094,6 +1094,10 @@ begin
   insert into shopping_list(household_id, name) values (hid, 'Groceries');
   insert into location(household_id, name, kind) values
     (hid, 'Fridge', 'fridge'), (hid, 'Freezer', 'freezer'), (hid, 'Pantry', 'pantry');
+  insert into category(household_id, name, default_shelf_days) values
+    (hid, 'Dairy', 7), (hid, 'Meat', 3), (hid, 'Fish', 2), (hid, 'Fruit & veg', 5), (hid, 'Bakery', 4),
+    (hid, 'Frozen', 90), (hid, 'Dry goods', null), (hid, 'Tins & jars', null), (hid, 'Drinks', null),
+    (hid, 'Other', null);
   return hid;
 end $$;
 
@@ -1474,7 +1478,10 @@ create table category (
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now(),
   deleted_at         timestamptz,
-  sync_seq           bigint not null default nextval('sync_seq_global')
+  sync_seq           bigint not null default nextval('sync_seq_global'),
+  constraint category_name_not_blank check (btrim(name) <> ''),
+  constraint category_shelf_days_range check (default_shelf_days is null or default_shelf_days between 1 and 3650),
+  constraint category_id_household_uk unique (id, household_id)  -- target of pantry_item's same-household FK
 );
 call setup_scoped('category');
 
@@ -1482,7 +1489,7 @@ create table pantry_item (
   id              uuid primary key default gen_random_uuid(),
   household_id    uuid not null references household(id) on delete cascade,
   location_id     uuid,
-  category_id     uuid,                              -- FK to category added by PANT-08-db
+  category_id     uuid,
   name            text not null,
   name_key        text generated always as (name_key(name)) stored,
   quantity        numeric not null default 1,
@@ -1499,7 +1506,8 @@ create table pantry_item (
   sync_seq        bigint not null default nextval('sync_seq_global'),
   constraint pantry_item_name_not_blank check (btrim(name) <> ''),
   constraint pantry_item_id_household_uk unique (id, household_id),  -- target of same-household FKs
-  foreign key (location_id, household_id) references location(id, household_id) on delete set null (location_id)
+  foreign key (location_id, household_id) references location(id, household_id) on delete set null (location_id),
+  foreign key (category_id, household_id) references category(id, household_id) on delete set null (category_id)
 );
 call setup_scoped('pantry_item');
 create index pantry_item_expires_idx on pantry_item(household_id, expires_at) where deleted_at is null;

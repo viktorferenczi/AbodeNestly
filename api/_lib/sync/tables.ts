@@ -49,6 +49,7 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
     columns: ['store_id', 'name_key', 'price', 'seen_at', 'deleted_at'],
   },
   location: { scope: 'household_id', push: true, columns: ['name', 'kind', 'deleted_at'] },
+  category: { scope: 'household_id', push: true, columns: ['name', 'default_shelf_days', 'deleted_at'] },
   // No quantity: members cannot write it (column privilege, SPEC §5), so a push naming it is rejected as an
   // unknown column. Pull still returns it. Keep this list equal to the column grant in PANT-02_pantry_item.sql.
   pantry_item: {

@@ -20,8 +20,9 @@ select set_config('test.cabin_fridge', (select id::text from public.location
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
 select set_config('test.fridge', (select id::text from public.location
   where household_id = current_setting('test.home')::uuid and kind = 'fridge'), true);
--- category has no table yet (PANT-08-db), so category_id takes any uuid
-select set_config('test.cat', gen_random_uuid()::text, true);
+-- category_id has a same-household FK since PANT-08-db, so use one of Home's default categories
+select set_config('test.cat', (select id::text from public.category
+  where household_id = current_setting('test.home')::uuid and name = 'Dairy'), true);
 
 -- AC1: a member inserts an item with every writable field; the row is stored and quantity is the default
 select lives_ok($$insert into public.pantry_item
