@@ -1,2 +1,2 @@
--- Global seed data only (TESTING §5). Categories and checklist templates arrive with
--- their feature stories; no household rows ever.
+-- Global seed data only (TESTING §5). Categories are per household: create_household (PANT-08-db) inserts them.
+-- Checklist templates arrive with their feature story; no household rows ever.
