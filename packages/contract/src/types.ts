@@ -198,6 +198,12 @@ export interface Location extends Synced {
   kind: LocationKind;
 }
 
+export interface Category extends Synced {
+  name: string;
+  /** Usual shelf life in days (1..3650); null when it has none. */
+  default_shelf_days: number | null;
+}
+
 export interface PantryItem extends Synced {
   location_id: UUID | null;
   category_id: UUID | null;

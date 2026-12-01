@@ -12,6 +12,7 @@ export type ItemForm = {
   name: string;
   unit: string;
   locationId: string;
+  categoryId: string;
   addedAt: string;
   expiresAt: string;
   note: string;
@@ -24,6 +25,7 @@ export type ItemFields = {
   name: string;
   unit: string | null;
   location_id: string | null;
+  category_id: string | null;
   added_at: string;
   expires_at: string | null;
   note: string | null;
@@ -110,6 +112,7 @@ export function formFrom(item: PantryItem | null, defaults: { locationId: string
     name: item?.name ?? '',
     unit: item?.unit ?? '',
     locationId: item ? (item.location_id ?? '') : defaults.locationId,
+    categoryId: item?.category_id ?? '',
     addedAt: item?.added_at ?? defaults.today,
     expiresAt: item?.expires_at ?? '',
     note: item?.note ?? '',
@@ -127,6 +130,7 @@ export function toFields(form: ItemForm, today: string): ItemFields | null {
     name,
     unit: form.unit.trim() || null,
     location_id: form.locationId || null,
+    category_id: form.categoryId || null,
     added_at: form.addedAt || today,
     expires_at: form.expiresAt || null,
     note: form.note.trim() || null,
@@ -149,7 +153,6 @@ export async function createItem(
     household_id: input.householdId,
     ...input.fields,
     name_key: nameKey(input.fields.name),
-    category_id: null,
     quantity: 1,
     barcode: null,
     deleted_at: null,
@@ -164,7 +167,7 @@ export async function createItem(
 /** Writes only the changed columns; an unchanged save writes nothing and returns false. */
 export async function updateItem(db: HouseholdDb, deps: Partial<MutateDeps>, before: PantryItem, fields: ItemFields): Promise<boolean> {
   const changed: Record<string, unknown> = {};
-  for (const key of ['name', 'unit', 'location_id', 'added_at', 'expires_at', 'note', 'low_threshold', 'auto_add'] as const) {
+  for (const key of ['name', 'unit', 'location_id', 'category_id', 'added_at', 'expires_at', 'note', 'low_threshold', 'auto_add'] as const) {
     if (fields[key] !== before[key]) changed[key] = fields[key];
   }
   if (Object.keys(changed).length === 0) return false;

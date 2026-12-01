@@ -24,11 +24,12 @@ export function EatSoon() {
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
-    const [locations, items] = await Promise.all([
+    const [locations, categories, items] = await Promise.all([
       db.location.where('household_id').equals(householdId).toArray(),
+      db.category.where('household_id').equals(householdId).toArray(),
       db.pantry_item.where('household_id').equals(householdId).toArray(),
     ]);
-    return { locations, items };
+    return { locations, categories, items };
   }, [db, householdId]);
 
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
@@ -98,6 +99,7 @@ export function EatSoon() {
         <PantryItemSheet
           item={editing}
           locations={data.locations}
+          categories={data.categories}
           defaultLocationId=""
           today={today}
           shoppingOn={modules.shopping}

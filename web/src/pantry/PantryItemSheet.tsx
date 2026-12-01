@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { Location, PantryItem } from '@abodenestly/contract';
+import type { Category, Location, PantryItem } from '@abodenestly/contract';
 import { Stepper } from '../ui/Stepper.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { expiryState, formFrom, isLow, parseThreshold, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
+import { categoryRows, suggestExpiry } from './Categories.ts';
 import { locationRows } from './Locations.ts';
 import { ItemHistory } from './ItemHistory.tsx';
 import styles from './Pantry.module.css';
@@ -11,6 +12,7 @@ type Props = {
   /** The item being edited, or null for a new one. */
   item: PantryItem | null;
   locations: Location[];
+  categories: Category[];
   /** Where a new item starts: the segment's place, or the first default under All. */
   defaultLocationId: string;
   today: string;
@@ -22,8 +24,8 @@ type Props = {
   onClose: () => void;
 };
 
-// DESIGN D2, PANT-02 and PANT-04 parts: name, unit, location, added, expiry, note, low-stock threshold and auto-add. Quantity is read-only text until PANT-03's stepper.
-export function PantryItemSheet({ item, locations, defaultLocationId, today, shoppingOn, onSave, onDelete, onClose }: Props) {
+// DESIGN D2, PANT-02, PANT-04 and PANT-08 parts: name, unit, location, category, added, expiry with Suggest, note, low-stock threshold and auto-add. Quantity is read-only text until PANT-03's stepper.
+export function PantryItemSheet({ item, locations, categories, defaultLocationId, today, shoppingOn, onSave, onDelete, onClose }: Props) {
   const [form, setForm] = useState(() => formFrom(item, { locationId: defaultLocationId, today }));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -35,6 +37,7 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
   const problem = validateItem(form.name);
   const badThreshold = !parseThreshold(form.lowThreshold).ok;
   const thresholdErrorId = useId();
+  const suggestHintId = useId();
   const thresholdHintId = useId();
   const switchHintId = useId();
   const noThreshold = form.lowThreshold.trim() === '';
@@ -44,6 +47,20 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
   // A place that was deleted elsewhere is not offered; the item then reads "No location".
   const choices = locationRows(locations, []);
   const selected = choices.some((l) => l.id === form.locationId) ? form.locationId : '';
+
+  // A category deleted elsewhere stays selectable, marked, so an edit never silently clears it.
+  const categoryChoices = categoryRows(categories);
+  const known = categories.find((c) => c.id === form.categoryId);
+  const orphan = form.categoryId !== '' && !categoryChoices.some((c) => c.id === form.categoryId);
+  const shelfDays = known?.default_shelf_days ?? null;
+  const suggestHint =
+    shelfDays == null
+      ? orphan
+        ? 'This category was deleted'
+        : !known
+          ? 'Pick a category first'
+          : 'This category has no shelf life'
+      : `Sets Expires ${shelfDays} ${shelfDays === 1 ? 'day' : 'days'} after Added`;
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -114,13 +131,42 @@ export function PantryItemSheet({ item, locations, defaultLocationId, today, sho
           </select>
         </label>
         <label className={styles.field}>
+          Category
+          <select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+            <option value="">No category</option>
+            {categoryChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            {orphan ? <option value={form.categoryId}>{known ? `${known.name} (deleted)` : '(deleted)'}</option> : null}
+          </select>
+        </label>
+        <label className={styles.field}>
           Added
           <input type="date" value={form.addedAt} onChange={(e) => set({ addedAt: e.target.value })} />
         </label>
-        <label className={styles.field}>
-          Expires
-          <input type="date" value={form.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
-        </label>
+        <div className={styles.expiryRow}>
+          <label className={styles.field}>
+            Expires
+            <input type="date" value={form.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
+          </label>
+          <button
+            type="button"
+            className={styles.suggest}
+            disabled={shelfDays == null}
+            aria-describedby={suggestHintId}
+            onClick={() => {
+              const next = suggestExpiry(form.addedAt || today, shelfDays);
+              if (next) set({ expiresAt: next });
+            }}
+          >
+            Suggest
+          </button>
+        </div>
+        <p id={suggestHintId} className={styles.hint}>
+          {suggestHint}
+        </p>
         <div className={styles.field}>
           <span>Low stock threshold</span>
           <Stepper

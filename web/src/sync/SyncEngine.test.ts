@@ -328,6 +328,40 @@ describe('PANT-07: pantry_movement', () => {
   });
 });
 
+describe('PANT-08: category', () => {
+  it('stores pulled categories', async () => {
+    const { api, db, engine } = await setup();
+    api.syncPullResults = [
+      { ok: true, value: { cursor: 4, has_more: false, changes: { category: [{ id: 'c1', household_id: 'h1', name: 'Dairy', default_shelf_days: 7, deleted_at: null }] } as never } },
+    ];
+    await engine.kick();
+    expect((await db.category.get('c1'))?.default_shelf_days).toBe(7);
+    expect(await readCursor(db)).toBe(4);
+  });
+
+  it('pushes a queued category change', async () => {
+    const { api, db, engine } = await setup();
+    const row = { id: 'c1', household_id: 'h1', name: 'Leftovers', default_shelf_days: 5, deleted_at: null };
+    await mutate(db, deps()).upsert('category', row);
+    await engine.kick();
+    expect(api.syncPushCalls[0]?.mutations[0]).toMatchObject({ table: 'category', op: 'upsert', data: { name: 'Leftovers', default_shelf_days: 5 } });
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('db version 9 resets the pull cursor when upgrading from version 8', async () => {
+    const old = new Dexie('abodenestly-h1');
+    old.version(1).stores({ shopping_list: 'id, household_id', outbox: '++seq', meta: 'key' });
+    old.version(8).stores({ activity: 'id' });
+    await old.open();
+    await old.table('meta').put({ key: 'cursor', value: 42 });
+    old.close();
+    const upgraded = new HouseholdDb('h1');
+    await upgraded.open();
+    expect((await upgraded.meta.get('cursor'))?.value).toBe(0);
+    upgraded.close();
+  });
+});
+
 describe('SHOP-08: db version 6', () => {
   it('resets the pull cursor when upgrading from version 5', async () => {
     const old = new Dexie('abodenestly-h1');

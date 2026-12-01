@@ -38,11 +38,12 @@ export function PantryOverview() {
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
-    const [locations, items] = await Promise.all([
+    const [locations, categories, items] = await Promise.all([
       db.location.where('household_id').equals(householdId).toArray(),
+      db.category.where('household_id').equals(householdId).toArray(),
       db.pantry_item.where('household_id').equals(householdId).toArray(),
     ]);
-    return { locations, items };
+    return { locations, categories, items };
   }, [db, householdId]);
 
   const rows = useMemo(() => (data ? locationRows(data.locations, data.items) : null), [data]);
@@ -222,6 +223,7 @@ export function PantryOverview() {
         <PantryItemSheet
           item={editing}
           locations={data.locations}
+          categories={data.categories}
           defaultLocationId={selected ?? rows[0]?.id ?? ''}
           today={today}
           shoppingOn={modules.shopping}

@@ -10,7 +10,7 @@ const locations = [loc('p', 'Pantry', 'pantry'), loc('f', 'Fridge', 'fridge'), l
 const item = (id: string, name: string, location_id: string | null, over: Partial<PantryItem> = {}) =>
   ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, low_threshold: null, auto_add: true, deleted_at: null, ...over }) as PantryItem;
 const deps = { uuid: (() => { let n = 0; return () => `m${++n}`; })(), now: () => '2026-11-28T10:00:00.000Z' };
-const fields = { name: 'Milk', unit: 'l', location_id: 'f', added_at: '2026-11-28', expires_at: '2026-12-03', note: null, low_threshold: null, auto_add: true };
+const fields = { name: 'Milk', unit: 'l', location_id: 'f', category_id: null, added_at: '2026-11-28', expires_at: '2026-12-03', note: null, low_threshold: null, auto_add: true };
 
 beforeEach(async () => {
   await Dexie.delete('abodenestly-h1');
@@ -63,7 +63,7 @@ describe('PANT-02: item model', () => {
     expect(validateItem('')).toBe('empty');
     expect(validateItem('  ')).toBe('empty');
     expect(validateItem('Milk')).toBeNull();
-    expect(toFields({ name: ' ', unit: '', locationId: '', addedAt: '', expiresAt: '', note: '', lowThreshold: '', autoAdd: true }, '2026-11-28')).toBeNull();
+    expect(toFields({ name: ' ', unit: '', locationId: '', categoryId: '', addedAt: '', expiresAt: '', note: '', lowThreshold: '', autoAdd: true }, '2026-11-28')).toBeNull();
   });
 });
 
@@ -125,7 +125,7 @@ describe('PANT-02: item writes', () => {
 });
 
 describe('PANT-04: low-stock fields', () => {
-  const form = { name: 'Milk', unit: '', locationId: 'f', addedAt: '2026-11-28', expiresAt: '', note: '', lowThreshold: '', autoAdd: true };
+  const form = { name: 'Milk', unit: '', locationId: 'f', categoryId: '', addedAt: '2026-11-28', expiresAt: '', note: '', lowThreshold: '', autoAdd: true };
 
   it('AC1 the threshold text becomes a number: "1" is 1, "0,5" is 0.5, "0" is 0 and empty is null', () => {
     expect(toFields({ ...form, lowThreshold: '1' }, '2026-11-28')?.low_threshold).toBe(1);

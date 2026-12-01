@@ -1,6 +1,7 @@
 import type {
   Activity,
   Attachment,
+  Category,
   AttachmentEntity,
   ItemPrice,
   ListItem,
@@ -61,6 +62,7 @@ export class HouseholdDb extends Dexie {
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;
   location!: Table<Location, string>;
+  category!: Table<Category, string>;
   contractor!: Table<NamedRow, string>;
   attachment!: Table<Attachment, string>;
   attachment_outbox!: Table<AttachmentOutboxRow, string>;
@@ -120,6 +122,11 @@ export class HouseholdDb extends Dexie {
     // A local store only; the server schema is unchanged.
     this.version(8)
       .stores({ pantry_movement: 'id, household_id, [pantry_item_id+created_at], sync_seq' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // PANT-08: categories. Pushable and pulled, so the cursor resets like version 6 and the seeded defaults arrive.
+    // A local store only; the server schema is unchanged.
+    this.version(9)
+      .stores({ category: 'id, household_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

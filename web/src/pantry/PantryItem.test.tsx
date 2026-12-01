@@ -69,7 +69,7 @@ async function renderAt(path: string, household = house()) {
 }
 
 const item = (id: string, name: string, location_id: string | null, over: Partial<PantryItem> = {}) =>
-  ({ id, household_id: 'h1', name, location_id, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, low_threshold: null, auto_add: true, deleted_at: null, ...over }) as PantryItem;
+  ({ id, household_id: 'h1', name, location_id, category_id: null, quantity: 1, unit: null, added_at: '2026-11-01', expires_at: null, note: null, low_threshold: null, auto_add: true, deleted_at: null, ...over }) as PantryItem;
 const dateStr = (offset: number) => {
   const d = new Date();
   d.setDate(d.getDate() + offset);
