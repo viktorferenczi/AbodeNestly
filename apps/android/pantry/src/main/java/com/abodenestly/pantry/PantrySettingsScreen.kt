@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -154,7 +155,7 @@ internal fun PantrySettingsContent(
                 "Locations", style = MaterialTheme.typography.titleMedium, color = tokens.text,
                 modifier = Modifier.weight(1f).testTag("pantrysettings.locations").semantics { heading() },
             )
-            IconButton(onClick = onNew, modifier = Modifier.testTag("pantrysettings.new")) {
+            IconButton(onClick = onNew, modifier = Modifier.sizeIn(minWidth = Tokens.MinTouchTarget, minHeight = Tokens.MinTouchTarget).testTag("pantrysettings.new")) {
                 Icon(Icons.Filled.Add, contentDescription = "Add location", tint = tokens.accent)
             }
         }
@@ -175,7 +176,7 @@ internal fun PantrySettingsContent(
                             "Categories", style = MaterialTheme.typography.titleMedium, color = tokens.text,
                             modifier = Modifier.weight(1f).testTag("pantrysettings.categories").semantics { heading() },
                         )
-                        IconButton(onClick = onNewCategory, modifier = Modifier.testTag("pantrysettings.newCategory")) {
+                        IconButton(onClick = onNewCategory, modifier = Modifier.sizeIn(minWidth = Tokens.MinTouchTarget, minHeight = Tokens.MinTouchTarget).testTag("pantrysettings.newCategory")) {
                             Icon(Icons.Filled.Add, contentDescription = "Add category", tint = tokens.accent)
                         }
                     }
