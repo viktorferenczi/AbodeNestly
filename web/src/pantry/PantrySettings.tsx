@@ -1,14 +1,18 @@
+import type { Category } from '@abodenestly/contract';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { useSync } from '../sync/SyncEngine.ts';
 import { ListRow } from '../ui/ListRow.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
+import { CategorySheet } from './CategorySheet.tsx';
 import { LocationSheet } from './LocationSheet.tsx';
+import { categoryRows, createCategory, deleteCategory, isDefaultsOnly as categoriesDefaultsOnly, updateCategory } from './Categories.ts';
 import { countLabel, createLocation, isDefaultsOnly, KIND_LABEL, locationRows, renameLocation } from './Locations.ts';
 import styles from './Pantry.module.css';
 
 type Sheet = { mode: 'new' } | { mode: 'rename'; id: string; name: string } | null;
+type CategorySheetState = { mode: 'new' } | { mode: 'edit'; category: Category } | null;
 
 // DESIGN D4. Reads only the local database; every write goes through the outbox, so it all works offline.
 export function PantrySettings() {
@@ -16,20 +20,23 @@ export function PantrySettings() {
   const sync = useSync();
   const householdId = household?.id;
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [categorySheet, setCategorySheet] = useState<CategorySheetState>(null);
   const syncRef = useRef(sync);
   syncRef.current = sync;
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
-    const [locations, items] = await Promise.all([
+    const [locations, categories, items] = await Promise.all([
       db.location.where('household_id').equals(householdId).toArray(),
+      db.category.where('household_id').equals(householdId).toArray(),
       db.pantry_item.where('household_id').equals(householdId).toArray(),
     ]);
-    return { locations, items };
+    return { locations, categories, items };
   }, [db, householdId]);
 
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
   const rows = useMemo(() => (data ? locationRows(data.locations, data.items) : null), [data]);
+  const categoryList = useMemo(() => (data ? categoryRows(data.categories) : []), [data]);
 
   if (status !== 'ready' || !modules.pantry || !rows || !data || !db || !householdId) return null;
 
@@ -64,6 +71,32 @@ export function PantrySettings() {
         </ul>
         {defaultsOnly ? <p className={styles.caption}>Add a place like the garage shelf or the wine fridge.</p> : null}
       </section>
+      <section aria-labelledby="categories-h" className={styles.section}>
+        <div className={styles.head}>
+          <h3 id="categories-h" className={styles.subheading}>
+            Categories
+          </h3>
+          <button type="button" className={styles.plus} aria-label="Add category" onClick={() => setCategorySheet({ mode: 'new' })}>
+            +
+          </button>
+        </div>
+        <ul className={styles.rows} aria-label="Categories">
+          {categoryList.map((c) => (
+            <ListRow
+              key={c.id}
+              title={c.name}
+              subtitle={c.label}
+              onOpen={() => {
+                const category = data.categories.find((x) => x.id === c.id);
+                if (category) setCategorySheet({ mode: 'edit', category });
+              }}
+            />
+          ))}
+        </ul>
+        {categoriesDefaultsOnly(data.categories) ? (
+          <p className={styles.caption}>Add a category like Leftovers, with how long it usually keeps.</p>
+        ) : null}
+      </section>
       {sheet ? (
         <LocationSheet
           locations={data.locations}
@@ -75,6 +108,26 @@ export function PantrySettings() {
             } else await createLocation(db, deps, { householdId, name, kind });
             setSheet(null);
           }}
+        />
+      ) : null}
+      {categorySheet ? (
+        <CategorySheet
+          categories={data.categories}
+          editing={categorySheet.mode === 'edit' ? categorySheet.category : undefined}
+          onClose={() => setCategorySheet(null)}
+          onSave={async ({ name, shelfDays }) => {
+            if (categorySheet.mode === 'edit') await updateCategory(db, deps, categorySheet.category, { name, shelfDays });
+            else await createCategory(db, deps, { householdId, name, shelfDays });
+            setCategorySheet(null);
+          }}
+          onDelete={
+            categorySheet.mode === 'edit'
+              ? async () => {
+                  await deleteCategory(db, deps, categorySheet.category.id);
+                  setCategorySheet(null);
+                }
+              : undefined
+          }
         />
       ) : null}
     </div>
