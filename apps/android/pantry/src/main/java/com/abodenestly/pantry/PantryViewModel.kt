@@ -317,10 +317,10 @@ class PantryViewModel(
 
     /**
      * Saves a new category and returns its id, or null when the name is not valid, a write is already running or the write
-     * failed. [shelfDays] is null for no shelf life. The category exists locally and in the outbox before this returns (AC4).
+     * failed. [shelfDays] is null for no shelf life, otherwise 1 to 3650; anything else is refused and queues nothing. The category exists locally and in the outbox before this returns (AC4).
      */
     suspend fun addCategory(name: String, shelfDays: Int?): String? {
-        if (Categories.validate(name, state.value.categories) != null) return null
+        if (Categories.validate(name, state.value.categories) != null || !Categories.validShelfDays(shelfDays)) return null
         if (!busy.compareAndSet(false, true)) return null
         try {
             val id = newId()
@@ -334,13 +334,13 @@ class PantryViewModel(
 
     /**
      * Saves an edit of category [id]; only the changed columns (`name`, `default_shelf_days`) are written and queued. An unchanged
-     * save writes nothing and does not kick sync. True when the sheet may close, false when the name is not valid, the category
+     * save writes nothing and does not kick sync. True when the sheet may close, false when the name or shelf days are not valid, the category
      * is gone, a write is already running or the write failed.
      */
     suspend fun saveCategory(id: String, name: String, shelfDays: Int?): Boolean {
         val all = state.value.categories
         val current = all.firstOrNull { it.id == id && !it.isDeleted } ?: return false
-        if (Categories.validate(name, all, exceptId = id) != null) return false
+        if (Categories.validate(name, all, exceptId = id) != null || !Categories.validShelfDays(shelfDays)) return false
         val changes = LinkedHashMap<String, JsonElement>()
         if (name.trim() != current.name) changes["name"] = JsonPrimitive(name.trim())
         if (shelfDays != current.defaultShelfDays) changes["default_shelf_days"] = if (shelfDays == null) JsonNull else JsonPrimitive(shelfDays)

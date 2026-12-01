@@ -61,6 +61,9 @@ object Categories {
         return if (twin == null) null else CategoryNameProblem.Duplicate(trimmed)
     }
 
+    /** True for no shelf life (null) or whole days from [MIN_SHELF_DAYS] to [MAX_SHELF_DAYS]; twin of iOS `PantrySettingsModel.valid(shelfDays:)`. */
+    fun validShelfDays(days: Int?): Boolean = days == null || days in MIN_SHELF_DAYS..MAX_SHELF_DAYS
+
     /** Empty is "no shelf life"; otherwise whole ASCII digits from 1 to 3650. */
     fun parseShelfDays(text: String): ShelfDaysParse {
         val trimmed = text.trim()

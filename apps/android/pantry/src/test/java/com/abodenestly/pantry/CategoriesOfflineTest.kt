@@ -160,4 +160,41 @@ class CategoriesOfflineTest {
         assertFalse(mutation.data!!.containsKey("quantity"))
         assertEquals(0, registry.outboxForTesting().size)
     }
+
+    @Test
+    fun `PANT-08 shelf days outside 1 to 3650 are refused by the view model and queue nothing`() = runBlocking<Unit> {
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedCategories(registry, hid)
+        val engine = LiveSyncEngine(CategoriesTransport(), registry, isOnline = { true }, scope = scope)
+        val vm = viewModel(engine, mutableListOf("n1", "n2", "n3", "n4"))
+        scope.launch { vm.state.collect { } }
+        awaitUntil { vm.state.value.loaded && vm.state.value.categories.size == 10 }
+
+        assertEquals(null, vm.addCategory("Zero", 0))
+        assertEquals(null, vm.addCategory("Too long", 3651))
+        assertFalse(vm.saveCategory("c1", "Dairy", 0))
+        assertFalse(vm.saveCategory("c1", "Dairy", 3651))
+
+        assertEquals(0, registry.outboxForTesting().count { it.tableName == "category" })
+        assertEquals(10, vm.state.value.categories.size)
+    }
+
+    @Test
+    fun `PANT-08 no shelf life and 3650 days are accepted by the view model`() = runBlocking<Unit> {
+        registry.open(household)
+        seedDefaults(registry, hid)
+        seedCategories(registry, hid)
+        val engine = LiveSyncEngine(CategoriesTransport(), registry, isOnline = { true }, scope = scope)
+        val vm = viewModel(engine, mutableListOf("n1", "n2"))
+        scope.launch { vm.state.collect { } }
+        awaitUntil { vm.state.value.loaded && vm.state.value.categories.size == 10 }
+
+        assertEquals("n1", vm.addCategory("Open ended", null))
+        assertEquals("n2", vm.addCategory("Long keeper", 3650))
+        assertTrue(vm.saveCategory("c1", "Dairy", 3650))
+
+        awaitUntil { Categories.rows(vm.state.value.categories).any { it.name == "Long keeper" && it.defaultShelfDays == 3650 } }
+        assertEquals(3, registry.outboxForTesting().count { it.tableName == "category" })
+    }
 }
