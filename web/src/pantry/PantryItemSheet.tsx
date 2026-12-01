@@ -53,7 +53,14 @@ export function PantryItemSheet({ item, locations, categories, defaultLocationId
   const known = categories.find((c) => c.id === form.categoryId);
   const orphan = form.categoryId !== '' && !categoryChoices.some((c) => c.id === form.categoryId);
   const shelfDays = known?.default_shelf_days ?? null;
-  const suggestHint = !known ? 'Pick a category first' : shelfDays == null ? 'This category has no shelf life' : `Sets Expires ${shelfDays} ${shelfDays === 1 ? 'day' : 'days'} after Added`;
+  const suggestHint =
+    shelfDays == null
+      ? orphan
+        ? 'This category was deleted'
+        : !known
+          ? 'Pick a category first'
+          : 'This category has no shelf life'
+      : `Sets Expires ${shelfDays} ${shelfDays === 1 ? 'day' : 'days'} after Added`;
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();

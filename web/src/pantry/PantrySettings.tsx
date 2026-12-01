@@ -1,5 +1,5 @@
 import type { Category } from '@abodenestly/contract';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { useSync } from '../sync/SyncEngine.ts';
@@ -33,6 +33,13 @@ export function PantrySettings() {
     ]);
     return { locations, categories, items };
   }, [db, householdId]);
+
+  // The category was deleted elsewhere (a pull) while its sheet was open: drop the sheet so Save cannot patch a dead row.
+  const editedId = categorySheet?.mode === 'edit' ? categorySheet.category.id : null;
+  const gone = editedId != null && data != null && !data.categories.some((c) => c.id === editedId && c.deleted_at == null);
+  useEffect(() => {
+    if (gone) setCategorySheet(null);
+  }, [gone]);
 
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
   const rows = useMemo(() => (data ? locationRows(data.locations, data.items) : null), [data]);
@@ -110,7 +117,7 @@ export function PantrySettings() {
           }}
         />
       ) : null}
-      {categorySheet ? (
+      {categorySheet && !gone ? (
         <CategorySheet
           categories={data.categories}
           editing={categorySheet.mode === 'edit' ? categorySheet.category : undefined}

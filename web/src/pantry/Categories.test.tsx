@@ -188,6 +188,29 @@ describe('PANT-08: categories (D4) and suggested expiry (D2)', () => {
     await db.close();
   });
 
+  it('a pull that soft-deletes the open category closes its sheet and queues nothing', async () => {
+    await seed();
+    await renderAt('/pantry/settings');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dairy/ }));
+    await screen.findByRole('heading', { name: 'Edit category' });
+    const db = await openHouseholdDb('h1');
+    await db.category.update('c0', { deleted_at: '2026-12-01T00:00:00Z' });
+    await db.close();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit category' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(await outbox()).toHaveLength(0);
+  });
+
+  it('a selected category missing from the local store reads "This category was deleted" and Suggest stays disabled', async () => {
+    await seed(FIVE, [item('i1', 'Butter', 'f', { category_id: 'gone' } as Partial<PantryItem>)]);
+    await renderAt('/pantry');
+    fireEvent.click(await screen.findByRole('button', { name: /^Butter/ }));
+    await screen.findByRole('combobox', { name: 'Category' });
+    expect(screen.getByText('This category was deleted')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Suggest' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Pick a category first')).toBeNull();
+  });
+
   async function openNewItem() {
     fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     return screen.findByRole('combobox', { name: 'Category' });

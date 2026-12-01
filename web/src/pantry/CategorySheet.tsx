@@ -21,6 +21,7 @@ export function CategorySheet({ categories, editing, onSave, onDelete, onClose }
   const [failed, setFailed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const daysErrorId = useId();
+  const nameErrorId = useId();
   const problem = validateCategoryName(name, categories, editing?.id);
   const parsed = parseShelfDays(days);
   const badDays = parsed === 'invalid';
@@ -74,9 +75,14 @@ export function CategorySheet({ categories, editing, onSave, onDelete, onClose }
             }}
             autoComplete="off"
             aria-invalid={message != null}
+            aria-describedby={message ? nameErrorId : undefined}
           />
         </label>
-        {message ? <p role="alert">{message}</p> : null}
+        {message ? (
+          <p id={nameErrorId} role="alert" className={styles.error}>
+            {message}
+          </p>
+        ) : null}
         <label className={styles.field}>
           Shelf life (days)
           <input
