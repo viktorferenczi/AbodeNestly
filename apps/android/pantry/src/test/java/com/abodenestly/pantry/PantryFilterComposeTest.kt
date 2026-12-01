@@ -106,7 +106,7 @@ class PantryFilterComposeTest {
                 PantryOverviewHost(
                     vm, stored = selection, onSelect = { selection = it }, onOpenSettings = { },
                     storedSearch = storedSearch, onSearchChange = { saved += it },
-                ) { sheet, places, day, onSave, onDelete, onClose, shopping ->
+                ) { sheet, places, day, onSave, onDelete, onClose, shopping, _ ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { PantryItemSheetContent(sheet, places, day, onSave, onDelete, onClose, shopping) }
                 }
             }

@@ -1,5 +1,6 @@
 package com.abodenestly.pantry
 
+import com.abodenestly.sync.CategoryEntity
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationEntity
 import com.abodenestly.sync.PantryItemEntity
@@ -39,13 +40,28 @@ fun seedItem(
     deletedAt: String? = null,
     lowThreshold: Double? = null,
     autoAdd: Boolean? = null,
+    categoryId: String? = null,
 ) = runBlocking {
     registry.withSearchDao { dao ->
         dao.upsertPantryItem(
             PantryItemEntity(
                 id, householdId, name, deletedAt, locationId = locationId, quantity = quantity, unit = unit,
-                addedAt = addedAt, expiresAt = expiresAt, note = note, lowThreshold = lowThreshold, autoAdd = autoAdd,
+                addedAt = addedAt, expiresAt = expiresAt, note = note, lowThreshold = lowThreshold, autoAdd = autoAdd, categoryId = categoryId,
             ),
         )
     }
+}
+
+/** The ten categories the server seeds for every household (PANT-08-db), as a pull brings them. Dairy keeps 7 days and Other has no shelf life. */
+fun seedCategories(registry: DatabaseRegistry, householdId: String) {
+    val shelf = listOf(
+        "Dairy" to 7, "Meat" to 3, "Fish" to 2, "Fruit & veg" to 5, "Bakery" to 3,
+        "Frozen" to 180, "Dry goods" to 365, "Tins & jars" to 730, "Drinks" to 180, "Other" to null,
+    )
+    shelf.forEachIndexed { index, (name, days) -> seedCategory(registry, householdId, "c${index + 1}", name, days) }
+}
+
+/** One `category` row as a pull brings it. */
+fun seedCategory(registry: DatabaseRegistry, householdId: String, id: String, name: String, days: Int?, deletedAt: String? = null) = runBlocking {
+    registry.withSearchDao { dao -> dao.upsertCategory(CategoryEntity(id, householdId, name, days, deletedAt = deletedAt)) }
 }

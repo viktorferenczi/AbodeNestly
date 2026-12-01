@@ -122,7 +122,7 @@ class PantryItemComposeTest {
         rule.setContent {
             AbodeTheme {
                 var selection by rememberSaveable { mutableStateOf(stored) }
-                PantryOverviewHost(vm, stored = selection, onSelect = { selection = it }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose, shopping ->
+                PantryOverviewHost(vm, stored = selection, onSelect = { selection = it }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose, shopping, _ ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { PantryItemSheetContent(sheet, places, day, onSave, onDelete, onClose, shopping) }
                 }
             }

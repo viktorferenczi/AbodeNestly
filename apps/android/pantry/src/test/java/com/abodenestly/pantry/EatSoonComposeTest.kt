@@ -100,7 +100,7 @@ class EatSoonComposeTest {
                 if (open) {
                     EatSoonScreen(vm, onBack = { open = false })
                 } else {
-                    PantryOverviewHost(vm, stored = "", onSelect = { }, onOpenSettings = { }, onOpenEatSoon = { open = true }) { _, _, _, _, _, _, _ -> }
+                    PantryOverviewHost(vm, stored = "", onSelect = { }, onOpenSettings = { }, onOpenEatSoon = { open = true }) { _, _, _, _, _, _, _, _ -> }
                 }
             }
         }

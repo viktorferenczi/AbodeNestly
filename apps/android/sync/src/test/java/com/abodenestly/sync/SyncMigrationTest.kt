@@ -17,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. */
+/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. v9 → v10 (PANT-08): `category`. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyncMigrationTest {
@@ -187,5 +187,43 @@ class SyncMigrationTest {
         val pulled = registry.pantryHistory(household, "p1").first().pulled.single()
         assertEquals(PantryMovementRecord("m0", java.time.Instant.parse("2026-11-28T09:30:00.123Z"), 2.0, "added", uuid(2).toString(), 6L), pulled)
         assertEquals(7L, registry.readCursor())
+    }
+    @Test
+    fun `PANT-08 9 to 10 adds category, keeps the rows and the outbox and resets the cursor`() = runBlocking {
+        // A real version-9 file, built from the committed schema export.
+        val v9 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/9.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v9["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO pantry_item (id, household_id, name, category_id) VALUES ('p1', '$household', 'Rice', 'gone')")
+            db.execSQL("INSERT INTO outbox (id, table_name, op, row_id, data, client_ts) VALUES ('m1', 'pantry_item', 'upsert', 'p1', '{}', 't')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 9")
+        }
+
+        registry.open(household) // Room runs MIGRATION_9_10 and validates the table and its index against the v10 entity.
+        val item = registry.pantryItemRows(household).first().single()
+        assertEquals("Rice", item.name)
+        assertEquals("gone", item.categoryId)
+        assertEquals(1, registry.outboxForTesting().size)
+        assertEquals(0L, registry.readCursor())
+        assertEquals(emptyList<CategoryRecord>(), registry.categoryRows(household).first())
+        // A pulled category is stored, and a local write on the new table queues.
+        registry.applyPull(household, SyncPullPage(cursor = 9, changes = mapOf("category" to listOf(kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("c1"))
+            put("household_id", JsonPrimitive(household.toString()))
+            put("name", JsonPrimitive("Dairy"))
+            put("default_shelf_days", JsonPrimitive(7))
+        }))))
+        assertEquals(listOf(CategoryRecord("c1", "Dairy", 7, false)), registry.categoryRows(household).first())
+        assertEquals(9L, registry.readCursor())
+        registry.createCategory(household, "Leftovers", 3)
+        assertEquals(1, registry.outboxForTesting().count { it.tableName == "category" })
     }
 }

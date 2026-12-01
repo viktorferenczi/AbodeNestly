@@ -52,9 +52,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.abodenestly.sync.CategoryRecord
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.QuantityStepper
 import com.abodenestly.ui.QuantityText
@@ -66,7 +68,7 @@ import java.time.ZoneOffset
 
 /**
  * DESIGN D2 in a [ModalBottomSheet]: name, unit, location, added, expiry, note and the low-stock settings, with Delete on an existing item.
- * Dismissing it (swipe, scrim, Back) is Cancel. Category, Suggest and the photo arrive with PANT-08 and PANT-10.
+ * Dismissing it (swipe, scrim, Back) is Cancel. The category picker and Suggest came with PANT-08; the photo arrives with PANT-10.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,10 +81,11 @@ internal fun PantryItemSheet(
     onClose: () -> Unit,
     shoppingOn: Boolean,
     history: HistoryState? = null,
+    categories: List<CategoryRecord> = emptyList(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, containerColor = LocalTokens.current.bg) {
-        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history)
+        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history, categories)
     }
 }
 
@@ -95,7 +98,10 @@ internal fun PantryItemSheet(
  * which then says "Enter a name". The "Low stock" section (PANT-04) holds the threshold stepper (blank is none) and, only while
  * [shoppingOn], the auto-add switch; a `low` row (judged on [sheet]'s stored row, not the form) gets a banner at the top.
  * Save is also off for a threshold that is not a number. On an edit, [history] (PANT-07) is the item's movements, shown after the
- * low-stock settings; null until the first read, and never shown for a new item. [onSave] answers whether the item was stored; the sheet stays open with its own message
+ * low-stock settings; null until the first read, and never shown for a new item. Category (PANT-08) follows Location: "No category", then the
+ * live [categories] by name, and a chosen one that was deleted elsewhere (or is not known locally) stays chosen as "<name> (deleted)" so an
+ * edit never silently clears it. "Suggest" under Expires sets it to Added plus the chosen category's shelf days, and is off, with a hint, when
+ * there are none to use; it reads the local rows only, so it works offline. [onSave] answers whether the item was stored; the sheet stays open with its own message
  * when it was not, so the failure shows nowhere else. Tested directly so Robolectric never drives the popup.
  */
 @Composable
@@ -108,6 +114,7 @@ internal fun PantryItemSheetContent(
     onClose: () -> Unit,
     shoppingOn: Boolean = false,
     history: HistoryState? = null,
+    categories: List<CategoryRecord> = emptyList(),
 ) {
     val tokens = LocalTokens.current
     val editing = (sheet as? ItemSheetState.Edit)?.item
@@ -118,6 +125,8 @@ internal fun PantryItemSheetContent(
     var unit by rememberSaveable(identity) { mutableStateOf(start.unit) }
     // "" is No location; a location deleted elsewhere is not offered, so it reads No location as well.
     var locationId by rememberSaveable(identity) { mutableStateOf(start.locationId.orEmpty()) }
+    // "" is No category; one deleted elsewhere stays chosen (see [Categories.isOrphan]).
+    var categoryId by rememberSaveable(identity) { mutableStateOf(start.categoryId.orEmpty()) }
     var addedAt by rememberSaveable(identity) { mutableStateOf(start.addedAt) }
     var expiresAt by rememberSaveable(identity) { mutableStateOf(start.expiresAt.orEmpty()) }
     var note by rememberSaveable(identity) { mutableStateOf(start.note) }
@@ -137,6 +146,11 @@ internal fun PantryItemSheetContent(
     val noThreshold = PantryItems.parseThreshold(lowThreshold) == QuantityText.Parse.Blank
     val lowBanner = editing?.let { PantryItems.lowBanner(it, shoppingOn) }
     val offered = if (places.any { it.id == locationId }) locationId else ""
+    val chosenCategory = categoryId.ifEmpty { null }
+    val categoryChoices = Categories.rows(categories)
+    val orphan = Categories.isOrphan(chosenCategory, categories)
+    val shelfDays = Categories.shelfDays(chosenCategory, categories)
+    val suggestHint = Categories.suggestHint(chosenCategory, categories)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val expired = PantryItems.expiryState(expiresAt.ifEmpty { null }, today) == ExpiryState.Expired
@@ -147,7 +161,7 @@ internal fun PantryItemSheetContent(
         if (problem != null || thresholdProblem != null || saving) return
         saving = true
         failed = false
-        val draft = ItemDraft(name, unit, offered.ifEmpty { null }, addedAt, expiresAt.ifEmpty { null }, note, lowThreshold, autoAdd)
+        val draft = ItemDraft(name, unit, offered.ifEmpty { null }, addedAt, expiresAt.ifEmpty { null }, note, lowThreshold, autoAdd, chosenCategory)
         scope.launch {
             val saved = save(draft)
             saving = false
@@ -216,11 +230,31 @@ internal fun PantryItemSheetContent(
             places.forEach { place -> LocationOption(place.name, offered == place.id, "itemsheet.location.${place.id}") { locationId = place.id } }
             LocationOption("No location", offered.isEmpty(), "itemsheet.location.none") { locationId = "" }
         }
+        Column(Modifier.selectableGroup().testTag("itemsheet.category")) {
+            Text("Category", style = MaterialTheme.typography.labelLarge, color = tokens.text2)
+            LocationOption("No category", chosenCategory == null, "itemsheet.category.none") { categoryId = "" }
+            categoryChoices.forEach { category -> LocationOption(category.name, chosenCategory == category.id, "itemsheet.category.${category.id}") { categoryId = category.id } }
+            if (orphan && chosenCategory != null) {
+                LocationOption(Categories.orphanLabel(chosenCategory, categories), true, "itemsheet.category.deleted") { categoryId = chosenCategory }
+            }
+        }
         DateRow("Added", PantryItems.dateLabel(addedAt), "itemsheet.added", onPick = { picking = "added" })
         DateRow(
             "Expires", expiresAt.ifEmpty { null }?.let { PantryItems.dateLabel(it) } ?: "No expiry", "itemsheet.expires",
             onPick = { picking = "expires" }, onClear = if (expiresAt.isEmpty()) null else ({ expiresAt = "" }),
         )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { Categories.suggestExpiry(PantryItems.parse(addedAt), shelfDays)?.let { expiresAt = it.toString() } },
+                enabled = shelfDays != null,
+                modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("itemsheet.suggest")
+                    .semantics { stateDescription = suggestHint },
+            ) { Text("Suggest", color = if (shelfDays != null) tokens.accent else tokens.text2) }
+            Text(
+                suggestHint, color = tokens.text2, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f).padding(start = 8.dp).testTag("itemsheet.suggestHint"),
+            )
+        }
         OutlinedTextField(
             value = note,
             onValueChange = { note = it },
