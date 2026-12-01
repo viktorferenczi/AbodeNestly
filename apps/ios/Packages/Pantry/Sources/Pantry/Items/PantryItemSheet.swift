@@ -3,8 +3,8 @@ import SwiftUI
 import Sync
 import UI
 
-/// DESIGN D2, PANT-02 and PANT-04 parts: name, unit, location, added, expiry, note, the low-stock threshold and the
-/// auto-add switch, with Delete on an existing item. Quantity is read-only text until PANT-03's stepper: there is no raw
+/// DESIGN D2, PANT-02, PANT-04 and PANT-08 parts: name, unit, location, category, added, expiry with Suggest, note, the
+/// low-stock threshold and the auto-add switch, with Delete on an existing item. Quantity is read-only text until PANT-03's stepper: there is no raw
 /// quantity field, and `quantity` is never written. States: `new`, `edit`, `low` (a banner at the top, judged on the
 /// stored row, not on what is being typed) and `expired` (an "Expired" line when the expiry is before today). The switch
 /// renders only when `shoppingOn`; hidden, the stored `auto_add` is left alone. `item` is the row as it was
@@ -19,6 +19,8 @@ struct PantryItemSheet: View {
         var name: String
         var unit: String
         var locationId: UUID?
+        /// A category deleted elsewhere stays chosen, marked "(deleted)", so an edit never silently clears it.
+        var categoryId: UUID?
         var added: Date
         var hasExpiry: Bool
         var expires: Date
@@ -38,6 +40,7 @@ struct PantryItemSheet: View {
             // A place that was deleted elsewhere is not offered, so the item reads "No location".
             let wanted = item == nil ? defaultLocationId : item?.locationId
             locationId = places.contains { $0.id == wanted } ? wanted : nil
+            categoryId = item?.categoryId
             added = item.flatMap { PantryItems.date($0.addedAt) } ?? start
             hasExpiry = item?.expiresAt != nil
             expires = item?.expiresAt.flatMap { PantryItems.date($0) } ?? start
@@ -63,13 +66,16 @@ struct PantryItemSheet: View {
             return PantryItemFields(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines), unit: trimmed(unit), locationId: place,
                 addedAt: PantryItems.iso(added), expiresAt: hasExpiry ? PantryItems.iso(expires) : nil, note: trimmed(note),
-                lowThreshold: threshold, autoAdd: autoAdd
+                lowThreshold: threshold, autoAdd: autoAdd,
+                categoryId: categoryId
             )
         }
     }
 
     let item: PantryItemRow?
     let locations: [LocationRow]
+    /// Every stored category, deleted ones included (an item may still name one); the picker offers the live ones.
+    let categories: [CategoryRow]
     let today: String
     /// The shopping module is on: the auto-add switch shows (DESIGN D2).
     let shoppingOn: Bool
@@ -82,13 +88,15 @@ struct PantryItemSheet: View {
     @State private var draft: Draft
 
     init(
-        item: PantryItemRow?, locations: [LocationRow], defaultLocationId: UUID?, today: String, shoppingOn: Bool = false,
+        item: PantryItemRow?, locations: [LocationRow], categories: [CategoryRow] = [], defaultLocationId: UUID?, today: String,
+        shoppingOn: Bool = false,
         draft: Draft? = nil, history: PantryHistoryModel? = nil,
         onSave: @escaping (PantryItemFields) async -> Bool, onDelete: (() -> Void)? = nil, onClose: @escaping () -> Void
     ) {
         let places = Locations.sorted(locations)
         self.item = item
         self.locations = places
+        self.categories = categories
         self.today = today
         self.shoppingOn = shoppingOn
         _draft = State(initialValue: draft ?? Draft(item: item, defaultLocationId: defaultLocationId, today: today, places: places))
@@ -102,6 +110,11 @@ struct PantryItemSheet: View {
 
     /// Low is judged on the row as the sheet opened, not on the unsaved form.
     private var lowBanner: String? { item.flatMap { PantryItems.lowBanner($0, shoppingOn: shoppingOn) } }
+
+    /// What Suggest adds to Added: the chosen category's shelf life, `nil` when there is none to use.
+    private var shelfDays: Int? { Categories.shelfDays(of: draft.categoryId, in: categories) }
+
+    private var suggestHint: String { Categories.suggestHint(of: draft.categoryId, in: categories) }
 
     private var noThreshold: Bool { draft.lowThreshold.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -152,12 +165,34 @@ struct PantryItemSheet: View {
                         Text("No location").tag(UUID?.none)
                     }
                     .accessibilityIdentifier("itemsheet.location")
+                    Picker("Category", selection: $draft.categoryId) {
+                        Text("No category").tag(UUID?.none)
+                        ForEach(Categories.rows(categories)) { category in Text(category.name).tag(UUID?.some(category.id)) }
+                        if let chosen = draft.categoryId, Categories.isOrphan(chosen, in: categories) {
+                            Text(Categories.orphanLabel(chosen, in: categories)).tag(UUID?.some(chosen))
+                        }
+                    }
+                    .accessibilityIdentifier("itemsheet.category")
                 }
                 Section {
                     DatePicker("Added", selection: $draft.added, displayedComponents: .date)
                         .accessibilityIdentifier("itemsheet.added")
                     Toggle("Expires", isOn: $draft.hasExpiry)
                         .accessibilityIdentifier("itemsheet.hasExpiry")
+                    HStack {
+                        Text(suggestHint)
+                            .font(.footnote)
+                            .foregroundStyle(Tokens.text2)
+                            .accessibilityHidden(true)
+                            .accessibilityIdentifier("itemsheet.suggestHint")
+                        Spacer()
+                        Button("Suggest") { suggestExpiry() }
+                            .buttonStyle(.borderless)
+                            .frame(minWidth: Tokens.minTouchTarget, minHeight: Tokens.minTouchTarget)
+                            .disabled(shelfDays == nil)
+                            .accessibilityHint(suggestHint)
+                            .accessibilityIdentifier("itemsheet.suggest")
+                    }
                     if draft.hasExpiry {
                         DatePicker("Expiry date", selection: $draft.expires, displayedComponents: .date)
                             .accessibilityIdentifier("itemsheet.expires")
@@ -272,6 +307,16 @@ struct PantryItemSheet: View {
         } header: {
             Text("History")
         }
+    }
+
+    /// Expires becomes Added plus the category's shelf days, in calendar days, and the switch turns on. Nothing changes
+    /// without a shelf life (the button is off then).
+    private func suggestExpiry() {
+        guard let next = Categories.suggestExpiry(added: PantryItems.iso(draft.added), shelfDays: shelfDays),
+            let date = PantryItems.date(next)
+        else { return }
+        draft.hasExpiry = true
+        draft.expires = date
     }
 
     /// Return and Save: a blank name shows its message instead of saving.

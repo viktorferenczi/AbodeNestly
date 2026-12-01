@@ -2,9 +2,11 @@ import SwiftUI
 import Sync
 import UI
 
-/// DESIGN D4, locations part (PANT-01). States: `defaults-only` (Fridge, Freezer, Pantry and a caption), `custom`,
-/// offline (a note; the screen works the same). "+" opens the new-location sheet, a row tap opens it to rename. There
-/// is no delete: items reference locations (PANT-02). Categories and conversions arrive with PANT-08 and PANT-13.
+/// DESIGN D4, locations (PANT-01) and categories (PANT-08). States: `defaults-only` (Fridge, Freezer, Pantry and a
+/// caption; the ten seeded categories and their own caption), `custom`, offline (a note; the screen works the same).
+/// "+" opens the new-location sheet, a row tap opens it to rename. There is no location delete: items reference
+/// locations (PANT-02). The Categories section's "+" and a category row tap open `CategorySheet`, which can also
+/// delete; it closes when a pull deletes the category being edited. Conversions arrive with PANT-13.
 public struct PantrySettingsView: View {
     private enum SheetMode: Identifiable {
         case new
@@ -18,9 +20,22 @@ public struct PantrySettingsView: View {
         }
     }
 
+    private enum CategorySheetMode: Identifiable {
+        case new
+        case edit(CategoryRow)
+
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .edit(let row): row.id.uuidString
+            }
+        }
+    }
+
     @Bindable private var model: PantrySettingsModel
     private let isOnline: Bool
     @State private var sheet: SheetMode?
+    @State private var categorySheet: CategorySheetMode?
 
     public init(model: PantrySettingsModel, isOnline: Bool) {
         self.model = model
@@ -105,8 +120,78 @@ public struct PantrySettingsView: View {
                         .accessibilityIdentifier("pantrysettings.caption")
                 }
             }
+            categories
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .sheet(item: $categorySheet) { mode in
+            switch mode {
+            case .new:
+                CategorySheet(categories: model.storedCategories) { name, days in
+                    guard await model.createCategory(name: name, shelfDays: days) != nil else { return false }
+                    categorySheet = nil
+                    return true
+                } onClose: {
+                    categorySheet = nil
+                }
+            case .edit(let row):
+                CategorySheet(
+                    categories: model.storedCategories, editing: row,
+                    onSave: { name, days in
+                        guard await model.updateCategory(id: row.id, name: name, shelfDays: days) else { return false }
+                        categorySheet = nil
+                        return true
+                    },
+                    onDelete: {
+                        guard await model.deleteCategory(id: row.id) else { return false }
+                        categorySheet = nil
+                        return true
+                    },
+                    onClose: { categorySheet = nil }
+                )
+            }
+        }
+        // The category was deleted elsewhere (a pull) while its sheet was open: drop the sheet so Save cannot patch a dead row.
+        .onChange(of: model.storedCategories) { _, rows in
+            if case .edit(let row)? = categorySheet, !rows.contains(where: { $0.id == row.id && !$0.isDeleted }) {
+                categorySheet = nil
+            }
+        }
+    }
+
+    private var categories: some View {
+        Section {
+            ForEach(model.categoryRows) { row in
+                Button { categorySheet = .edit(row) } label: {
+                    HStack {
+                        Text(row.name).foregroundStyle(Tokens.text)
+                        Spacer()
+                        Text(Categories.shelfLabel(row.defaultShelfDays))
+                            .font(.footnote)
+                            .foregroundStyle(Tokens.text2)
+                            .accessibilityIdentifier("pantrysettings.category.shelf")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("pantrysettings.category")
+            }
+        } header: {
+            HStack {
+                Text("Categories")
+                Spacer()
+                Button { categorySheet = .new } label: {
+                    Image(systemName: "plus")
+                        .frame(minWidth: Tokens.minTouchTarget, minHeight: Tokens.minTouchTarget)
+                }
+                .accessibilityLabel("Add category")
+                .accessibilityIdentifier("pantrysettings.addCategory")
+            }
+        } footer: {
+            if model.categoriesDefaultsOnly {
+                Text(Categories.defaultsCaption)
+                    .accessibilityIdentifier("pantrysettings.categoriesCaption")
+            }
+        }
     }
 }

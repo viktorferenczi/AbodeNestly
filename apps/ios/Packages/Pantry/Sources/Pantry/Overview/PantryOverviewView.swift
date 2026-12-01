@@ -86,7 +86,8 @@ struct PantryOverviewContent: View {
             switch state {
             case .new(let locationId):
                 PantryItemSheet(
-                    item: nil, locations: model.locationRows, defaultLocationId: locationId, today: model.today, shoppingOn: shoppingOn,
+                    item: nil, locations: model.locationRows, categories: model.categories, defaultLocationId: locationId,
+                    today: model.today, shoppingOn: shoppingOn,
                     onSave: { fields in
                         guard await model.create(fields) else { return false }
                         model.closeSheet()
@@ -96,7 +97,8 @@ struct PantryOverviewContent: View {
                 )
             case .edit(let snapshot):
                 PantryItemSheet(
-                    item: snapshot, locations: model.locationRows, defaultLocationId: nil, today: model.today, shoppingOn: shoppingOn,
+                    item: snapshot, locations: model.locationRows, categories: model.categories, defaultLocationId: nil,
+                    today: model.today, shoppingOn: shoppingOn,
                     history: model.historyModel(for: snapshot),
                     onSave: { fields in
                         guard await model.save(snapshot, fields) else { return false }

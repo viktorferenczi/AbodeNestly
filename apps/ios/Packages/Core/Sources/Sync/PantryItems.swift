@@ -2,12 +2,14 @@ import Contract
 import Foundation
 import GRDB
 
-/// A live `pantry_item` row as D1 and D2 read it (PANT-02, PANT-04). Category, barcode and photo arrive with PANT-08,
-/// -09 and -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns.
+/// A live `pantry_item` row as D1 and D2 read it (PANT-02, PANT-04). Barcode and photo arrive with PANT-09
+/// and -10. Dates are `YYYY-MM-DD` text, as the server's `date` columns.
 public struct PantryItemRow: Sendable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
     public var locationId: UUID?
+    /// The item's category (PANT-08); it may name one that was deleted elsewhere.
+    public var categoryId: UUID?
     /// Read-only here: only a movement or delta changes it (SPEC §5).
     public var quantity: Double
     public var unit: String?
@@ -22,11 +24,13 @@ public struct PantryItemRow: Sendable, Equatable, Identifiable {
 
     public init(
         id: UUID, name: String, locationId: UUID? = nil, quantity: Double = 1, unit: String? = nil, addedAt: String = "",
-        expiresAt: String? = nil, note: String? = nil, lowThreshold: Double? = nil, autoAdd: Bool = true
+        expiresAt: String? = nil, note: String? = nil, lowThreshold: Double? = nil, autoAdd: Bool = true,
+        categoryId: UUID? = nil
     ) {
         self.id = id
         self.name = name
         self.locationId = locationId
+        self.categoryId = categoryId
         self.quantity = quantity
         self.unit = unit
         self.addedAt = addedAt
@@ -48,11 +52,14 @@ public struct PantryItemFields: Sendable, Equatable {
     /// `nil` is no threshold.
     public var lowThreshold: Double?
     public var autoAdd: Bool
+    /// `nil` is no category (PANT-08).
+    public var categoryId: UUID?
 
     public init(
         name: String, unit: String?, locationId: UUID?, addedAt: String, expiresAt: String?, note: String?,
-        lowThreshold: Double? = nil, autoAdd: Bool = true
+        lowThreshold: Double? = nil, autoAdd: Bool = true, categoryId: UUID? = nil
     ) {
+        self.categoryId = categoryId
         self.name = name
         self.unit = unit
         self.locationId = locationId
@@ -74,12 +81,13 @@ extension HouseholdDatabase {
             try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, name, location_id, quantity, unit, added_at, expires_at, note, low_threshold, auto_add FROM pantry_item
+                SELECT id, name, location_id, category_id, quantity, unit, added_at, expires_at, note, low_threshold, auto_add FROM pantry_item
                 WHERE household_id = ? AND deleted_at IS NULL
                 """,
                 arguments: [key]
             ).compactMap { row -> PantryItemRow? in
                 let location: String? = row["location_id"]
+                let category: String? = row["category_id"]
                 let quantity: Double? = row["quantity"]
                 let unit: String? = row["unit"]
                 let added: String? = row["added_at"]
@@ -89,10 +97,12 @@ extension HouseholdDatabase {
                 let autoAdd: Bool? = row["auto_add"]
                 let name: String = row["name"]
                 let locationId: UUID? = location.flatMap { UUID(uuidString: $0) }
+                let categoryId: UUID? = category.flatMap { UUID(uuidString: $0) }
                 guard let id = UUID(uuidString: row["id"]) else { return nil }
                 return PantryItemRow(
                     id: id, name: name, locationId: locationId, quantity: quantity ?? 1, unit: unit, addedAt: added ?? "",
-                    expiresAt: expires, note: note, lowThreshold: threshold, autoAdd: autoAdd ?? true
+                    expiresAt: expires, note: note, lowThreshold: threshold, autoAdd: autoAdd ?? true,
+                    categoryId: categoryId
                 )
             }
         }
@@ -122,7 +132,7 @@ extension HouseholdDatabase {
                 "name": .string(fields.name.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "unit": Self.json(fields.unit), "location_id": Self.json(fields.locationId?.uuidString.lowercased()),
                 "added_at": .string(fields.addedAt), "expires_at": Self.json(fields.expiresAt), "note": Self.json(fields.note),
-                "category_id": .null, "low_threshold": threshold,
+                "category_id": Self.json(fields.categoryId?.uuidString.lowercased()), "low_threshold": threshold,
                 "auto_add": .bool(fields.autoAdd), "barcode": .null, "deleted_at": .null,
                 "created_at": .string(stamp), "updated_at": .string(stamp), "sync_seq": .int(0),
             ],

@@ -258,6 +258,7 @@ public enum PantryItems {
         if fields.name != before.name { changed["name"] = .string(fields.name) }
         if fields.unit != before.unit { changed["unit"] = text(fields.unit) }
         if fields.locationId != before.locationId { changed["location_id"] = text(fields.locationId?.uuidString.lowercased()) }
+        if fields.categoryId != before.categoryId { changed["category_id"] = text(fields.categoryId?.uuidString.lowercased()) }
         if fields.addedAt != before.addedAt { changed["added_at"] = .string(fields.addedAt) }
         if fields.expiresAt != before.expiresAt { changed["expires_at"] = text(fields.expiresAt) }
         if fields.note != before.note { changed["note"] = text(fields.note) }
