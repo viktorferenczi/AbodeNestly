@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,9 +102,21 @@ fun PantryOverviewScreen(
     onOpenEatSoon: () -> Unit = {},
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
+    people: PantryPeople = PantryPeople(),
 ) {
     PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange) { sheet, places, today, onSave, onDelete, onClose, shopping ->
-        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping)
+        // D2's History (PANT-07) follows the open item's movements; a new item has none.
+        val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history)
+    }
+}
+
+/** The History state of [item] for the sheet, or null until the first read comes back. */
+@Composable
+private fun rememberHistory(viewModel: PantryViewModel, item: PantryItemRecord, people: PantryPeople): HistoryState? {
+    val source by remember(viewModel, item.id) { viewModel.history(item.id) }.collectAsState(null)
+    return remember(source, people, item.unit) {
+        source?.let { HistoryState(PantryHistory.rows(it.pulled, it.queued, people.meId, people.names), item.unit) }
     }
 }
 

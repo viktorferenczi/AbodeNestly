@@ -3,6 +3,7 @@ package com.abodenestly.pantry
 import androidx.lifecycle.ViewModel
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
+import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
@@ -85,12 +86,12 @@ data class PantryUiState(
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
 }
 
+private data class Controls(val waiting: Waiting, val sheet: ItemSheetState?, val query: String)
+
 /**
  * Deletes waiting out their window, those whose write has begun (no toast and no Undo, row still hidden), and those
  * [settling]: written, but the item read has not re-emitted without the row yet, so the row stays hidden until it does.
  */
-private data class Controls(val waiting: Waiting, val sheet: ItemSheetState?, val query: String)
-
 private data class Waiting(
     val pending: List<PendingItemDelete> = emptyList(),
     val writing: Set<String> = emptySet(),
@@ -174,6 +175,9 @@ class PantryViewModel(
             }
         }
     }
+
+    /** D2's History for [itemId] (PANT-07): the local movements and queued deltas, from the local database only, so it reads offline. */
+    fun history(itemId: String): Flow<PantryHistorySource> = database.pantryHistory(householdId, itemId)
 
     private val controls = combine(waiting, sheet, queryFlow) { w, s, q -> Controls(w, s, q) }
 
