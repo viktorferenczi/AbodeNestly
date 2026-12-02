@@ -212,10 +212,15 @@ private struct SignedInView: View {
         let sync = environment.sync
         let env = environment
         // SHOP-10, PANT-09: queued barcode lookups are drained on household open, on reconnect and after each sync run.
-        let household = session.household?.moduleShopping == true || session.household?.modulePantry == true ? session.currentHouseholdId : nil
+        // Only the tables of modules that are on: a write for a module that is off would be rejected (X7).
+        let tables = Set<String>([
+            session.household?.moduleShopping == true ? "list_item" : nil,
+            session.household?.modulePantry == true ? "pantry_item" : nil,
+        ].compactMap { $0 })
+        let household = tables.isEmpty ? nil : session.currentHouseholdId
         Task {
             await sync.kick()
-            if let household { await drainBarcodeLookups(environment: env, householdId: household) }
+            if let household { await drainBarcodeLookups(environment: env, householdId: household, tables: tables) }
         }
     }
 
@@ -527,7 +532,7 @@ private struct PantryScreen: View {
             // A sync run that ended also resolves the lookups queued while offline (PANT-09).
             kick: {
                 await sync.kick()
-                await drainBarcodeLookups(environment: environment, householdId: householdId)
+                await drainBarcodeLookups(environment: environment, householdId: householdId, tables: ["pantry_item"])
             },
             // D2 History names who made a movement from the last members list read (PANT-07); "You" is the signed-in user.
             people: {
@@ -591,7 +596,7 @@ private struct ListDetailScreen: View {
             // A sync run that ended also resolves the lookups queued while offline (SHOP-10).
             kick: {
                 await sync.kick()
-                await drainBarcodeLookups(environment: environment, householdId: householdId)
+                await drainBarcodeLookups(environment: environment, householdId: householdId, tables: ["list_item"])
             }
         ))
     }
@@ -637,13 +642,13 @@ private func stopResult(_ api: any ApiService, listId: UUID) async -> Result<Voi
 
 /// Resolves the barcode lookups queued while offline for the open household (SHOP-10). A rename it makes is pushed by
 /// the kick it asks for, which does not drain again.
-private func drainBarcodeLookups(environment: AppEnvironment, householdId: UUID) async {
+private func drainBarcodeLookups(environment: AppEnvironment, householdId: UUID, tables: Set<String>) async {
     let api = environment.api
     let network = environment.network
     let sync = environment.sync
     try? await BarcodeLookupDrainer.shared.drain(BarcodeLookupDrainer.Request(
         database: environment.database, householdId: householdId, lookup: { await api.product(barcode: $0) },
-        isOnline: { network.isOnline }, onRenamed: { await sync.kick() }
+        isOnline: { network.isOnline }, tables: tables, onRenamed: { await sync.kick() }
     ))
 }
 

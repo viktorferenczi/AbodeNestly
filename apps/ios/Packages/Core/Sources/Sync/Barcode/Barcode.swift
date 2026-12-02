@@ -150,12 +150,16 @@ public actor BarcodeLookupDrainer {
         let lookup: @Sendable (String) async -> ProductLookupResult
         let isOnline: @MainActor @Sendable () -> Bool
         let store: BarcodeStore
+        /// The tables whose queued lookups may be resolved now: a module that is off (X7) must not get a write, which the
+        /// server would reject. Entries for other tables stay queued.
+        let tables: Set<String>
         /// Called after a pass renamed at least one item, so the change is pushed.
         let onRenamed: @Sendable () async -> Void
 
         public init(
             database: HouseholdDatabase, householdId: UUID, lookup: @escaping @Sendable (String) async -> ProductLookupResult,
             isOnline: @escaping @MainActor @Sendable () -> Bool, store: BarcodeStore = BarcodeStore(),
+            tables: Set<String> = ["list_item", "pantry_item"],
             onRenamed: @escaping @Sendable () async -> Void = {}
         ) {
             self.database = database
@@ -163,6 +167,7 @@ public actor BarcodeLookupDrainer {
             self.lookup = lookup
             self.isOnline = isOnline
             self.store = store
+            self.tables = tables
             self.onRenamed = onRenamed
         }
     }
@@ -205,7 +210,9 @@ public actor BarcodeLookupDrainer {
         guard await request.isOnline() else { return failedNow }
         guard await request.database.current == request.householdId else { throw BarcodeDrainError.householdClosed }
         var renamed = false
-        let mine = request.store.pending().filter { $0.householdId == request.householdId && !skip.contains($0.itemId) }
+        let mine = request.store.pending().filter {
+            $0.householdId == request.householdId && !skip.contains($0.itemId) && request.tables.contains($0.table ?? "list_item")
+        }
         for entry in mine {
             let result = await request.lookup(entry.code)
             // Keep the entry only for failures that can pass; anything else would be retried forever.

@@ -152,6 +152,26 @@ struct PantryBarcodeTests {
         #expect(h.store.pending().isEmpty)
     }
 
+    @Test("PANT-09: a drain skips the tables of modules that are off and keeps their entries queued")
+    func drainSkipsOffModules() async throws {
+        let h = try await PantryBarcodeHarness(online: false)
+        await h.model.handle(code)
+        await h.pantry.settle { h.pantry.items.stored.count == 1 }
+        let outboxBefore = try await h.queued().count
+        let looked = KickCounter()
+        try await BarcodeLookupDrainer().drain(BarcodeLookupDrainer.Request(
+            database: h.pantry.db, householdId: h.pantry.household, lookup: { _ in
+                await looked.add()
+                return .found(barcodeProduct(code))
+            },
+            isOnline: { true }, store: h.store, tables: ["list_item"]
+        ))
+        #expect(await looked.count == 0)
+        #expect(h.store.pending().count == 1)
+        #expect(h.pantry.items.stored.first?.name == code)
+        #expect(try await h.queued().count == outboxBefore)
+    }
+
     @Test("PANT-09: a queued lookup stored by SHOP-10 (no table) still decodes and means list_item")
     func legacyEntry() throws {
         let json = #"[{"householdId":"\#(UUID().uuidString)","itemId":"\#(UUID().uuidString)","code":"3017620422003"}]"#

@@ -45,10 +45,10 @@ struct PantryBarcodeViewTests {
     func notFoundThroughTheView() async throws {
         let h = try await PantryBarcodeHarness(results: [.notFound])
         await h.model.handle("12345678")
-        let view = try BarcodeScannerView(model: h.model, onClose: {}).inspect()
-        _ = try view.find(viewWithAccessibilityIdentifier: "barcode.name.field")
+        _ = try BarcodeScannerView(model: h.model, onClose: {}).inspect().find(viewWithAccessibilityIdentifier: "barcode.name.field")
         h.model.name = "Oat bar"
-        try view.find(viewWithAccessibilityIdentifier: "barcode.add").button().tap()
+        // Inspect again: the Add button is disabled in a snapshot taken while the name was empty.
+        try BarcodeScannerView(model: h.model, onClose: {}).inspect().find(viewWithAccessibilityIdentifier: "barcode.add").button().tap()
         await h.pantry.settle { h.pantry.items.stored.count == 1 }
         #expect(h.pantry.items.stored.map(\.name) == ["Oat bar"])
     }
