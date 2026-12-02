@@ -97,7 +97,7 @@ class PantryBarcodeOfflineTest {
         )
         scope.launch { vm.state.collect { } }
         awaitUntil { vm.state.value.loaded && vm.state.value.rows.size == 3 }
-        val model = vm.makeScanner(null, FakeScannerDevice(), lookup, store, scope)
+        val model = vm.makeScanner({ null }, FakeScannerDevice(), lookup, store, scope)
 
         // Manual entry: the lookup throws, so the code is the name and the lookup waits.
         model.setCode("3017620422003")

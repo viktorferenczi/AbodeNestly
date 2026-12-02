@@ -46,9 +46,9 @@ fun rememberScannerSetup(lookup: suspend (String) -> ProductLookupResult): Scann
 /**
  * SHOP-10, PANT-09: resolves the barcode lookups queued while offline. Mount it only while Shopping or Pantry is on, with the
  * open household, and [tables] naming the modules that are on. It drains when the household opens, when the network comes back and after every sync run, so a queued
- * lookup whose `list_item` rename needs a push is sent by the kick that [DrainRequest.onRenamed] asks for. That kick runs a
+ * lookup whose rename (of a `list_item` or a `pantry_item`) needs a push is sent by the kick that [DrainRequest.onRenamed] asks for. That kick runs a
  * sync, which drains again; the second drain finds nothing new to rename, so it stops there.
- * [householdId] null (no household, or Shopping off) drains nothing.
+ * [householdId] null (no household) or empty [tables] (Shopping and Pantry both off) drains nothing.
  */
 @Composable
 fun BarcodeDrainEffect(

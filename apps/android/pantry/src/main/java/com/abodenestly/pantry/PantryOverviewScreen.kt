@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -171,7 +172,9 @@ internal fun PantryOverviewHost(
     if (scanning && scanner != null) {
         val device = scanner.device()
         val scannerScope = rememberCoroutineScope()
-        val model = remember { viewModel.makeScanner(selected, device, scanner.lookup, scanner.store, scannerScope) }
+        // The scanner outlives recompositions, so it reads the place when an item is added, not when it opened (the rows may still have been loading).
+        val latestSelected by rememberUpdatedState(selected)
+        val model = remember { viewModel.makeScanner({ latestSelected }, device, scanner.lookup, scanner.store, scannerScope) }
         BarcodeScannerDialog(model, device, scanner.images, onClose = { scanning = false })
     }
     ui.sheet?.let { open ->

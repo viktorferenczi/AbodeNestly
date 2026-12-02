@@ -405,24 +405,28 @@ class PantryViewModel(
      */
     suspend fun addScanned(name: String, barcode: String?, locationId: String?, beforeKick: (String) -> Unit = {}): String? {
         val rows = state.value.rows
-        val draft = ItemDraft(name = name, locationId = locationId ?: rows.firstOrNull()?.id)
+        // A place that was deleted meanwhile (or none chosen) falls back to the first one, as "+" does.
+        val draft = ItemDraft(name = name, locationId = locationId?.takeIf { id -> rows.any { it.id == id } } ?: rows.firstOrNull()?.id)
         if (PantryItems.validate(draft.name) != null) return null
         if (!busy.compareAndSet(false, true)) return null
         try {
             val id = newId()
             val fields = PantryItems.fields(draft, rows, today())
-            if (!write { database.createPantryItem(householdId, fields, now(), id, barcode) }) return null
-            beforeKick(id)
-            kick()
-            return id
+            // Closing the scanner mid-add must not leave a stored row without its queued lookup, so the row, the hook and the kick all finish.
+            return withContext(NonCancellable) {
+                if (!write { database.createPantryItem(householdId, fields, now(), id, barcode) }) return@withContext null
+                beforeKick(id)
+                kick()
+                id
+            }
         } finally {
             busy.set(false)
         }
     }
 
-    /** The scanner for the place [selected] (null is All, the first place): its adds go through [addScanned]; offline is read from this screen's connectivity. */
+    /** The scanner for the place [selected] reads when an item is added (null is All, the first place): its adds go through [addScanned]; offline is read from this screen's connectivity. */
     fun makeScanner(
-        selected: String?,
+        selected: () -> String?,
         device: ScannerDevice,
         lookup: suspend (String) -> ProductLookupResult,
         store: BarcodeStore,
@@ -433,7 +437,7 @@ class PantryViewModel(
         lookup = lookup,
         isOnline = { state.value.online },
         store = store,
-        add = { name, barcode, beforeKick -> addScanned(name, barcode, selected, beforeKick) },
+        add = { name, barcode, beforeKick -> addScanned(name, barcode, selected(), beforeKick) },
         scope = scannerScope,
         pendingTable = PendingLookup.PANTRY_ITEM,
     )

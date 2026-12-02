@@ -73,7 +73,7 @@ class PantryBarcodeTest {
     }
 
     private fun scanner(selected: String? = null, lookup: suspend (String) -> ProductLookupResult = { ProductLookupResult.NotFound }): BarcodeScannerModel =
-        vm.makeScanner(selected, FakeScannerDevice(), lookup, store, scope)
+        vm.makeScanner({ selected }, FakeScannerDevice(), lookup, store, scope)
 
     private fun sentItems() = runBlocking {
         registry.outboxForTesting().filter { it.tableName == "pantry_item" }.map { Json.parseToJsonElement(it.data).jsonObject }
@@ -111,6 +111,24 @@ class PantryBarcodeTest {
         assertTrue(model.addFound())
 
         awaitUntil { vm.state.value.items.map { it.locationId } == listOf("l2") }
+    }
+
+    @Test
+    fun `PANT-09 a selected place that no longer exists falls back to the first place, and the scanner reads the place when it adds`() = runBlocking<Unit> {
+        open()
+        var selected: String? = "gone"
+        val model = vm.makeScanner({ selected }, FakeScannerDevice(), { ProductLookupResult.Found(nutella()) }, store, scope)
+
+        model.handle("3017620422003")
+        selected = "l3"
+        assertTrue(model.addFound())
+        awaitUntil { vm.state.value.items.map { it.locationId } == listOf("l3") }
+
+        selected = "gone"
+        model.scanAgain()
+        model.handle("3017620422003")
+        assertTrue(model.addFound())
+        awaitUntil { vm.state.value.items.map { it.locationId }.sortedBy { it } == listOf("l1", "l3") }
     }
 
     @Test
