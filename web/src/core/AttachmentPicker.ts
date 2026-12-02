@@ -1,13 +1,15 @@
 import type { Attachment, AttachmentEntity } from '@abodenestly/contract';
 import type { ApiClient, ApiFailure, UploadFn } from './api/apiClient.ts';
+import type { AuthClient } from './auth/authClient.ts';
 import type { AttachmentOutboxRow, HouseholdDb } from '../sync/db.ts';
 
 // Mirrors the API's limits (POST /attachments/sign); the server stays the authority.
 export const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
-export function isAllowedFile(file: { type: string; size: number }): boolean {
-  return ALLOWED_MIMES.includes(file.type.toLowerCase()) && file.size > 0 && file.size <= MAX_ATTACHMENT_BYTES;
+export function isAllowedFile(file: { type: string; size: number }, photoOnly = false): boolean {
+  const mime = file.type.toLowerCase();
+  return ALLOWED_MIMES.includes(mime) && (!photoOnly || mime.startsWith('image/')) && file.size > 0 && file.size <= MAX_ATTACHMENT_BYTES;
 }
 
 export type AttachmentDeps = {
@@ -18,6 +20,11 @@ export type AttachmentDeps = {
   userId: string | null;
   newId: () => string;
   now?: () => Date;
+  /**
+   * True while the entity's own row still waits in the sync outbox (it was created offline and has not reached the
+   * server yet). The server signs only for a row it has, so such a pick stays queued instead of failing with 403.
+   */
+  entityPending?: (entity: AttachmentEntity, entityId: string) => Promise<boolean>;
 };
 
 export type PickInput = {
@@ -95,7 +102,7 @@ export async function pickAttachment(deps: AttachmentDeps, input: PickInput): Pr
     size: input.file.size,
     bytes: await readBytes(input.file),
   };
-  if (!deps.online()) {
+  if (!deps.online() || (await deps.entityPending?.(input.entity, input.entityId))) {
     await enqueue(deps, upload);
     return { status: 'queued' };
   }
@@ -113,6 +120,8 @@ export async function drainAttachmentOutbox(deps: AttachmentDeps): Promise<Drain
   let firstError: DrainOutcome | null = null;
   for (const next of await deps.db.attachment_outbox.orderBy('created_at').toArray()) {
     if (!deps.online()) return { status: 'offline' };
+    // Its item has not been pushed yet: leave the pick queued; the control drains again once the sync outbox is clear.
+    if (await deps.entityPending?.(next.entity, next.entity_id)) continue;
     const result = await signAndUpload(deps, next);
     if (result.status === 'network') return { status: 'offline' };
     if (result.status === 'error') {
@@ -125,4 +134,20 @@ export async function drainAttachmentOutbox(deps: AttachmentDeps): Promise<Drain
     uploaded += 1;
   }
   return firstError ?? { status: 'done', uploaded };
+}
+
+/**
+ * PANT-10: soft-deletes an uploaded attachment. The server row goes first (it needs a network); only then is the local row
+ * marked, so a failed delete leaves the photo showing and the person can retry. The next pull brings the same `deleted_at`.
+ */
+export async function removeAttachment(
+  deps: Pick<AttachmentDeps, 'db' | 'now'>,
+  client: Pick<AuthClient, 'deleteAttachment'>,
+  id: string,
+): Promise<{ ok: boolean }> {
+  const stamp = (deps.now?.() ?? new Date()).toISOString();
+  const result = await client.deleteAttachment(id, stamp);
+  if (!result.ok) return { ok: false };
+  await deps.db.attachment.update(id, { deleted_at: stamp, updated_at: stamp });
+  return { ok: true };
 }

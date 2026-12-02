@@ -17,6 +17,9 @@ export class FakeAuthClient implements AuthClient {
   uploadCalls: Array<{ path: string; file: File }> = [];
   avatarUrlCalls: string[] = [];
   attachmentUrlCalls: string[] = [];
+  /** PANT-10: the ids passed to `deleteAttachment`, and the failure to answer with (null: success). */
+  deleteAttachmentCalls: Array<{ id: string; deletedAt: string }> = [];
+  deleteAttachmentError: AuthError | null = null;
   updateError: AuthError | null = null;
   uploadError: AuthError | null = null;
   /** Set to a pending promise to hold `uploadAvatar` in flight; resolve it to let the upload finish. */
@@ -85,5 +88,11 @@ export class FakeAuthClient implements AuthClient {
   attachmentUrl(path: string): Promise<string | null> {
     this.attachmentUrlCalls.push(path);
     return Promise.resolve(`https://signed.test/${path}`);
+  }
+
+  deleteAttachment(id: string, deletedAt: string): Promise<Result<void>> {
+    this.deleteAttachmentCalls.push({ id, deletedAt });
+    if (this.deleteAttachmentError) return Promise.resolve({ ok: false, error: this.deleteAttachmentError });
+    return Promise.resolve({ ok: true, value: undefined });
   }
 }

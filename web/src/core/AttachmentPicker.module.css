@@ -59,3 +59,10 @@
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
