@@ -121,8 +121,9 @@ struct PantryOverviewContent: View {
             }
         }
         .toolbar {
-            if let makeScanner {
-                ToolbarItem(placement: .topBarTrailing) {
+            // The condition sits inside the item (not around it) so a component test can see through it.
+            ToolbarItem(placement: .topBarTrailing) {
+                if let makeScanner {
                     Button { scanner = makeScanner(selected) } label: { Image(systemName: "barcode.viewfinder") }
                         .accessibilityLabel("Scan barcode")
                         .accessibilityIdentifier("pantry.scan")
