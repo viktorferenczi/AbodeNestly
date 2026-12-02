@@ -552,11 +552,6 @@ private struct PantryScreen: View {
             PantryOverviewView(
                 model: items, isOnline: environment.network.isOnline, shoppingOn: shoppingOn,
                 onOpenSettings: { path.append(.settings) }, onOpenEatSoon: { path.append(.eatSoon) },
-                photo: { [environment, householdId, userId] item in
-                    AnyView(PantryPhotoHost(
-                        item: item, householdId: householdId, userId: userId, environment: environment
-                    ))
-                },
                 makeScanner: { [items, environment] selected in
                     let api = environment.api
                     let network = environment.network
@@ -564,6 +559,11 @@ private struct PantryScreen: View {
                         selected: selected, device: AVScannerDevice(), lookup: { await api.product(barcode: $0) },
                         isOnline: { network.isOnline }
                     )
+                },
+                photo: { [environment, householdId, userId] item in
+                    AnyView(PantryPhotoHost(
+                        item: item, householdId: householdId, userId: userId, environment: environment
+                    ))
                 }
             )
             .navigationDestination(for: PantryRoute.self) { route in
