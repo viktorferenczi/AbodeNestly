@@ -17,7 +17,8 @@ private func sheet(item: PantryItemRow?, photo: ((PantryItemRow) -> AnyView)?) -
     )
 }
 
-private let stub: (PantryItemRow) -> AnyView = { _ in AnyView(Text("photo area").accessibilityIdentifier("photo.stub")) }
+@MainActor
+private func stub(_ item: PantryItemRow) -> AnyView { AnyView(Text("photo area").accessibilityIdentifier("photo.stub")) }
 
 @MainActor
 private func has(_ view: InspectableView<ViewType.View<PantryItemSheet>>, _ id: String) -> Bool {
@@ -30,10 +31,10 @@ struct ItemPhotoViewTests {
     @Test("PANT-10: edit hosts the photo control, new shows the hint and no control")
     func editAndNew() throws {
         let milk = PantryItemRow(id: UUID(), name: "Milk", addedAt: today)
-        let edit = try sheet(item: milk, photo: stub).inspect()
+        let edit = try sheet(item: milk, photo: stub(_:)).inspect()
         #expect(has(edit, "photo.stub") && !has(edit, "photo.hint"))
 
-        let new = try sheet(item: nil, photo: stub).inspect()
+        let new = try sheet(item: nil, photo: stub(_:)).inspect()
         #expect(try new.find(viewWithAccessibilityIdentifier: "photo.hint").text().string() == "Save the item to add a photo")
         #expect(!has(new, "photo.stub"))
     }
