@@ -1,11 +1,14 @@
 import type { ListItem, Product } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeApiClient } from '../core/api/FakeApiClient.ts';
-import { openHouseholdDb } from '../sync/db.ts';
+import { FakeApiClient } from '../api/FakeApiClient.ts';
+import { openHouseholdDb } from '../../sync/db.ts';
+import { addItem } from '../../shopping/QuickAdd.ts';
 import { addNamed, addOffline, addProduct, cacheName, cachedName, drainLookups, isValidCode, lookup, NAMES_CAP, pendingLookups } from './Barcode.ts';
 
-const input = { householdId: 'h1', listId: 'l1', userId: 'u1' };
+type Db = Awaited<ReturnType<typeof openHouseholdDb>>;
+// The shopping module's store, as QuickAdd hands it to the scanner.
+const listAdd = (db: Db, householdId = 'h1') => (row: { name: string; barcode?: string }) => addItem(db, {}, { householdId, listId: 'l1', userId: 'u1', ...row });
 const nutella: Product = { barcode: '3017620422003', name: 'Nutella', brand: 'Ferrero', category: null, image_url: null, default_unit: null };
 
 beforeEach(async () => {
@@ -71,7 +74,7 @@ describe('SHOP-10: manual-name cache', () => {
 describe('SHOP-10: adding', () => {
   it('a found product is added with its name and barcode', async () => {
     const db = await openHouseholdDb('h1');
-    await addProduct(db, {}, input, nutella);
+    await addProduct(listAdd(db), nutella);
     expect(await db.list_item.toArray()).toEqual([expect.objectContaining({ name: 'Nutella', barcode: '3017620422003' })]);
     expect(await db.outbox.count()).toBe(1);
     await db.close();
@@ -79,7 +82,7 @@ describe('SHOP-10: adding', () => {
 
   it('a not-found name is added with no barcode (foreign key) and remembered', async () => {
     const db = await openHouseholdDb('h1');
-    await addNamed(db, {}, input, '12345678', '  Oat bar ');
+    await addNamed(listAdd(db), '12345678', '  Oat bar ');
     const [row] = await db.list_item.toArray();
     expect(row).toMatchObject({ name: 'Oat bar', barcode: null });
     expect(cachedName('12345678')).toBe('Oat bar');
@@ -88,7 +91,7 @@ describe('SHOP-10: adding', () => {
 
   it('AC4: offline uses the code as the name, sets no barcode and queues one lookup', async () => {
     const db = await openHouseholdDb('h1');
-    const id = await addOffline(db, {}, input, '4006381333931');
+    const id = await addOffline(listAdd(db), 'list_item', 'h1', '4006381333931');
     expect(await db.list_item.get(id)).toMatchObject({ name: '4006381333931', barcode: null });
     expect(await db.outbox.count()).toBe(1);
     expect(pendingLookups()).toEqual([{ householdId: 'h1', itemId: id, code: '4006381333931' }]);
@@ -117,7 +120,7 @@ describe('SHOP-10: lookup', () => {
 describe('SHOP-10: drainLookups', () => {
   async function setup() {
     const db = await openHouseholdDb('h1');
-    const id = await addOffline(db, {}, input, '3017620422003');
+    const id = await addOffline(listAdd(db), 'list_item', 'h1', '3017620422003');
     await db.outbox.clear();
     return { db, id, api: new FakeApiClient() };
   }
@@ -189,7 +192,7 @@ describe('SHOP-10: drainLookups', () => {
     api.pending = true;
     const first = drainLookups(db, {}, api, 'h1');
     await vi.waitFor(() => expect(api.getProductCalls).toEqual(['3017620422003']));
-    const id2 = await addOffline(db, {}, input, other); // queued while the pass is waiting on the network
+    const id2 = await addOffline(listAdd(db), 'list_item', 'h1', other); // queued while the pass is waiting on the network
     await drainLookups(db, {}, api, 'h1'); // returns at once, flags a follow-up
     api.resolvePending();
     await vi.waitFor(() => expect(api.getProductCalls).toEqual(['3017620422003', other]));
@@ -204,7 +207,7 @@ describe('SHOP-10: drainLookups', () => {
   it('a request for another household made during a pass that then throws still runs with its own db', async () => {
     const { db, id, api } = await setup();
     const db2 = await openHouseholdDb('h2');
-    const id2 = await addOffline(db2, {}, { ...input, householdId: 'h2' }, '4006381333931');
+    const id2 = await addOffline(listAdd(db2, 'h2'), 'list_item', 'h2', '4006381333931');
     api.getProductResult = (code) => ({ ok: true, value: { ...nutella, barcode: code, name: code === '4006381333931' ? 'Pasta' : 'Nutella' } });
     api.pending = true;
     const first = drainLookups(db, {}, api, 'h1');

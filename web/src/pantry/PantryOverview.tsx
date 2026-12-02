@@ -10,11 +10,13 @@ import { SearchField } from '../ui/SearchField.tsx';
 import { UndoToast } from '../ui/UndoToast.tsx';
 import { useDebounced } from '../ui/useDebounced.ts';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
-import { addOne, createItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, updateItem, consumeOne } from './Items.ts';
+import { addOne, addScanned, createItem, expiryCaption, expiryState, itemRows, quantityLabel, todayISO, updateItem, consumeOne } from './Items.ts';
 import { filterItems } from './PantryFilter.ts';
 import { locationRows } from './Locations.ts';
 import { PantryItemSheet } from './PantryItemSheet.tsx';
 import { PantryQuantityStepper } from './PantryQuantityStepper.tsx';
+import { BarcodeScanner } from '../core/barcode/BarcodeScanner.tsx';
+import { useDrainLookups } from '../core/barcode/useDrainLookups.ts';
 import { useDeferredFinish } from './useDeferredFinish.ts';
 import styles from './Pantry.module.css';
 
@@ -27,6 +29,7 @@ export function PantryOverview() {
   const sync = useSync();
   const syncRef = useRef(sync);
   syncRef.current = sync;
+  const [scanning, setScanning] = useState(false);
   const [sheet, setSheet] = useState<{ mode: 'new' } | { mode: 'edit'; item: PantryItem } | null>(null);
   // One row's stepper is open at a time (DESIGN D1).
   const [openId, setOpenId] = useState<string | null>(null);
@@ -50,6 +53,8 @@ export function PantryOverview() {
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
   // A delete is written after the undo window; leaving the screen writes what is still waiting.
   const { pending, defer: deferFinish, undo } = useDeferredFinish(db, deps);
+  // PANT-09: queued barcode lookups also fix up pantry items.
+  useDrainLookups(db, householdId, deps);
 
   useEffect(() => {
     if (!openId) return;
@@ -140,6 +145,11 @@ export function PantryOverview() {
           <Link to="/pantry/settings" className={styles.link}>
             Settings
           </Link>
+          <button type="button" className={styles.plus} aria-label="Scan barcode" onClick={() => setScanning(true)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7v10M7 7v10M11 7v10M14 7v10M18 7v10M20 7v10" />
+            </svg>
+          </button>
           <button type="button" className={styles.plus} aria-label="Add item" onClick={() => setSheet({ mode: 'new' })}>
             +
           </button>
@@ -241,6 +251,14 @@ export function PantryOverview() {
             else await createItem(db, deps, { householdId, fields });
             setSheet(null);
           }}
+        />
+      ) : null}
+      {scanning ? (
+        <BarcodeScanner
+          householdId={householdId}
+          table="pantry_item"
+          add={(row) => addScanned(db, deps, { householdId, locationId: selected ?? rows[0]?.id ?? null }, row)}
+          onClose={() => setScanning(false)}
         />
       ) : null}
     </div>
