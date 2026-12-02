@@ -6,7 +6,7 @@ import { useApi } from './api/ApiProvider.tsx';
 import { uploadToSignedUrl, type UploadFn } from './api/apiClient.ts';
 import { useAuth } from './auth/AuthProvider.tsx';
 import { useHousehold } from './household/HouseholdProvider.tsx';
-import { drainAttachmentOutbox, isAllowedFile, pickAttachment, type AttachmentDeps, type PickOutcome } from './AttachmentPicker.ts';
+import { drainAttachmentOutbox, isAllowedFile, pickAttachment, removeAttachment, type AttachmentDeps, type PickOutcome } from './AttachmentPicker.ts';
 import styles from './AttachmentPicker.module.css';
 
 type Props = {
@@ -17,6 +17,10 @@ type Props = {
   enabled: boolean;
   /** Injectable for tests; the real PUT by default. */
   upload?: UploadFn;
+  /** Photos only (PANT-10): no "Add PDF". */
+  photoOnly?: boolean;
+  /** Each uploaded file gets a "Remove photo" button that asks first (PANT-10). */
+  removable?: boolean;
 };
 
 type Retry = { kind: 'pick'; file: File } | { kind: 'drain' };
@@ -47,16 +51,20 @@ function QueuedThumb({ bytes, filename, mime }: { bytes: ArrayBuffer; filename: 
 }
 
 // CORE-11: the shared attachment control that pantry items, assets and log entries host.
-export function AttachmentPicker({ householdId, entity, entityId, enabled, upload = uploadToSignedUrl }: Props) {
+export function AttachmentPicker({ householdId, entity, entityId, enabled, upload = uploadToSignedUrl, photoOnly = false, removable = false }: Props) {
   const online = useOnline();
   const api = useApi();
-  const { session } = useAuth();
+  const { session, client } = useAuth();
   const { db } = useHousehold();
   const photoInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<Retry | null>(null);
+  // PANT-10: the attachment waiting for the remove confirmation, and a failed remove.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [removeFailed, setRemoveFailed] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const draining = useRef(false);
   const onlineRef = useRef(online);
   onlineRef.current = online;
@@ -128,6 +136,20 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
     [deps, householdId, entity, entityId, finish],
   );
 
+  async function remove(id: string) {
+    const d = deps();
+    if (!d || removing) return;
+    setRemoving(true);
+    setRemoveFailed(false);
+    try {
+      const result = await removeAttachment(d, client, id);
+      if (result.ok) setConfirming(null);
+      else setRemoveFailed(true);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   function onFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -152,12 +174,14 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
         <button type="button" className={styles.button} onClick={() => photoInput.current?.click()} disabled={busy || !db}>
           Add photo
         </button>
-        <button type="button" className={styles.button} onClick={() => pdfInput.current?.click()} disabled={busy || !db}>
-          Add PDF
-        </button>
+        {photoOnly ? null : (
+          <button type="button" className={styles.button} onClick={() => pdfInput.current?.click()} disabled={busy || !db}>
+            Add PDF
+          </button>
+        )}
       </div>
       <input ref={photoInput} type="file" accept="image/*" hidden data-testid="attachments.photo" onChange={onFile} />
-      <input ref={pdfInput} type="file" accept="application/pdf" hidden data-testid="attachments.pdf" onChange={onFile} />
+      {photoOnly ? null : <input ref={pdfInput} type="file" accept="application/pdf" hidden data-testid="attachments.pdf" onChange={onFile} />}
 
       <p aria-live="polite" className={styles.note}>
         {state === 'uploading' ? 'Uploading…' : state === 'queued' ? "Will upload when you're online" : ''}
@@ -178,10 +202,34 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
         </div>
       ) : null}
 
+      {removable && !online && live.length > 0 ? <p className={styles.note}>Connect to remove this photo</p> : null}
+      {removeFailed ? (
+        <p role="alert" className={styles.error}>
+          Could not remove the photo.
+        </p>
+      ) : null}
+
       <ul className={styles.list}>
         {live.map((a) => (
           <li key={a.id} data-testid="attachments.item">
             <Thumb attachment={a} />
+            {removable ? (
+              confirming === a.id ? (
+                <div role="group" aria-label="Remove photo" className={styles.confirm}>
+                  <span>Remove this photo?</span>
+                  <button type="button" className={styles.button} disabled={removing || !online} onClick={() => void remove(a.id)} data-testid="attachments.removeConfirm">
+                    Remove
+                  </button>
+                  <button type="button" className={styles.button} disabled={removing} onClick={() => { setConfirming(null); setRemoveFailed(false); }}>
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className={styles.button} disabled={!online} onClick={() => { setConfirming(a.id); setRemoveFailed(false); }} data-testid="attachments.remove">
+                  Remove photo
+                </button>
+              )
+            ) : null}
           </li>
         ))}
         {waiting.map((q) => (

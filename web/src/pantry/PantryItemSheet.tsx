@@ -6,6 +6,7 @@ import { expiryState, formFrom, isLow, parseThreshold, quantityLabel, toFields, 
 import { categoryRows, suggestExpiry } from './Categories.ts';
 import { locationRows } from './Locations.ts';
 import { ItemHistory } from './ItemHistory.tsx';
+import { AttachmentPicker } from '../core/AttachmentPicker.tsx';
 import styles from './Pantry.module.css';
 
 type Props = {
@@ -106,6 +107,14 @@ export function PantryItemSheet({ item, locations, categories, defaultLocationId
             {shoppingOn && item?.auto_add ? 'Below threshold — on the Groceries list' : 'Below threshold'}
           </p>
         ) : null}
+        {/* D2 (PANT-10): the photo comes first. The server signs only for an item it has, so a new item offers it after the first save. */}
+        {item ? (
+          <AttachmentPicker householdId={item.household_id} entity="pantry_item" entityId={item.id} enabled photoOnly removable />
+        ) : (
+          <p className={styles.hint} data-testid="photo.hint">
+            Save the item to add a photo
+          </p>
+        )}
         <label className={styles.field}>
           Name
           <input value={form.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" aria-invalid={problem != null && dirty} />

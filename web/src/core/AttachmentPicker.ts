@@ -1,5 +1,6 @@
 import type { Attachment, AttachmentEntity } from '@abodenestly/contract';
 import type { ApiClient, ApiFailure, UploadFn } from './api/apiClient.ts';
+import type { AuthClient } from './auth/authClient.ts';
 import type { AttachmentOutboxRow, HouseholdDb } from '../sync/db.ts';
 
 // Mirrors the API's limits (POST /attachments/sign); the server stays the authority.
@@ -125,4 +126,20 @@ export async function drainAttachmentOutbox(deps: AttachmentDeps): Promise<Drain
     uploaded += 1;
   }
   return firstError ?? { status: 'done', uploaded };
+}
+
+/**
+ * PANT-10: soft-deletes an uploaded attachment. The server row goes first (it needs a network); only then is the local row
+ * marked, so a failed delete leaves the photo showing and the person can retry. The next pull brings the same `deleted_at`.
+ */
+export async function removeAttachment(
+  deps: Pick<AttachmentDeps, 'db' | 'now'>,
+  client: Pick<AuthClient, 'deleteAttachment'>,
+  id: string,
+): Promise<{ ok: boolean }> {
+  const stamp = (deps.now?.() ?? new Date()).toISOString();
+  const result = await client.deleteAttachment(id, stamp);
+  if (!result.ok) return { ok: false };
+  await deps.db.attachment.update(id, { deleted_at: stamp, updated_at: stamp });
+  return { ok: true };
 }

@@ -28,6 +28,8 @@ export interface AuthClient {
   avatarUrl(path: string): Promise<string | null>;
   /** CORE-11: signed read URL of an attachment in the same bucket, same lifetime as `avatarUrl`. */
   attachmentUrl(path: string): Promise<string | null>;
+  /** PANT-10: soft-deletes an attachment row. `attachment` is pull-only in sync, so this is a direct write that needs a network (SPEC §7). */
+  deleteAttachment(id: string, deletedAt: string): Promise<Result<void>>;
 }
 
 type ErrorLike = { name?: string; code?: string; status?: number };
@@ -123,6 +125,12 @@ export function createSupabaseAuthClient(sb: SupabaseClient): AuthClient {
     async attachmentUrl(path) {
       const { data } = await sb.storage.from('households').createSignedUrl(path, 3600);
       return data?.signedUrl ?? null;
+    },
+    async deleteAttachment(id, deletedAt) {
+      const { data: rows, error } = await sb.from('attachment').update({ deleted_at: deletedAt }).eq('id', id).select('id');
+      if (error) return { ok: false, error: toWriteError(error) };
+      // PostgREST reports zero matched rows as success; a row the policy hides must not read as removed.
+      return rows.length > 0 ? { ok: true, value: undefined } : { ok: false, error: { code: 'unknown' } };
     },
   };
 }
