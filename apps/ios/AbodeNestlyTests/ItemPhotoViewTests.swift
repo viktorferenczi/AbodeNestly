@@ -21,7 +21,7 @@ private func sheet(item: PantryItemRow?, photo: ((PantryItemRow) -> AnyView)?) -
 private func stub(_ item: PantryItemRow) -> AnyView { AnyView(Text("photo area").accessibilityIdentifier("photo.stub")) }
 
 @MainActor
-private func has(_ view: InspectableView<ViewType.View<PantryItemSheet>>, _ id: String) -> Bool {
+private func has(_ view: InspectableView<ViewType.ClassifiedView>, _ id: String) -> Bool {
     (try? view.find(viewWithAccessibilityIdentifier: id)) != nil
 }
 
