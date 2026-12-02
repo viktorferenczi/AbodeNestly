@@ -5,7 +5,7 @@ import { useSync } from '../sync/SyncEngine.ts';
 import type { HouseholdDb } from '../sync/db.ts';
 import { QuickAddBar } from '../ui/QuickAddBar.tsx';
 import { VoiceAdd } from './VoiceAdd.tsx';
-import { BarcodeScanner } from './BarcodeScanner.tsx';
+import { BarcodeScanner } from '../core/barcode/BarcodeScanner.tsx';
 import { addItem, historyOf, suggest } from './QuickAdd.ts';
 import { createItem, unitSuggestions } from './ItemSheet.ts';
 import { ItemSheet, type Pricing } from './ItemSheet.tsx';
@@ -53,7 +53,7 @@ export function QuickAdd({ db, householdId, listId, items, autoFocus, pricing, s
         </p>
       ) : null}
       <QuickAddBar value={value} onChange={setValue} suggestions={suggestions} onPick={(l) => void add(l)} onSubmit={(t) => void add(t)} autoFocus={autoFocus} onDetails={setDetails} onScan={() => setScanning(true)} onVoice={() => setListening(true)} inputRef={field} />
-      {scanning ? <BarcodeScanner db={db} deps={deps} householdId={householdId} listId={listId} userId={session?.user.id ?? null} onClose={() => setScanning(false)} /> : null}
+      {scanning ? <BarcodeScanner householdId={householdId} table="list_item" add={(row) => addItem(db, deps, { householdId, listId, userId: session?.user.id ?? null, ...row })} onClose={() => setScanning(false)} /> : null}
       {listening ? (
         <VoiceAdd
           db={db}

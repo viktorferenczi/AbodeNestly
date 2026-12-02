@@ -1,9 +1,8 @@
 import type { Product } from '@abodenestly/contract';
-import { nameKey } from '../lib/nameKey.ts';
-import type { ApiClient } from '../core/api/apiClient.ts';
-import type { HouseholdDb } from '../sync/db.ts';
-import { mutate, type MutateDeps } from '../sync/outbox.ts';
-import { addItem } from './QuickAdd.ts';
+import { nameKey } from '../../lib/nameKey.ts';
+import type { ApiClient } from '../api/apiClient.ts';
+import type { HouseholdDb } from '../../sync/db.ts';
+import { mutate, type MutateDeps } from '../../sync/outbox.ts';
 
 // SHOP-10: barcode scan to add. Pure logic; the camera and the screen live in BarcodeScanner.tsx.
 
@@ -54,28 +53,36 @@ export function cacheName(code: string, name: string): void {
 
 // ---------- adding ----------
 
-type AddInput = { householdId: string; listId: string; userId: string | null };
+/**
+ * What a module supplies to the scanner (SPEC §2 principle 2: the scanner knows no module): stores one new row with
+ * this name, and with `barcode` only for a product the lookup found (the foreign key needs its row), and returns its id.
+ */
+export type AddRow = (row: { name: string; barcode?: string }) => Promise<string>;
+
+/** The table a scanned row lives in, so a queued lookup can fix it up later. */
+export type ScanTable = 'list_item' | 'pantry_item';
 
 /** A found product: its name and barcode (the product row exists now, so the foreign key holds). */
-export const addProduct = (db: HouseholdDb, deps: Partial<MutateDeps>, input: AddInput, product: Product): Promise<string> =>
-  addItem(db, deps, { ...input, name: product.name, barcode: product.barcode });
+export const addProduct = (add: AddRow, product: Product): Promise<string> => add({ name: product.name, barcode: product.barcode });
 
 /** Not found: the typed name, with no barcode column (product(barcode) has no row), remembered for next time. */
-export async function addNamed(db: HouseholdDb, deps: Partial<MutateDeps>, input: AddInput, code: string, name: string): Promise<string> {
-  const id = await addItem(db, deps, { ...input, name: name.trim() });
+export async function addNamed(add: AddRow, code: string, name: string): Promise<string> {
+  const id = await add({ name: name.trim() });
   cacheName(code, name.trim());
   return id;
 }
 
-export type PendingLookup = { householdId: string; itemId: string; code: string };
+export type PendingLookup = { householdId: string; itemId: string; code: string; table?: 'pantry_item' };
 
 export const pendingLookups = (): PendingLookup[] => readJson<PendingLookup[]>(LOOKUPS_KEY, []);
 const savePending = (list: PendingLookup[]) => writeJson(LOOKUPS_KEY, list);
 
 /** Offline: the code becomes the name, no barcode, and the lookup is queued for later. */
-export async function addOffline(db: HouseholdDb, deps: Partial<MutateDeps>, input: AddInput, code: string): Promise<string> {
-  const id = await addItem(db, deps, { ...input, name: code });
-  savePending([...pendingLookups(), { householdId: input.householdId, itemId: id, code }]);
+export async function addOffline(add: AddRow, table: ScanTable, householdId: string, code: string): Promise<string> {
+  const id = await add({ name: code });
+  const entry: PendingLookup = { householdId, itemId: id, code };
+  if (table === 'pantry_item') entry.table = 'pantry_item';
+  savePending([...pendingLookups(), entry]);
   return id;
 }
 
@@ -152,9 +159,10 @@ async function drainPass({ db, deps, api, householdId }: DrainRequest, skip: Set
       continue;
     }
     if (res.ok) {
-      const row = await db.list_item.get(entry.itemId);
+      const table = entry.table ?? 'list_item';
+      const row = await db.table(table).get(entry.itemId);
       if (row && row.deleted_at == null && row.name === entry.code) {
-        await mutate(db, deps).patch('list_item', row.id, { name: res.value.name, barcode: res.value.barcode }, { name_key: nameKey(res.value.name) });
+        await mutate(db, deps).patch(table, row.id, { name: res.value.name, barcode: res.value.barcode }, { name_key: nameKey(res.value.name) });
       }
     }
     // Re-read: the queue may have grown while the lookup was in flight.

@@ -11,13 +11,13 @@ import { FakeApiClient } from '../core/api/FakeApiClient.ts';
 import { AuthProvider } from '../core/auth/AuthProvider.tsx';
 import { FakeAuthClient } from '../core/auth/FakeAuthClient.ts';
 import { writeLastHousehold } from '../core/auth/lastHousehold.ts';
-import { BarcodeScanner } from './BarcodeScanner.tsx';
+import { BarcodeScanner } from '../core/barcode/BarcodeScanner.tsx';
 import { FakeSync } from '../sync/FakeSync.ts';
 import { openHouseholdDb } from '../sync/db.ts';
 import { SyncProvider } from '../sync/SyncEngine.ts';
 import { ListDetail } from './ListDetail.tsx';
-import * as scannerModule from './ScannerDevice.ts';
-import type { ScannerDevice, ScanSession } from './ScannerDevice.ts';
+import * as scannerModule from '../core/barcode/ScannerDevice.ts';
+import type { ScannerDevice, ScanSession } from '../core/barcode/ScannerDevice.ts';
 
 const house = (over: Partial<Household> = {}) =>
   ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
@@ -398,7 +398,7 @@ describe('SHOP-10: initial focus', () => {
     const root = createRoot(host);
     root.render(
       <ApiProvider client={new FakeApiClient()}>
-        <BarcodeScanner db={db} deps={{}} householdId="h1" listId="a" userId="u1" onClose={() => undefined} device={unsupported} />
+        <BarcodeScanner householdId="h1" table="list_item" add={async () => 'x'} onClose={() => undefined} device={unsupported} />
       </ApiProvider>,
     );
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Barcode' })));

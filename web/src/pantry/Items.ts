@@ -142,7 +142,7 @@ export function toFields(form: ItemForm, today: string): ItemFields | null {
 export async function createItem(
   db: HouseholdDb,
   deps: Partial<MutateDeps>,
-  input: { householdId: string; fields: ItemFields },
+  input: { householdId: string; fields: ItemFields; /** Only for a product the lookup found (foreign key to product). */ barcode?: string },
 ): Promise<string> {
   const id = (deps.uuid ?? (() => crypto.randomUUID()))();
   const now = (deps.now ?? (() => new Date().toISOString()))();
@@ -154,7 +154,7 @@ export async function createItem(
     ...input.fields,
     name_key: nameKey(input.fields.name),
     quantity: 1,
-    barcode: null,
+    barcode: input.barcode ?? null,
     deleted_at: null,
     created_at: now,
     updated_at: now,
@@ -218,3 +218,27 @@ export function finishItem(db: HouseholdDb, deps: Partial<MutateDeps>, id: strin
 
 /** Delete: what is left is `discarded` first, then the soft delete. */
 export const deleteItem = (db: HouseholdDb, deps: Partial<MutateDeps>, id: string) => finishItem(db, deps, id, 'discarded');
+
+/**
+ * PANT-09: a row from the barcode scanner (DESIGN C7): the name, in this place, added today, everything else empty.
+ * `barcode` is set only for a product the lookup found (foreign key to product).
+ */
+export function addScanned(
+  db: HouseholdDb,
+  deps: Partial<MutateDeps>,
+  input: { householdId: string; locationId: string | null },
+  row: { name: string; barcode?: string },
+): Promise<string> {
+  const fields: ItemFields = {
+    name: row.name,
+    unit: null,
+    location_id: input.locationId,
+    category_id: null,
+    added_at: todayISO(),
+    expires_at: null,
+    note: null,
+    low_threshold: null,
+    auto_add: true,
+  };
+  return createItem(db, deps, { householdId: input.householdId, fields, barcode: row.barcode });
+}

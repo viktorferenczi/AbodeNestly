@@ -1,10 +1,8 @@
 import type { Product } from '@abodenestly/contract';
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
-import { useApi } from '../core/api/ApiProvider.tsx';
-import type { HouseholdDb } from '../sync/db.ts';
-import type { MutateDeps } from '../sync/outbox.ts';
-import { Sheet } from '../ui/Sheet.tsx';
-import { addNamed, addOffline, addProduct, cachedName, CODE_ERROR, isValidCode, lookup } from './Barcode.ts';
+import { useApi } from '../api/ApiProvider.tsx';
+import { Sheet } from '../../ui/Sheet.tsx';
+import { addNamed, addOffline, addProduct, cachedName, CODE_ERROR, isValidCode, lookup, type AddRow, type ScanTable } from './Barcode.ts';
 import styles from './BarcodeScanner.module.css';
 import { browserScannerDevice, type ScannerDevice, type ScanSession } from './ScannerDevice.ts';
 
@@ -20,11 +18,10 @@ type Phase =
   | { kind: 'unsupported' };
 
 type Props = {
-  db: HouseholdDb;
-  deps: Partial<MutateDeps>;
   householdId: string;
-  listId: string;
-  userId: string | null;
+  /** The calling module's store (see AddRow) and the table it writes, for queued lookups. */
+  add: AddRow;
+  table: ScanTable;
   onClose: () => void;
   /** Tests pass a fake; the app uses the browser camera. */
   device?: ScannerDevice;
@@ -42,7 +39,7 @@ function FocusedInput(props: InputHTMLAttributes<HTMLInputElement>) {
 
 // DESIGN C7: states scanning, found, not-found, permission-denied and offline (here `queued`), plus `unsupported`
 // for browsers without BarcodeDetector (same layout as permission-denied, manual entry only).
-export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose, device = browserScannerDevice }: Props) {
+export function BarcodeScanner({ householdId, add, table, onClose, device = browserScannerDevice }: Props) {
   const api = useApi();
   const [phase, setPhase] = useState<Phase>(() => (device.supported() ? { kind: 'scanning' } : { kind: 'unsupported' }));
   const [session, setSession] = useState<ScanSession | null>(null);
@@ -63,7 +60,6 @@ export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose,
     nameCode.current = raw;
     setName(cachedName(raw) ?? '');
   };
-  const input = { householdId, listId, userId };
   const scanning = phase.kind === 'scanning';
 
   const handle = async (raw: string) => {
@@ -82,7 +78,7 @@ export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose,
         prefill(raw);
         setPhase({ kind: 'not-found', code: raw });
       } else {
-        await addOffline(db, deps, input, raw);
+        await addOffline(add, table, householdId, raw);
         setPhase({ kind: 'queued', code: raw });
       }
     } catch {
@@ -233,7 +229,7 @@ export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose,
             <button type="button" className={styles.secondary} onClick={scanAgain}>
               Scan again
             </button>
-            <button type="button" className={styles.primary} onClick={() => void run(() => addProduct(db, deps, input, (phase as { product: Product }).product), onClose)}>
+            <button type="button" className={styles.primary} onClick={() => void run(() => addProduct(add, (phase as { product: Product }).product), onClose)}>
               Add
             </button>
           </div>
@@ -248,7 +244,7 @@ export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose,
           className={styles.card}
           onSubmit={(e) => {
             e.preventDefault();
-            if (typed) void run(() => addNamed(db, deps, input, notFoundCode, typed), onClose);
+            if (typed) void run(() => addNamed(add, notFoundCode, typed), onClose);
           }}
         >
           <h3 className={styles.name}>We don't know this product</h3>
@@ -292,7 +288,7 @@ export function BarcodeScanner({ db, deps, householdId, listId, userId, onClose,
           className={styles.card}
           onSubmit={(e) => {
             e.preventDefault();
-            if (typed) void run(() => addNamed(db, deps, input, failedCode, typed), onClose);
+            if (typed) void run(() => addNamed(add, failedCode, typed), onClose);
           }}
         >
           <h3 className={styles.name}>Couldn't look that up. Try again.</h3>
