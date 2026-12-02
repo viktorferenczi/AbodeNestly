@@ -1,9 +1,9 @@
 import Contract
 import Foundation
-import Sync
 import os
 
-/// SHOP-10 pure helpers. Web twin: `web/src/shopping/Barcode.ts`; keep the rules in step.
+/// SHOP-10 pure helpers; since PANT-09 the scanner lives in `Sync` so Shopping and Pantry share it. Web twin:
+/// `web/src/core/barcode/Barcode.ts`; keep the rules in step.
 public enum Barcode {
     public static let codeError = "Enter 8 to 14 digits"
 
@@ -41,11 +41,14 @@ public struct PendingLookup: Codable, Equatable, Sendable {
     public var householdId: UUID
     public var itemId: UUID
     public var code: String
+    /// The table of `itemId`. `nil` is `list_item`, which is what SHOP-10 stored; a pantry add (PANT-09) says `pantry_item`.
+    public var table: String?
 
-    public init(householdId: UUID, itemId: UUID, code: String) {
+    public init(householdId: UUID, itemId: UUID, code: String, table: String? = nil) {
         self.householdId = householdId
         self.itemId = itemId
         self.code = code
+        self.table = table
     }
 }
 
@@ -147,12 +150,16 @@ public actor BarcodeLookupDrainer {
         let lookup: @Sendable (String) async -> ProductLookupResult
         let isOnline: @MainActor @Sendable () -> Bool
         let store: BarcodeStore
+        /// The tables whose queued lookups may be resolved now: a module that is off (X7) must not get a write, which the
+        /// server would reject. Entries for other tables stay queued.
+        let tables: Set<String>
         /// Called after a pass renamed at least one item, so the change is pushed.
         let onRenamed: @Sendable () async -> Void
 
         public init(
             database: HouseholdDatabase, householdId: UUID, lookup: @escaping @Sendable (String) async -> ProductLookupResult,
             isOnline: @escaping @MainActor @Sendable () -> Bool, store: BarcodeStore = BarcodeStore(),
+            tables: Set<String> = ["list_item", "pantry_item"],
             onRenamed: @escaping @Sendable () async -> Void = {}
         ) {
             self.database = database
@@ -160,6 +167,7 @@ public actor BarcodeLookupDrainer {
             self.lookup = lookup
             self.isOnline = isOnline
             self.store = store
+            self.tables = tables
             self.onRenamed = onRenamed
         }
     }
@@ -202,7 +210,9 @@ public actor BarcodeLookupDrainer {
         guard await request.isOnline() else { return failedNow }
         guard await request.database.current == request.householdId else { throw BarcodeDrainError.householdClosed }
         var renamed = false
-        let mine = request.store.pending().filter { $0.householdId == request.householdId && !skip.contains($0.itemId) }
+        let mine = request.store.pending().filter {
+            $0.householdId == request.householdId && !skip.contains($0.itemId) && request.tables.contains($0.table ?? "list_item")
+        }
         for entry in mine {
             let result = await request.lookup(entry.code)
             // Keep the entry only for failures that can pass; anything else would be retried forever.
@@ -213,9 +223,10 @@ public actor BarcodeLookupDrainer {
             if case .found(let product) = result {
                 // A switch during the lookup must not read the other household's file as "no such item".
                 guard await request.database.current == request.householdId else { throw BarcodeDrainError.householdClosed }
-                if let item = try await request.database.listItemIdentity(id: entry.itemId), item.deletedAt == nil, item.name == entry.code {
+                let table = entry.table ?? "list_item"
+                if let item = try await request.database.itemIdentity(table: table, id: entry.itemId), item.deletedAt == nil, item.name == entry.code {
                     try await request.database.patch(
-                        table: "list_item", id: entry.itemId,
+                        table: table, id: entry.itemId,
                         fields: ["name": .string(product.name), "barcode": .string(product.barcode)],
                         localOnly: ["name_key": .string(NameKey.make(product.name))]
                     )

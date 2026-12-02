@@ -13,15 +13,17 @@ public struct PantryOverviewView: View {
     private let shoppingOn: Bool
     private let onOpenSettings: () -> Void
     private let onOpenEatSoon: () -> Void
+    private let makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
     @SceneStorage("pantry.location") private var stored = ""
     @SceneStorage("pantry.query") private var storedQuery = ""
 
     /// `shoppingOn` is the household's shopping module flag: with it off the item sheet hides the auto-add switch.
     public init(
         model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void,
-        onOpenEatSoon: @escaping () -> Void
+        onOpenEatSoon: @escaping () -> Void, makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)? = nil
     ) {
         self.model = model
+        self.makeScanner = makeScanner
         self.onOpenEatSoon = onOpenEatSoon
         self.isOnline = isOnline
         self.shoppingOn = shoppingOn
@@ -32,7 +34,7 @@ public struct PantryOverviewView: View {
         PantryOverviewContent(
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
             onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
-            onOpenEatSoon: onOpenEatSoon
+            onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner
         )
         .onAppear { if model.searchText.isEmpty { model.searchText = storedQuery } }
         .onChange(of: model.searchText) { _, text in storedQuery = text }
@@ -50,6 +52,9 @@ struct PantryOverviewContent: View {
     var shoppingOn = false
     /// Also last and defaulted, for the same reason (DESIGN D3, PANT-05).
     var onOpenEatSoon: () -> Void = {}
+    /// PANT-09: shows the "Scan barcode" button (DESIGN C7); without it there is none. It gets the selected place.
+    var makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
+    @State var scanner: BarcodeScannerModel? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -110,7 +115,20 @@ struct PantryOverviewContent: View {
                 )
             }
         }
+        .fullScreenCover(isPresented: Binding(get: { scanner != nil }, set: { if !$0 { scanner = nil } })) {
+            if let scanner {
+                BarcodeScannerView(model: scanner, onClose: { self.scanner = nil })
+            }
+        }
         .toolbar {
+            // The condition sits inside the item (not around it) so a component test can see through it.
+            ToolbarItem(placement: .topBarTrailing) {
+                if let makeScanner {
+                    Button { scanner = makeScanner(selected) } label: { Image(systemName: "barcode.viewfinder") }
+                        .accessibilityLabel("Scan barcode")
+                        .accessibilityIdentifier("pantry.scan")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { model.openNew(selected: selected) } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add item")
