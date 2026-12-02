@@ -14,15 +14,18 @@ public struct PantryOverviewView: View {
     private let onOpenSettings: () -> Void
     private let onOpenEatSoon: () -> Void
     private let makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
+    private let photo: ((PantryItemRow) -> AnyView)?
     @SceneStorage("pantry.location") private var stored = ""
     @SceneStorage("pantry.query") private var storedQuery = ""
 
     /// `shoppingOn` is the household's shopping module flag: with it off the item sheet hides the auto-add switch.
     public init(
         model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void,
-        onOpenEatSoon: @escaping () -> Void, makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)? = nil
+        onOpenEatSoon: @escaping () -> Void, makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)? = nil,
+        photo: ((PantryItemRow) -> AnyView)? = nil
     ) {
         self.model = model
+        self.photo = photo
         self.makeScanner = makeScanner
         self.onOpenEatSoon = onOpenEatSoon
         self.isOnline = isOnline
@@ -34,7 +37,7 @@ public struct PantryOverviewView: View {
         PantryOverviewContent(
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
             onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
-            onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner
+            onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner, photo: photo
         )
         .onAppear { if model.searchText.isEmpty { model.searchText = storedQuery } }
         .onChange(of: model.searchText) { _, text in storedQuery = text }
@@ -54,6 +57,8 @@ struct PantryOverviewContent: View {
     var onOpenEatSoon: () -> Void = {}
     /// PANT-09: shows the "Scan barcode" button (DESIGN C7); without it there is none. It gets the selected place.
     var makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
+    /// PANT-10: the CORE-11 photo control the app supplies for the item sheet; without it the sheet has no photo area.
+    var photo: ((PantryItemRow) -> AnyView)?
     @State var scanner: BarcodeScannerModel? = nil
 
     var body: some View {
@@ -92,7 +97,7 @@ struct PantryOverviewContent: View {
             case .new(let locationId):
                 PantryItemSheet(
                     item: nil, locations: model.locationRows, categories: model.categories, defaultLocationId: locationId,
-                    today: model.today, shoppingOn: shoppingOn,
+                    today: model.today, shoppingOn: shoppingOn, photo: photo,
                     onSave: { fields in
                         guard await model.create(fields) else { return false }
                         model.closeSheet()
@@ -104,7 +109,7 @@ struct PantryOverviewContent: View {
                 PantryItemSheet(
                     item: snapshot, locations: model.locationRows, categories: model.categories, defaultLocationId: nil,
                     today: model.today, shoppingOn: shoppingOn,
-                    history: model.historyModel(for: snapshot),
+                    history: model.historyModel(for: snapshot), photo: photo,
                     onSave: { fields in
                         guard await model.save(snapshot, fields) else { return false }
                         model.closeSheet()
