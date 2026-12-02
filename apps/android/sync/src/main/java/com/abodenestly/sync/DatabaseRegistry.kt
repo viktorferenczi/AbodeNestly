@@ -483,6 +483,17 @@ open class DatabaseRegistry(
     }
 
     /**
+     * The household's categories (PANT-08), soft-deleted ones included and flagged, re-emitted when one changes. Follows the open
+     * database like [locationRows]; nothing is emitted while [id] is not the open household.
+     */
+    fun categoryRows(id: UUID): Flow<List<CategoryRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        // The database may close under the collector during a switch.
+        else db.search().categories(id.toString()).map { rows -> rows.map { CategoryRecord(it.id, it.name, it.defaultShelfDays, it.deletedAt != null) } }.catch { }
+    }
+
+    /**
      * The household's live pantry items (PANT-02), re-emitted when one changes. Follows the open database like
      * [locationRows]; nothing is emitted while [id] is not the open household.
      */
@@ -576,7 +587,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 

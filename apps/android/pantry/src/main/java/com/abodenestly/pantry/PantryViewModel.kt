@@ -1,16 +1,20 @@
 package com.abodenestly.pantry
 
 import androidx.lifecycle.ViewModel
+import com.abodenestly.sync.CategoryRecord
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
 import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
+import com.abodenestly.sync.createCategory
 import com.abodenestly.sync.createLocation
 import com.abodenestly.sync.createPantryItem
+import com.abodenestly.sync.deleteCategory
 import com.abodenestly.sync.finishPantryItem
 import com.abodenestly.sync.renameLocation
+import com.abodenestly.sync.updateCategory
 import com.abodenestly.sync.updatePantryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +37,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -67,7 +75,9 @@ data class PendingItemDelete(val id: String, val name: String, val reason: Finis
 }
 
 /**
- * What D1, D2 and D4 show. [loaded] is false until both the locations and the items were read, so nothing flashes.
+ * What D1, D2 and D4 show. [loaded] is false until the locations, the categories and the items were all read, so nothing flashes
+ * (a screen that waits for one stream only shows the other's empty state first). [categories] are every stored category,
+ * soft-deleted ones flagged: D4 lists [Categories.rows] of them and D2 names a deleted one it still points at.
  * [rows] are the live locations, defaults first in kind order, then by name, each with its live item count. [items] are
  * the live items without those waiting to be deleted. [pending] are the Undo toasts (newest first). [sheet] is the D2
  * sheet, when open. [today] is the local date the expiry captions are read against.
@@ -82,8 +92,12 @@ data class PantryUiState(
     val today: LocalDate = LocalDate.of(1970, 1, 1),
     /** The trimmed search text once its debounce has passed (PANT-06); blank means no search. [items] are not filtered by it. */
     val query: String = "",
+    val categories: List<CategoryRecord> = emptyList(),
 ) {
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
+
+    /** D4's Categories `defaults-only` state (PANT-08). */
+    val categoriesDefaultsOnly: Boolean get() = Categories.isDefaultsOnly(categories)
 }
 
 private data class Controls(val waiting: Waiting, val sheet: ItemSheetState?, val query: String)
@@ -137,6 +151,11 @@ class PantryViewModel(
         emitAll(database.locationRows(householdId))
     }
 
+    private val categorySource: Flow<List<CategoryRecord>?> = flow {
+        emit(null)
+        emitAll(database.categoryRows(householdId))
+    }
+
     private val itemSource: Flow<List<PantryItemRecord>?> = flow {
         emit(null)
         emitAll(database.pantryItemRows(householdId))
@@ -182,7 +201,7 @@ class PantryViewModel(
     private val controls = combine(waiting, sheet, queryFlow) { w, s, q -> Controls(w, s, q) }
 
     /** One upstream however many screens collect it; it stops five seconds after the last one goes away. */
-    val state: StateFlow<PantryUiState> = combine(source, itemSource, isOnline, controls) { records, stored, online, control ->
+    val state: StateFlow<PantryUiState> = combine(source, itemSource, categorySource, isOnline, controls) { records, stored, stockedCategories, online, control ->
         val wait = control.waiting
         val open = control.sheet
         val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing + wait.settling
@@ -201,13 +220,14 @@ class PantryViewModel(
         val counts = items.groupingBy { it.locationId }.eachCount()
         PantryUiState(
             rows = Locations.rows(records.orEmpty()).map { it.copy(items = counts[it.id] ?: 0) },
-            loaded = records != null && stored != null,
+            loaded = records != null && stored != null && stockedCategories != null,
             online = online,
             items = items,
             pending = wait.pending.filter { it.id !in wait.writing },
             sheet = open,
             today = today(),
             query = control.query,
+            categories = stockedCategories.orEmpty(),
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value, today = today()))
 
@@ -286,6 +306,61 @@ class PantryViewModel(
         if (!busy.compareAndSet(false, true)) return false
         try {
             if (!write { database.renameLocation(householdId, id, name, now()) }) return false
+            kick()
+            return true
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    // --- categories (D4, PANT-08) ---
+
+    /**
+     * Saves a new category and returns its id, or null when the name is not valid, a write is already running or the write
+     * failed. [shelfDays] is null for no shelf life, otherwise 1 to 3650; anything else is refused and queues nothing. The category exists locally and in the outbox before this returns (AC4).
+     */
+    suspend fun addCategory(name: String, shelfDays: Int?): String? {
+        if (Categories.validate(name, state.value.categories) != null || !Categories.validShelfDays(shelfDays)) return null
+        if (!busy.compareAndSet(false, true)) return null
+        try {
+            val id = newId()
+            if (!write { database.createCategory(householdId, name, shelfDays, now(), id) }) return null
+            kick()
+            return id
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /**
+     * Saves an edit of category [id]; only the changed columns (`name`, `default_shelf_days`) are written and queued. An unchanged
+     * save writes nothing and does not kick sync. True when the sheet may close, false when the name or shelf days are not valid, the category
+     * is gone, a write is already running or the write failed.
+     */
+    suspend fun saveCategory(id: String, name: String, shelfDays: Int?): Boolean {
+        val all = state.value.categories
+        val current = all.firstOrNull { it.id == id && !it.isDeleted } ?: return false
+        if (Categories.validate(name, all, exceptId = id) != null || !Categories.validShelfDays(shelfDays)) return false
+        val changes = LinkedHashMap<String, JsonElement>()
+        if (name.trim() != current.name) changes["name"] = JsonPrimitive(name.trim())
+        if (shelfDays != current.defaultShelfDays) changes["default_shelf_days"] = if (shelfDays == null) JsonNull else JsonPrimitive(shelfDays)
+        if (changes.isEmpty()) return true
+        if (!busy.compareAndSet(false, true)) return false
+        try {
+            if (!attempt { database.updateCategory(householdId, id, JsonObject(changes), now()) }) return false
+            kick()
+            return true
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /** Soft-deletes category [id]. Items keep their `category_id`; D2 then names it "(deleted)". True when it was written. */
+    suspend fun removeCategory(id: String): Boolean {
+        if (state.value.categories.none { it.id == id && !it.isDeleted }) return false
+        if (!busy.compareAndSet(false, true)) return false
+        try {
+            if (!write { database.deleteCategory(householdId, id, now()) }) return false
             kick()
             return true
         } finally {

@@ -349,6 +349,22 @@ data class PantryMovementEntity(
     @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
+/**
+ * The server's `category` columns (PANT-08; SPEC §8), pulled and pushed like [LocationEntity]. [defaultShelfDays] is null for a
+ * category with no shelf life. Local only: v10 adds it, with no server change. Twin: iOS v10.
+ */
+@Entity(tableName = "category", indices = [Index(value = ["household_id"])])
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val name: String,
+    @ColumnInfo(name = "default_shelf_days") val defaultShelfDays: Int? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
 @Dao
 interface MetaDao {
     @Query("SELECT value FROM meta WHERE `key` = :key")
@@ -574,6 +590,10 @@ interface SearchDao {
     @Query("SELECT * FROM contractor WHERE household_id = :householdId AND deleted_at IS NULL")
     fun contractors(householdId: String): Flow<List<ContractorEntity>>
 
+    /** Every category of the household, soft-deleted ones too: D2 keeps naming a category that was deleted elsewhere (PANT-08). */
+    @Query("SELECT * FROM category WHERE household_id = :householdId")
+    fun categories(householdId: String): Flow<List<CategoryEntity>>
+
     /** One row by id, deleted or not (SHOP-10's queued lookups check the name before renaming). */
     @Query("SELECT * FROM list_item WHERE household_id = :householdId AND id = :id")
     suspend fun listItem(householdId: String, id: String): ListItemEntity?
@@ -601,6 +621,10 @@ interface SearchDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertContractor(row: ContractorEntity)
+
+    /** Test seam (PANT-08): a category, as a pull would bring it. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCategory(row: CategoryEntity)
 
     /** Test seam (SHOP-05): a learned aisle position, as a pull would bring it. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -848,15 +872,32 @@ val MIGRATION_8_9_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v10 (PANT-08): adds the pulled and pushed `category` table (D4's Categories, D2's picker) and resets the pull cursor (same
+ * rule as v6), so the categories already on the server are pulled. Local only: no server change. Twin: web and iOS v10.
+ */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_9_10_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/10.json.
+val MIGRATION_9_10_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `category` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `name` TEXT NOT NULL, `default_shelf_days` INTEGER, `created_at` TEXT, `updated_at` TEXT, `deleted_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_category_household_id` ON `category` (`household_id`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
         ListItemEntity::class, PantryItemEntity::class, RecipeEntity::class, AssetEntity::class, MaintTaskEntity::class, StoreEntity::class, LocationEntity::class, ContractorEntity::class,
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
-        ItemPriceEntity::class, PantryMovementEntity::class,
+        ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

@@ -109,7 +109,7 @@ class PantryStepperComposeTest {
         )
         rule.setContent {
             AbodeTheme {
-                PantryOverviewHost(vm, stored = "", onSelect = { }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose, shopping ->
+                PantryOverviewHost(vm, stored = "", onSelect = { }, onOpenSettings = { }) { sheet, places, day, onSave, onDelete, onClose, shopping, _ ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { PantryItemSheetContent(sheet, places, day, onSave, onDelete, onClose, shopping) }
                 }
             }

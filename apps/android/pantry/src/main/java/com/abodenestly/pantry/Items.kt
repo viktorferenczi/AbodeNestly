@@ -56,6 +56,8 @@ data class ItemDraft(
     /** The threshold field as typed: blank is no threshold, a comma works as the decimal mark. */
     val lowThreshold: String = "",
     val autoAdd: Boolean = true,
+    /** The chosen category (PANT-08), null for none. One deleted elsewhere stays chosen, so an edit never silently clears it. */
+    val categoryId: String? = null,
 )
 
 /** DESIGN D1 and D2 logic, kept apart from the screens so it is table-testable. Twins: web `Items.ts`, iOS `PantryItems`. */
@@ -200,7 +202,7 @@ object PantryItems {
             ItemDraft(
                 name = item.name, unit = item.unit.orEmpty(), locationId = item.locationId,
                 addedAt = item.addedAt.ifEmpty { today.toString() }, expiresAt = item.expiresAt, note = item.note.orEmpty(),
-                lowThreshold = QuantityText.format(item.lowThreshold), autoAdd = item.autoAdd,
+                lowThreshold = QuantityText.format(item.lowThreshold), autoAdd = item.autoAdd, categoryId = item.categoryId,
             )
         }
 
@@ -217,6 +219,7 @@ object PantryItems {
         note = draft.note.trim().ifEmpty { null },
         lowThreshold = (parseThreshold(draft.lowThreshold) as? QuantityText.Parse.Valid)?.value,
         autoAdd = draft.autoAdd,
+        categoryId = draft.categoryId,
     )
 
     /**
@@ -233,6 +236,7 @@ object PantryItems {
         if (to.expiresAt != before.expiresAt) changed["expires_at"] = text(to.expiresAt)
         if (to.note != before.note) changed["note"] = text(to.note)
         if (to.lowThreshold != before.lowThreshold) changed["low_threshold"] = to.lowThreshold?.let { JsonPrimitive(it) } ?: JsonNull
+        if (to.categoryId != before.categoryId) changed["category_id"] = text(to.categoryId)
         if (to.autoAdd != before.autoAdd) changed["auto_add"] = JsonPrimitive(to.autoAdd)
         return JsonObject(changed)
     }

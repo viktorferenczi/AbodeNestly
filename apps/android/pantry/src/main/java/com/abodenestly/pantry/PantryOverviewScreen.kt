@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.abodenestly.sync.CategoryRecord
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.ui.EmptyState
 import com.abodenestly.ui.ListRow
@@ -84,6 +85,7 @@ internal typealias ItemSheetSlot = @Composable (
     onDelete: (() -> Unit)?,
     onClose: () -> Unit,
     shoppingOn: Boolean,
+    categories: List<CategoryRecord>,
 ) -> Unit
 
 /**
@@ -104,10 +106,10 @@ fun PantryOverviewScreen(
     onSearchChange: (String) -> Unit = {},
     people: PantryPeople = PantryPeople(),
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange) { sheet, places, today, onSave, onDelete, onClose, shopping ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
         // D2's History (PANT-07) follows the open item's movements; a new item has none.
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
-        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history)
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories)
     }
 }
 
@@ -169,6 +171,7 @@ internal fun PantryOverviewHost(
                 (open as? ItemSheetState.Edit)?.let { edit -> { viewModel.delete(edit.item) } },
                 viewModel::closeSheet,
                 shoppingOn,
+                ui.categories,
             )
         }
     }
