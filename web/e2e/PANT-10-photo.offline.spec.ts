@@ -45,9 +45,11 @@ test.describe('PANT-10: photo of a pantry item, offline', () => {
     await page.getByTestId('attachments.photo').setInputFiles({ name: 'milk.png', mimeType: 'image/png', buffer: PNG });
     await expect(page.getByText("Will upload when you're online")).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByTestId('attachments.queuedItem')).toHaveCount(1);
 
     await context.setOffline(false);
     await expect(page.getByTestId('attachments.item')).toHaveCount(1);
+    await expect(page.getByTestId('attachments.queuedItem')).toHaveCount(0);
     const { data } = await adminClient().from('attachment').select('entity, entity_id, mime').eq('household_id', householdId);
     expect(data).toEqual([{ entity: 'pantry_item', entity_id: itemId, mime: 'image/png' }]);
   });

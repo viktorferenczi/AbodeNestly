@@ -240,6 +240,7 @@ describe('PANT-10: photo on the pantry item sheet (D2)', () => {
       window.dispatchEvent(new Event('offline'));
     });
     await waitFor(() => expect((screen.getByRole('button', { name: 'Remove photo' }) as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByText('Connect to remove this photo')).toBeTruthy();
+    const note = screen.getByText('Connect to remove this photo');
+    expect(screen.getByRole('button', { name: 'Remove photo' }).getAttribute('aria-describedby')).toBe(note.id);
   });
 });

@@ -1,5 +1,5 @@
 import type { Attachment, AttachmentEntity } from '@abodenestly/contract';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useOnline } from '../ui/useOnline.ts';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { useApi } from './api/ApiProvider.tsx';
@@ -65,6 +65,7 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
   const [confirming, setConfirming] = useState<string | null>(null);
   const [removeFailed, setRemoveFailed] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const offlineNoteId = useId();
   const draining = useRef(false);
   const onlineRef = useRef(online);
   onlineRef.current = online;
@@ -157,6 +158,9 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
       const result = await removeAttachment(d, client, id);
       if (result.ok) setConfirming((cur) => (cur === id ? null : cur));
       else setRemoveFailed(true);
+    } catch {
+      // The local write can throw (e.g. the household database closed on a switch); the photo stays.
+      setRemoveFailed(true);
     } finally {
       setRemoving(false);
     }
@@ -214,7 +218,7 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
         </div>
       ) : null}
 
-      {removable && !online && live.length > 0 ? <p className={styles.note}>Connect to remove this photo</p> : null}
+      {removable && !online && live.length > 0 ? <p id={offlineNoteId} className={styles.note}>Connect to remove this photo</p> : null}
       {removeFailed ? (
         <p role="alert" className={styles.error}>
           Could not remove the photo.
@@ -229,7 +233,7 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
               confirming === a.id ? (
                 <div role="group" aria-label="Remove photo" className={styles.confirm}>
                   <span>Remove this photo?</span>
-                  <button type="button" className={styles.button} disabled={removing || !online} onClick={() => void remove(a.id)} data-testid="attachments.removeConfirm">
+                  <button type="button" className={styles.button} disabled={removing || !online} aria-describedby={!online ? offlineNoteId : undefined} onClick={() => void remove(a.id)} data-testid="attachments.removeConfirm">
                     Remove
                   </button>
                   <button type="button" className={styles.button} disabled={removing} onClick={() => { setConfirming(null); setRemoveFailed(false); }}>
@@ -237,7 +241,7 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
                   </button>
                 </div>
               ) : (
-                <button type="button" className={styles.button} disabled={!online} onClick={() => { setConfirming(a.id); setRemoveFailed(false); }} data-testid="attachments.remove">
+                <button type="button" className={styles.button} disabled={!online} aria-describedby={!online ? offlineNoteId : undefined} onClick={() => { setConfirming(a.id); setRemoveFailed(false); }} data-testid="attachments.remove">
                   Remove photo
                 </button>
               )
