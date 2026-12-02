@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import androidx.lifecycle.LifecycleOwner
 import com.abodenestly.contract.models.Product
@@ -50,7 +50,7 @@ data class ScannerUiState(
  * SHOP-10 scanner logic. Twins: iOS `BarcodeScannerModel`, web `BarcodeScanner.tsx` with `Barcode.ts`; keep the rules in
  * step. The item write is injected ([add]: name, barcode, then a hook that runs after the row is stored and before sync
  * is kicked; returns the new item's id, or null when it could not be stored), so this type never touches the database:
- * `ListDetailViewModel.makeScanner` supplies the outbox write. [scope] runs camera reads and is the caller's to cancel.
+ * `ListDetailViewModel.makeScanner` (Shopping) and `PantryViewModel.makeScanner` (Pantry) supply the outbox write. [scope] runs camera reads and is the caller's to cancel.
  */
 class BarcodeScannerModel(
     private val householdId: String,
@@ -60,6 +60,8 @@ class BarcodeScannerModel(
     private val store: BarcodeStore,
     private val add: suspend (name: String, barcode: String?, beforeKick: (String) -> Unit) -> String?,
     private val scope: CoroutineScope,
+    /** The table the added item lives in, kept with a queued lookup so the drain fixes up the right row (null = a list item). */
+    private val pendingTable: String? = null,
 ) {
     private val mutableState = MutableStateFlow(ScannerUiState())
     val state: StateFlow<ScannerUiState> = mutableState.asStateFlow()
@@ -171,11 +173,11 @@ class BarcodeScannerModel(
     }
 
     /**
-     * The code becomes the name, with no barcode (the list_item foreign key needs a product row), and the lookup waits.
+     * The code becomes the name, with no barcode (the barcode foreign key needs a product row), and the lookup waits.
      * The lookup is queued before the add's kick, so the drain after that sync run already sees it.
      */
     private suspend fun queueOffline(raw: String) {
-        val id = add(raw, null, { itemId -> store.appendPending(PendingLookup(householdId, itemId, raw)) })
+        val id = add(raw, null, { itemId -> store.appendPending(PendingLookup(householdId, itemId, raw, pendingTable)) })
         if (id != null) {
             setPhase(ScannerPhase.Queued(raw))
             return

@@ -2,9 +2,24 @@ package com.abodenestly.shopping
 
 import android.content.Context
 import com.abodenestly.core.api.ProductLookupResult
+import com.abodenestly.scanner.Barcode
+import com.abodenestly.scanner.BarcodeLookupDrainer
+import com.abodenestly.scanner.BarcodeScannerModel
+import com.abodenestly.scanner.BarcodeStore
+import com.abodenestly.scanner.DrainRequest
+import com.abodenestly.scanner.HouseholdClosedException
+import com.abodenestly.scanner.NameEntry
+import com.abodenestly.scanner.PendingLookup
+import com.abodenestly.scanner.ScannerDevice
+import com.abodenestly.scanner.ScannerException
+import com.abodenestly.scanner.ScannerPhase
 import com.abodenestly.sync.DatabaseRegistry
-import com.abodenestly.sync.remove
 import com.abodenestly.sync.patch
+import com.abodenestly.sync.remove
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,10 +47,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.IOException
-import java.time.Instant
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 private const val CODE = "5000112637922"
 

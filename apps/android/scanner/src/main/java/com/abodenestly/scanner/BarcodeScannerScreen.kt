@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import android.content.Intent
 import android.graphics.Bitmap
@@ -83,7 +83,7 @@ fun BarcodeScannerDialog(model: BarcodeScannerModel, device: ScannerDevice, imag
  * entry is on offer in every state without a result card, and takes focus when there is no camera.
  */
 @Composable
-internal fun BarcodeScannerScreen(
+fun BarcodeScannerScreen(
     model: BarcodeScannerModel,
     device: ScannerDevice,
     images: ProductImageLoader,

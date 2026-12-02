@@ -3,14 +3,15 @@ package com.abodenestly.shopping
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.HouseholdScope
 import com.abodenestly.sync.ListItemRecord
+import com.abodenestly.sync.NameKey
 import com.abodenestly.sync.syncStamp
 import com.abodenestly.sync.upsert
+import java.time.Instant
+import java.util.UUID
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import java.time.Instant
-import java.util.UUID
 
 /** One autocomplete line: [label] is what the row shows, [key] the `name_key` it matched on. */
 data class Suggestion(val key: String, val label: String)

@@ -23,7 +23,7 @@ apps/android/
   ui/                        shared composables, theme, tokens
   shared/                    Uuid, Dates, Money, NameKey, QuantityParser
 ```
-Rule: `:shopping`, `:pantry`, `:maintenance` depend on `:core`, `:sync`, `:ui`, `:shared`, `:contract` only. A Gradle check task (`checkModuleGraph`) fails the build if a module depends on another module.
+Rule: `:shopping`, `:pantry`, `:maintenance` depend on `:core`, `:sync`, `:ui`, `:shared`, `:contract` only. Code that two modules both need goes into a shared library that is not a feature module, like `:scanner` (the C7 barcode scanner used by Shopping and Pantry); feature modules may depend on it. A Gradle check task (`checkModuleGraph`) fails the build if a module depends on another module.
 A module screen is exposed to `AppRoot` as one `<Module>Tab` composable (`ShoppingTab(householdId, database, sync, isOnline)`), which owns its sub-navigation (a saved flag and a `BackHandler`) until the NavHost lands with the tab shell (X7). Module libraries use the same `dev`/`prod` flavors as `:core` and `:sync`.
 
 ## Architecture

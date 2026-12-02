@@ -33,6 +33,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core"))
     implementation(project(":sync"))
+    implementation(project(":scanner"))
     implementation(project(":ui"))
     implementation(project(":shared"))
     implementation(project(":contract"))

@@ -80,6 +80,7 @@ dependencies {
     implementation(project(":ui"))
     implementation(project(":shared"))
     implementation(project(":contract"))
+    implementation(project(":scanner"))
     implementation(project(":shopping"))
     implementation(project(":pantry"))
     implementation(project(":maintenance"))

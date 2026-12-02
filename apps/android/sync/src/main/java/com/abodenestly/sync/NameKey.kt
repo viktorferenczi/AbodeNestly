@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.sync
 
 import java.util.Locale
 

@@ -25,17 +25,17 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,13 +43,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -65,8 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.abodenestly.scanner.BarcodeScannerDialog
+import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.CategoryRecord
 import com.abodenestly.sync.PantryItemRecord
+import com.abodenestly.ui.BarcodeIcon
 import com.abodenestly.ui.EmptyState
 import com.abodenestly.ui.ListRow
 import com.abodenestly.ui.LocalTokens
@@ -105,8 +113,10 @@ fun PantryOverviewScreen(
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
     people: PantryPeople = PantryPeople(),
+    /** PANT-09: the barcode scanner's camera, lookup and storage; `null` hides the header's scan button. */
+    scanner: ScannerSetup? = null,
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
         // D2's History (PANT-07) follows the open item's movements; a new item has none.
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
         PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories)
@@ -133,6 +143,7 @@ internal fun PantryOverviewHost(
     onOpenEatSoon: () -> Unit = {},
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
+    scanner: ScannerSetup? = null,
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -148,13 +159,24 @@ internal fun PantryOverviewHost(
     }
     DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.flush() } }
     val selected = Locations.selection(stored, ui.rows)
+    var scanning by rememberSaveable { mutableStateOf(false) }
     PantryOverviewContent(
         ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
         adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
         onOpenEatSoon = onOpenEatSoon,
         searchText = searchText, onSearch = { viewModel.setSearch(it); onSearchChange(it) },
+        onScan = if (scanner != null) ({ scanning = true }) else null,
     )
+    // PANT-09: the scanner is a full-screen modal over the overview; Add closes it and the new row shows through the live query.
+    if (scanning && scanner != null) {
+        val device = scanner.device()
+        val scannerScope = rememberCoroutineScope()
+        // The scanner outlives recompositions, so it reads the place when an item is added, not when it opened (the rows may still have been loading).
+        val latestSelected by rememberUpdatedState(selected)
+        val model = remember { viewModel.makeScanner({ latestSelected }, device, scanner.lookup, scanner.store, scannerScope) }
+        BarcodeScannerDialog(model, device, scanner.images, onClose = { scanning = false })
+    }
     ui.sheet?.let { open ->
         // A new sheet for another item (or a new item) starts from its own fields.
         key(if (open is ItemSheetState.Edit) open.item.id else "new") {
@@ -198,6 +220,7 @@ internal fun PantryOverviewContent(
     onOpenEatSoon: () -> Unit = {},
     searchText: String = "",
     onSearch: (String) -> Unit = {},
+    onScan: (() -> Unit)? = null,
 ) {
     val tokens = LocalTokens.current
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("pantry.screen")) {
@@ -210,6 +233,11 @@ internal fun PantryOverviewContent(
                 // Text rather than an icon: only the core icon set is a dependency, and it has none for this.
                 TextButton(onClick = onOpenEatSoon, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
                     Text("Eat soon", color = tokens.accent)
+                }
+                if (onScan != null) {
+                    IconButton(onClick = onScan, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.scan")) {
+                        Icon(BarcodeIcon, contentDescription = "Scan barcode", tint = tokens.accent)
+                    }
                 }
                 IconButton(onClick = onAdd, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.add")) {
                     Icon(Icons.Filled.Add, contentDescription = "Add item", tint = tokens.accent)

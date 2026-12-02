@@ -11,10 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
-import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The Shopping tab: the module's one entry point, mounted by the app shell only while the Shopping module is on. It owns

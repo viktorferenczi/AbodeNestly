@@ -598,6 +598,10 @@ interface SearchDao {
     @Query("SELECT * FROM list_item WHERE household_id = :householdId AND id = :id")
     suspend fun listItem(householdId: String, id: String): ListItemEntity?
 
+    /** One row by id, deleted or not (PANT-09's queued lookups check the name before renaming). */
+    @Query("SELECT * FROM pantry_item WHERE household_id = :householdId AND id = :id")
+    suspend fun pantryItem(householdId: String, id: String): PantryItemEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertListItem(row: ListItemEntity)
 

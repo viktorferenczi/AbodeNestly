@@ -65,6 +65,8 @@ suspend fun DatabaseRegistry.createPantryItem(
     fields: PantryItemFields,
     now: Instant = Instant.now(),
     id: String = UUID.randomUUID().toString(),
+    /** Set only for a product a barcode lookup found (the foreign key needs its `product` row); null otherwise. */
+    barcode: String? = null,
 ): String {
     val stamp = syncStamp(now)
     val row: JsonObject = buildJsonObject {
@@ -79,7 +81,7 @@ suspend fun DatabaseRegistry.createPantryItem(
         put("category_id", text(fields.categoryId))
         put("low_threshold", fields.lowThreshold?.let { JsonPrimitive(it) } ?: JsonNull)
         put("auto_add", JsonPrimitive(fields.autoAdd))
-        put("barcode", JsonNull)
+        put("barcode", barcode?.let { JsonPrimitive(it) } ?: JsonNull)
         put("quantity", JsonPrimitive(1)) // local only: never sent
         put("deleted_at", JsonNull)
         put("created_at", JsonPrimitive(stamp))

@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,11 +44,11 @@ fun rememberScannerSetup(lookup: suspend (String) -> ProductLookupResult): Scann
 }
 
 /**
- * SHOP-10: resolves the barcode lookups queued while offline. Mount it only while the Shopping module is on, with the
- * open household. It drains when the household opens, when the network comes back and after every sync run, so a queued
- * lookup whose `list_item` rename needs a push is sent by the kick that [DrainRequest.onRenamed] asks for. That kick runs a
+ * SHOP-10, PANT-09: resolves the barcode lookups queued while offline. Mount it only while Shopping or Pantry is on, with the
+ * open household, and [tables] naming the modules that are on. It drains when the household opens, when the network comes back and after every sync run, so a queued
+ * lookup whose rename (of a `list_item` or a `pantry_item`) needs a push is sent by the kick that [DrainRequest.onRenamed] asks for. That kick runs a
  * sync, which drains again; the second drain finds nothing new to rename, so it stops there.
- * [householdId] null (no household, or Shopping off) drains nothing.
+ * [householdId] null (no household) or empty [tables] (Shopping and Pantry both off) drains nothing.
  */
 @Composable
 fun BarcodeDrainEffect(
@@ -57,15 +57,17 @@ fun BarcodeDrainEffect(
     sync: SyncEngine,
     isOnline: StateFlow<Boolean>,
     lookup: suspend (String) -> ProductLookupResult,
+    /** The tables of the modules that are on (PANT-09): the entries of a module that is off wait. */
+    tables: Set<String> = setOf(PendingLookup.LIST_ITEM),
     drainer: BarcodeLookupDrainer = BarcodeLookupDrainer.shared,
 ) {
     val context = LocalContext.current
     val store = remember(context) { BarcodeStore.forContext(context) }
     val latestLookup by rememberUpdatedState(lookup)
-    LaunchedEffect(householdId, database, sync, isOnline, store) {
-        if (householdId == null) return@LaunchedEffect
+    LaunchedEffect(householdId, database, sync, isOnline, store, tables) {
+        if (householdId == null || tables.isEmpty()) return@LaunchedEffect
         val request = DrainRequest(
-            database, householdId, { latestLookup(it) }, { isOnline.value }, store, onRenamed = { sync.kick() },
+            database, householdId, { latestLookup(it) }, { isOnline.value }, store, onRenamed = { sync.kick() }, tables = tables,
         )
         coroutineScope {
             // Household open, and a sync run that ended (the engine goes back to idle after each pass).

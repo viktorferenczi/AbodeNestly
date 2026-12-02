@@ -1,9 +1,10 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import android.content.Context
 import com.abodenestly.core.api.ProductLookupResult
 import com.abodenestly.sync.DatabaseRegistry
-import com.abodenestly.sync.listItemIdentity
+import com.abodenestly.sync.NameKey
+import com.abodenestly.sync.itemIdentity
 import com.abodenestly.sync.patch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,8 +46,18 @@ object Barcode {
 /** A name typed for a code the API does not know (DESIGN C7 not-found). */
 data class NameEntry(val code: String, val name: String)
 
-/** A lookup queued while offline: the item carries the code as its name until the lookup resolves. */
-data class PendingLookup(val householdId: String, val itemId: String, val code: String)
+/**
+ * A lookup queued while offline: the item carries the code as its name until the lookup resolves. [table] is the row's
+ * table: [LIST_ITEM] or [PANTRY_ITEM]. An entry queued before pantry scanning has none and is read as a list item.
+ */
+data class PendingLookup(val householdId: String, val itemId: String, val code: String, val table: String? = null) {
+    val tableOrDefault: String get() = table ?: LIST_ITEM
+
+    companion object {
+        const val LIST_ITEM = "list_item"
+        const val PANTRY_ITEM = "pantry_item"
+    }
+}
 
 /**
  * The per-device name cache and the lookup queue (web: `localStorage`, iOS: `UserDefaults`). Both are JSON arrays under
@@ -76,11 +87,15 @@ class BarcodeStore(private val read: (String) -> String?, private val write: (St
     }
 
     private fun loadPending(): List<PendingLookup> = load(LOOKUPS_KEY) { o ->
-        PendingLookup(o.str("householdId") ?: return@load null, o.str("itemId") ?: return@load null, o.str("code") ?: return@load null)
+        PendingLookup(o.str("householdId") ?: return@load null, o.str("itemId") ?: return@load null, o.str("code") ?: return@load null, o.str("table"))
     }
 
     private fun savePending(list: List<PendingLookup>) =
-        save(LOOKUPS_KEY, list.map { buildJsonObject { put("householdId", it.householdId); put("itemId", it.itemId); put("code", it.code) } })
+        save(
+            LOOKUPS_KEY,
+            // `table` is written only when set, so an entry for a list item stays what SHOP-10 stored.
+            list.map { buildJsonObject { put("householdId", it.householdId); put("itemId", it.itemId); put("code", it.code); it.table?.let { t -> put("table", t) } } },
+        )
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
@@ -115,7 +130,10 @@ class BarcodeStore(private val read: (String) -> String?, private val write: (St
     }
 }
 
-/** What one drain asks for. [onRenamed] runs after a pass renamed at least one item, so the change is pushed. */
+/**
+ * What one drain asks for. [tables] are the tables whose entries may be resolved now: a module that is switched off
+ * never has its table written (its entries wait). [onRenamed] runs after a pass renamed at least one item, so the change is pushed.
+ */
 class DrainRequest(
     val database: DatabaseRegistry,
     val householdId: UUID,
@@ -123,6 +141,7 @@ class DrainRequest(
     val isOnline: () -> Boolean,
     val store: BarcodeStore,
     val onRenamed: suspend () -> Unit = {},
+    val tables: Set<String> = setOf(PendingLookup.LIST_ITEM, PendingLookup.PANTRY_ITEM),
 )
 
 /** The household whose queue is draining is no longer the open one (a switch during the pass). */
@@ -218,7 +237,7 @@ class BarcodeLookupDrainer(private val now: () -> java.time.Instant = java.time.
         if (request.database.current.value != request.householdId) throw HouseholdClosedException()
         val household = request.householdId.toString()
         var renamed = false
-        for (entry in request.store.pending().filter { it.householdId == household && it.itemId !in skip }) {
+        for (entry in request.store.pending().filter { it.householdId == household && it.itemId !in skip && it.tableOrDefault in request.tables }) {
             val result = lookupSafely(request.lookup, entry.code)
             // Keep the entry only for failures that can pass; anything else would be retried forever.
             if (result is ProductLookupResult.Offline) {
@@ -228,7 +247,7 @@ class BarcodeLookupDrainer(private val now: () -> java.time.Instant = java.time.
             if (result is ProductLookupResult.Found) {
                 // A switch during the lookup must not read the other household's file as "no such item".
                 if (request.database.current.value != request.householdId) throw HouseholdClosedException()
-                val item = request.database.listItemIdentity(request.householdId, entry.itemId)
+                val item = request.database.itemIdentity(request.householdId, entry.tableOrDefault, entry.itemId)
                 if (item != null && item.deletedAt == null && item.name == entry.code) {
                     val product = result.product
                     // name_key is local only: patch writes it locally and never queues it (SPEC §6.2).
@@ -237,7 +256,7 @@ class BarcodeLookupDrainer(private val now: () -> java.time.Instant = java.time.
                         put("barcode", product.barcode)
                         put("name_key", NameKey.make(product.name))
                     }
-                    request.database.patch(request.householdId, "list_item", entry.itemId, fields, now())
+                    request.database.patch(request.householdId, entry.tableOrDefault, entry.itemId, fields, now())
                     renamed = true
                 }
             }
