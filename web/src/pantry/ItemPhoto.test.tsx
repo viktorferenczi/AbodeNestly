@@ -44,8 +44,9 @@ async function seed(attachments: Attachment[] = []) {
   await db.close();
 }
 
-async function renderPantry() {
+async function renderPantry(prepare?: (api: FakeApiClient) => void) {
   const api = new FakeApiClient();
+  prepare?.(api);
   api.fetchHousehold = async () => ({ ok: true, value: { household: house(), role: 'owner' } });
   api.fetchMyHouseholdsResult = { ok: true, value: [{ household: house(), role: 'owner' }] };
   writeLastHousehold('h1');
@@ -104,6 +105,37 @@ describe('PANT-10: photo on the pantry item sheet (D2)', () => {
     const name = screen.getByLabelText('Name');
     expect(photoArea.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('attachments.photo').getAttribute('accept')).toBe('image/*');
+  });
+
+  it('PANT-10: a PDF chosen on the photo input is refused with a photo-only message and no request', async () => {
+    await seed();
+    const { api } = await renderPantry();
+    await openMilk();
+    choose(new File(['y'], 'warranty.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Choose a photo up to 25 MB.'));
+    expect(api.signAttachmentCalls).toEqual([]);
+  });
+
+  it('PANT-10: a photo picked for an item still waiting in the sync outbox stays queued until the item is pushed', async () => {
+    const db = await openHouseholdDb('h1');
+    await db.location.bulkPut([loc('f', 'Fridge', 'fridge')]);
+    await db.pantry_item.bulkPut([milk()]);
+    await db.outbox.add({ table: 'pantry_item', op: 'upsert', payload: { table: 'pantry_item', op: 'upsert', row_id: 'e1', data: { name: 'Milk' } } });
+    await db.close();
+    // The push fails, so the item stays in the sync outbox.
+    const { api } = await renderPantry((a) => { a.syncPushResults = [{ ok: false, error: { code: 'unknown' } }]; });
+    await openMilk();
+    choose(jpeg());
+    await waitFor(() => expect(screen.getByTestId('attachments.queued')).toBeTruthy());
+    expect(api.signAttachmentCalls).toEqual([]);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // The sync engine pushes the item: the outbox row goes, and the queued photo uploads by itself.
+    const open = await openHouseholdDb('h1');
+    await open.outbox.clear();
+    await open.close();
+    await waitFor(() => expect(api.signAttachmentCalls).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('attachments.idle')).toBeTruthy());
   });
 
   it('PANT-10: new has no photo buttons and says to save first', async () => {

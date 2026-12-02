@@ -79,9 +79,20 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
     [db, entity, entityId],
   );
 
+  // The entity's own create or edit is still queued for /sync: signing now would be refused (the server has no such row yet).
+  const entityWaiting = useLiveQuery(
+    () => (db ? db.outbox.filter((r) => (r.payload as { row_id?: string } | null)?.row_id === entityId).count().then((n) => n > 0) : false),
+    [db, entityId],
+  );
+
   const deps = useCallback(
     (): AttachmentDeps | null =>
-      db ? { db, api, upload, online: () => onlineRef.current, userId, newId: () => crypto.randomUUID() } : null,
+      db
+        ? {
+            db, api, upload, online: () => onlineRef.current, userId, newId: () => crypto.randomUUID(),
+            entityPending: async (_entity, id) => (await db.outbox.filter((r) => (r.payload as { row_id?: string } | null)?.row_id === id).count()) > 0,
+          }
+        : null,
     [db, api, upload, userId],
   );
 
@@ -116,9 +127,10 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
   }, [deps, finish]);
 
   // On mount and whenever the device comes back online (step 4).
+  // Also once the entity's own row has been pushed (`entityWaiting` goes false), so a pick queued behind it goes out.
   useEffect(() => {
-    if (enabled && online && db) void drain();
-  }, [enabled, online, db, drain]);
+    if (enabled && online && db && entityWaiting === false) void drain();
+  }, [enabled, online, db, drain, entityWaiting]);
 
   const pick = useCallback(
     async (file: File) => {
@@ -143,7 +155,7 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
     setRemoveFailed(false);
     try {
       const result = await removeAttachment(d, client, id);
-      if (result.ok) setConfirming(null);
+      if (result.ok) setConfirming((cur) => (cur === id ? null : cur));
       else setRemoveFailed(true);
     } finally {
       setRemoving(false);
@@ -154,8 +166,8 @@ export function AttachmentPicker({ householdId, entity, entityId, enabled, uploa
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (!isAllowedFile(file)) {
-      setError('Choose a photo or a PDF up to 25 MB.');
+    if (!isAllowedFile(file, photoOnly)) {
+      setError(photoOnly ? 'Choose a photo up to 25 MB.' : 'Choose a photo or a PDF up to 25 MB.');
       setRetry(null);
       return;
     }
