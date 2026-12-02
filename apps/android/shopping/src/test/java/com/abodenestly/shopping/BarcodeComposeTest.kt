@@ -15,8 +15,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.abodenestly.core.api.ProductLookupResult
+import com.abodenestly.scanner.BarcodeScannerScreen
+import com.abodenestly.scanner.BarcodeStore
+import com.abodenestly.scanner.ScannerException
+import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.ui.AbodeTheme
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.time.Instant
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 private const val CODE = "5000112637922"
 

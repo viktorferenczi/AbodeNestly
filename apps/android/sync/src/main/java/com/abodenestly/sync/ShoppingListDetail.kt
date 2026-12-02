@@ -47,8 +47,20 @@ data class ListDetail(
 data class ListItemIdentity(val name: String, val deletedAt: String?)
 
 /** The stored `list_item` row's identity, or null when there is none. Throws [DatabaseNotOpenException] when [householdId] is not the open household. */
-suspend fun DatabaseRegistry.listItemIdentity(householdId: UUID, id: String): ListItemIdentity? =
-    withOpenFor(householdId) { db -> db.search().listItem(householdId.toString(), id)?.let { ListItemIdentity(it.name, it.deletedAt) } }
+suspend fun DatabaseRegistry.listItemIdentity(householdId: UUID, id: String): ListItemIdentity? = itemIdentity(householdId, "list_item", id)
+
+/**
+ * The stored row's name and deleted-at in [table] (`list_item` or `pantry_item`, the two a scanned barcode can add), or null when there is none or
+ * the table is not one of those. Throws [DatabaseNotOpenException] when [householdId] is not the open household.
+ */
+suspend fun DatabaseRegistry.itemIdentity(householdId: UUID, table: String, id: String): ListItemIdentity? =
+    withOpenFor(householdId) { db ->
+        when (table) {
+            "list_item" -> db.search().listItem(householdId.toString(), id)?.let { ListItemIdentity(it.name, it.deletedAt) }
+            "pantry_item" -> db.search().pantryItem(householdId.toString(), id)?.let { ListItemIdentity(it.name, it.deletedAt) }
+            else -> null
+        }
+    }
 
 /** The live items of one list, read once (SHOP-11 "Add all"). Throws [DatabaseNotOpenException] when [householdId] is not the open household. */
 suspend fun DatabaseRegistry.liveListItems(householdId: UUID, listId: String): List<ListItemRecord> =

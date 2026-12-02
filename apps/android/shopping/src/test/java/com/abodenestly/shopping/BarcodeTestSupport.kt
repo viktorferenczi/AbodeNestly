@@ -9,6 +9,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.abodenestly.contract.models.Product
+import com.abodenestly.scanner.ProductImageLoader
+import com.abodenestly.scanner.ScannerDevice
+import com.abodenestly.scanner.ScannerException
 
 /** A scripted camera (TESTING §2: hand-written fakes, no mocking libraries). Robolectric has no camera. */
 class FakeScannerDevice(

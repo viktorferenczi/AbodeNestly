@@ -3,6 +3,11 @@ package com.abodenestly.shopping
 import android.content.Context
 import com.abodenestly.core.api.FakeApiService
 import com.abodenestly.core.api.ProductLookupResult
+import com.abodenestly.scanner.BarcodeLookupDrainer
+import com.abodenestly.scanner.BarcodeStore
+import com.abodenestly.scanner.DrainRequest
+import com.abodenestly.scanner.PendingLookup
+import com.abodenestly.scanner.ScannerPhase
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LiveSyncEngine
 import com.abodenestly.sync.SyncFailure
@@ -12,6 +17,9 @@ import com.abodenestly.sync.SyncPushBody
 import com.abodenestly.sync.SyncPushResult
 import com.abodenestly.sync.SyncResult
 import com.abodenestly.sync.SyncTransport
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,9 +36,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.IOException
-import java.time.Instant
-import java.util.concurrent.CopyOnWriteArrayList
 
 /** What the network does: refuses (as `HttpApiService` reports an `IOException`) or accepts everything. */
 private class BarcodeTransport : SyncTransport {

@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier

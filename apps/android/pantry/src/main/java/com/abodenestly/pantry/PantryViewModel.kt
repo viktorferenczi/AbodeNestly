@@ -8,6 +8,11 @@ import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
+import com.abodenestly.core.api.ProductLookupResult
+import com.abodenestly.scanner.BarcodeScannerModel
+import com.abodenestly.scanner.BarcodeStore
+import com.abodenestly.scanner.PendingLookup
+import com.abodenestly.scanner.ScannerDevice
 import com.abodenestly.sync.createCategory
 import com.abodenestly.sync.createLocation
 import com.abodenestly.sync.createPantryItem
@@ -388,6 +393,50 @@ class PantryViewModel(
             busy.set(false)
         }
     }
+
+    // --- Barcode scan (PANT-09) ---
+
+    /**
+     * Adds a scanned or looked-up item and returns its id (null when the name is blank, a write is already running or the
+     * write failed). Only the name, the place (the [locationId] when it still exists, else the first one) and today are
+     * set; the rest are the D2 defaults. [barcode] only for a product a lookup found (the foreign key needs its row).
+     * [beforeKick] runs after the row is stored and before sync is kicked, so a lookup queued there is seen by the drain
+     * that follows that sync run. The whole write finishes even if the scanner closes meanwhile.
+     */
+    suspend fun addScanned(name: String, barcode: String?, locationId: String?, beforeKick: (String) -> Unit = {}): String? {
+        val rows = state.value.rows
+        val draft = ItemDraft(name = name, locationId = locationId ?: rows.firstOrNull()?.id)
+        if (PantryItems.validate(draft.name) != null) return null
+        if (!busy.compareAndSet(false, true)) return null
+        try {
+            val id = newId()
+            val fields = PantryItems.fields(draft, rows, today())
+            if (!write { database.createPantryItem(householdId, fields, now(), id, barcode) }) return null
+            beforeKick(id)
+            kick()
+            return id
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /** The scanner for the place [selected] (null is All, the first place): its adds go through [addScanned]; offline is read from this screen's connectivity. */
+    fun makeScanner(
+        selected: String?,
+        device: ScannerDevice,
+        lookup: suspend (String) -> ProductLookupResult,
+        store: BarcodeStore,
+        scannerScope: CoroutineScope,
+    ): BarcodeScannerModel = BarcodeScannerModel(
+        householdId = householdId.toString(),
+        device = device,
+        lookup = lookup,
+        isOnline = { state.value.online },
+        store = store,
+        add = { name, barcode, beforeKick -> addScanned(name, barcode, selected, beforeKick) },
+        scope = scannerScope,
+        pendingTable = PendingLookup.PANTRY_ITEM,
+    )
 
     /**
      * Saves an edit against [before], the row as the sheet opened. Only the changed columns are written and queued; an

@@ -4,6 +4,9 @@ import android.content.Context
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.ListItemEntity
 import com.abodenestly.sync.ListItemRecord
+import com.abodenestly.sync.NameKey
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,8 +30,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.time.Instant
-import java.util.concurrent.atomic.AtomicInteger
 
 private fun item(
     id: String, name: String, nameKey: String? = null, listId: String = "other", checked: Boolean = false,

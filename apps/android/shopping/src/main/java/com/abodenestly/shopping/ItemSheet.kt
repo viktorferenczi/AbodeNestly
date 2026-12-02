@@ -1,12 +1,13 @@
 package com.abodenestly.shopping
 
 import com.abodenestly.sync.ListItemRecord
+import com.abodenestly.sync.NameKey
 import com.abodenestly.ui.QuantityText
+import java.math.BigDecimal
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.math.BigDecimal
 
 /** What the C3 sheet edits, as the person typed it. [priceText] (SHOP-12) is always empty on open. */
 data class ItemForm(val name: String = "", val quantityText: String = "", val unit: String = "", val note: String = "", val priceText: String = "") {

@@ -2,12 +2,10 @@ package com.abodenestly.shopping
 
 import android.text.format.DateFormat
 import com.abodenestly.sync.ItemPriceRecord
+import com.abodenestly.sync.NameKey
 import com.abodenestly.sync.StoreRecord
 import com.abodenestly.sync.canonicalPrice
 import com.abodenestly.sync.syncStamp
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
@@ -16,6 +14,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** What the price field holds: nothing, a valid amount, or text that is not a price. */
 sealed interface PriceParse {

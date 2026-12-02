@@ -62,10 +62,11 @@ import com.abodenestly.core.home.HomeEvent
 import com.abodenestly.core.home.HomeModules
 import com.abodenestly.core.home.HomeScreen
 import com.abodenestly.pantry.PantryTab
-import com.abodenestly.shopping.BarcodeDrainEffect
+import com.abodenestly.scanner.BarcodeDrainEffect
+import com.abodenestly.scanner.PendingLookup
+import com.abodenestly.scanner.rememberScannerSetup
 import com.abodenestly.shopping.ShoppingTab
 import com.abodenestly.shopping.ShareSetup
-import com.abodenestly.shopping.rememberScannerSetup
 import com.abodenestly.shopping.rememberVoiceSetup
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.RealtimeSubscribing
@@ -199,10 +200,17 @@ private fun SignedInShell(
         realtime, if (canSwitch) searchHouseholdId else null, shellModules, foreground,
         kick = { sync.kick() },
     )
-    // SHOP-10: barcode lookups queued offline resolve on household open, on reconnect and after each sync run, only while Shopping is on.
+    // SHOP-10, PANT-09: barcode lookups queued offline resolve on household open, on reconnect and after each sync run, only for the
+    // modules that are on (a module that is off never has its table written).
+    val drainTables = remember(shellModules?.shopping, shellModules?.pantry) {
+        buildSet {
+            if (shellModules?.shopping == true) add(PendingLookup.LIST_ITEM)
+            if (shellModules?.pantry == true) add(PendingLookup.PANTRY_ITEM)
+        }
+    }
     BarcodeDrainEffect(
-        householdId = if (canSwitch && shellModules?.shopping == true) searchHouseholdId else null,
-        database = database, sync = sync, isOnline = onlineFlow, lookup = api::product,
+        householdId = if (canSwitch && drainTables.isNotEmpty()) searchHouseholdId else null,
+        database = database, sync = sync, isOnline = onlineFlow, lookup = api::product, tables = drainTables,
     )
     // SHOP-08: the sync chip sits in the TopBar on every signed-in screen and opens the sync sheet (DESIGN B12).
     var showSync by remember { mutableStateOf(false) }
@@ -446,7 +454,7 @@ private fun Tabs(
             ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup())
         } else if (selected == AppTab.Pantry && members != null) {
             // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
-            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache)
+            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product))
         } else {
             Box(Modifier.weight(1f).fillMaxSize().testTag("tab.${selected.key}.content"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

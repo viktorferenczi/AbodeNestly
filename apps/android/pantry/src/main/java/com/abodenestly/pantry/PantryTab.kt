@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.abodenestly.core.members.MembersCache
+import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
 import com.abodenestly.ui.LocalPendingFlushes
@@ -37,6 +38,8 @@ fun PantryTab(
     modifier: Modifier = Modifier,
     meId: UUID? = null,
     membersCache: MembersCache? = null,
+    /** PANT-09: the barcode scanner (lookup, camera, storage); `null` hides the overview's scan button. */
+    scanner: ScannerSetup? = null,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
@@ -80,7 +83,7 @@ fun PantryTab(
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
                 onOpenEatSoon = { eatSoonOpen = true },
-                storedSearch = search, onSearchChange = { search = it }, people = people,
+                storedSearch = search, onSearchChange = { search = it }, people = people, scanner = scanner,
             )
         }
     }

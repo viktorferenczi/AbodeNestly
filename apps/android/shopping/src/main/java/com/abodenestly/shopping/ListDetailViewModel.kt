@@ -1,15 +1,22 @@
 package com.abodenestly.shopping
 
 import androidx.lifecycle.ViewModel
+import com.abodenestly.scanner.Barcode
+import com.abodenestly.scanner.BarcodeScannerModel
+import com.abodenestly.scanner.BarcodeStore
+import com.abodenestly.scanner.ScannerDevice
 import com.abodenestly.sync.DatabaseRegistry
+import com.abodenestly.sync.ItemChange
 import com.abodenestly.sync.ListDetail
 import com.abodenestly.sync.ListItemRecord
-import com.abodenestly.sync.ItemChange
 import com.abodenestly.sync.ListRecord
 import com.abodenestly.sync.patch
-import com.abodenestly.sync.writeItem
 import com.abodenestly.sync.remove
 import com.abodenestly.sync.setShareToken
+import com.abodenestly.sync.writeItem
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,9 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.Instant
-import java.util.Locale
-import java.util.UUID
 
 /**
  * What the C2 list detail shows (SHOP-02 slice) and the C3 sheet (SHOP-03). [loaded] is false until the first read, so

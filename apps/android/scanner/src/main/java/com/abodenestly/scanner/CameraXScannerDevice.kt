@@ -1,4 +1,4 @@
-package com.abodenestly.shopping
+package com.abodenestly.scanner
 
 import android.Manifest
 import android.content.Context
