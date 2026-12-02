@@ -1,9 +1,9 @@
 import Contract
 import Foundation
-import Sync
 import os
 
-/// SHOP-10 pure helpers. Web twin: `web/src/shopping/Barcode.ts`; keep the rules in step.
+/// SHOP-10 pure helpers; since PANT-09 the scanner lives in `Sync` so Shopping and Pantry share it. Web twin:
+/// `web/src/core/barcode/Barcode.ts`; keep the rules in step.
 public enum Barcode {
     public static let codeError = "Enter 8 to 14 digits"
 
@@ -41,11 +41,14 @@ public struct PendingLookup: Codable, Equatable, Sendable {
     public var householdId: UUID
     public var itemId: UUID
     public var code: String
+    /// The table of `itemId`. `nil` is `list_item`, which is what SHOP-10 stored; a pantry add (PANT-09) says `pantry_item`.
+    public var table: String?
 
-    public init(householdId: UUID, itemId: UUID, code: String) {
+    public init(householdId: UUID, itemId: UUID, code: String, table: String? = nil) {
         self.householdId = householdId
         self.itemId = itemId
         self.code = code
+        self.table = table
     }
 }
 
@@ -213,9 +216,10 @@ public actor BarcodeLookupDrainer {
             if case .found(let product) = result {
                 // A switch during the lookup must not read the other household's file as "no such item".
                 guard await request.database.current == request.householdId else { throw BarcodeDrainError.householdClosed }
-                if let item = try await request.database.listItemIdentity(id: entry.itemId), item.deletedAt == nil, item.name == entry.code {
+                let table = entry.table ?? "list_item"
+                if let item = try await request.database.itemIdentity(table: table, id: entry.itemId), item.deletedAt == nil, item.name == entry.code {
                     try await request.database.patch(
-                        table: "list_item", id: entry.itemId,
+                        table: table, id: entry.itemId,
                         fields: ["name": .string(product.name), "barcode": .string(product.barcode)],
                         localOnly: ["name_key": .string(NameKey.make(product.name))]
                     )

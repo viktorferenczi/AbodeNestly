@@ -225,6 +225,46 @@ public final class PantryItemsModel {
         return true
     }
 
+    /// PANT-09: adds a scanned or looked-up item (DESIGN C7) and returns its id (`nil` when it could not be stored): the
+    /// name, in `locationId`, added today, everything else empty. `barcode` only for a product a lookup found, since the
+    /// column has a foreign key to `product`. `beforeKick` runs after the write and before sync, so a queued lookup is
+    /// already recorded when the sync run ends.
+    public func addScanned(
+        name: String, barcode: String?, locationId: UUID?, beforeKick: @MainActor (UUID) -> Void = { _ in }
+    ) async -> UUID? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let id = makeId()
+        let fields = PantryItemFields(
+            name: trimmed, unit: nil, locationId: locationId, addedAt: today, expiresAt: nil, note: nil
+        )
+        do {
+            try await database.createPantryItem(householdId: householdId, id: id, fields: fields, barcode: barcode, now: now())
+            writeFailed = false
+        } catch {
+            writeFailed = true
+            return nil
+        }
+        beforeKick(id)
+        await kick()
+        return id
+    }
+
+    /// The scanner for D1 (DESIGN C7): its adds go through `addScanned`, into the selected place (the first one under All).
+    public func makeScanner(
+        selected: UUID?, device: any ScannerDevice, lookup: @escaping @Sendable (String) async -> ProductLookupResult,
+        isOnline: @escaping @MainActor () -> Bool, store: BarcodeStore = BarcodeStore()
+    ) -> BarcodeScannerModel {
+        let locationId = selected ?? locationRows.first?.id
+        return BarcodeScannerModel(
+            device: device, householdId: householdId, lookup: lookup, isOnline: isOnline, store: store,
+            pendingTable: "pantry_item",
+            add: { [weak self] name, barcode, beforeKick in
+                await self?.addScanned(name: name, barcode: barcode, locationId: locationId, beforeKick: beforeKick)
+            }
+        )
+    }
+
     /// Saves an edit against `before`, the row as the sheet opened. Only the changed columns are written and queued; an
     /// unchanged save writes nothing and does not kick sync. `true` when the sheet may close.
     public func save(_ before: PantryItemRow, _ fields: PantryItemFields) async -> Bool {

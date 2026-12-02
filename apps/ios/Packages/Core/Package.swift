@@ -18,7 +18,8 @@ let package = Package(
         .package(url: "https://github.com/supabase/supabase-swift", from: "2.0.0"),
     ],
     targets: [
-        .target(name: "Sync", dependencies: ["Contract", .product(name: "GRDB", package: "GRDB.swift")]),
+        // Sync also holds the barcode scanner (C7) that Shopping and Pantry share without depending on each other, so it links NestlyUI.
+        .target(name: "Sync", dependencies: ["Contract", .product(name: "NestlyUI", package: "NestlyUI"), .product(name: "GRDB", package: "GRDB.swift")]),
         .target(
             name: "Core",
             dependencies: [

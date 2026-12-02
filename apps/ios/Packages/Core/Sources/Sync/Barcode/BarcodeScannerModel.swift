@@ -2,7 +2,6 @@ import AVFoundation
 import Contract
 import Foundation
 import Observation
-import Sync
 
 /// DESIGN C7 states. `looking` is between a code being read and the lookup answering; `queued` is the offline state.
 public enum BarcodeScannerState: Equatable {
@@ -26,9 +25,9 @@ public enum BarcodeScannerState: Equatable {
     }
 }
 
-/// SHOP-10 scanner logic. Web twin: the `BarcodeScanner` component and `web/src/shopping/Barcode.ts`; keep the rules in
-/// step. The item write is injected (`add`), so this type never touches the database: `ListDetailModel.makeScanner`
-/// supplies the outbox write.
+/// SHOP-10 scanner logic, shared with the pantry (PANT-09). Web twin: the `BarcodeScanner` component and
+/// `web/src/core/barcode/Barcode.ts`; keep the rules in step. The item write is injected (`add`), so this type never
+/// touches the database: `ListDetailModel.makeScanner` and `PantryItemsModel.makeScanner` supply the outbox write.
 @Observable
 @MainActor
 public final class BarcodeScannerModel {
@@ -54,6 +53,8 @@ public final class BarcodeScannerModel {
     @ObservationIgnored private let isOnline: @MainActor () -> Bool
     @ObservationIgnored private let add: @MainActor (_ name: String, _ barcode: String?, _ beforeKick: @MainActor (UUID) -> Void) async -> UUID?
     @ObservationIgnored private let store: BarcodeStore
+    /// The table the added row lives in, recorded on a queued lookup (`nil` is `list_item`).
+    @ObservationIgnored private let pendingTable: String?
     /// A code has been taken from the camera (or typed); no second one is handled until Scan again.
     @ObservationIgnored private var handled = false
     /// True from the start of a lookup to its end: one code can never produce two rows.
@@ -63,7 +64,7 @@ public final class BarcodeScannerModel {
 
     public init(
         device: any ScannerDevice, householdId: UUID, lookup: @escaping @Sendable (String) async -> ProductLookupResult,
-        isOnline: @escaping @MainActor () -> Bool, store: BarcodeStore = BarcodeStore(),
+        isOnline: @escaping @MainActor () -> Bool, store: BarcodeStore = BarcodeStore(), pendingTable: String? = nil,
         add: @escaping @MainActor (_ name: String, _ barcode: String?, _ beforeKick: @MainActor (UUID) -> Void) async -> UUID?
     ) {
         self.device = device
@@ -71,6 +72,7 @@ public final class BarcodeScannerModel {
         self.lookup = lookup
         self.isOnline = isOnline
         self.store = store
+        self.pendingTable = pendingTable
         self.add = add
     }
 
@@ -159,7 +161,8 @@ public final class BarcodeScannerModel {
             // The lookup is queued before the add's kick, so the drain after that sync run already sees it.
             let householdId = householdId
             let store = store
-            if await add(raw, nil, { id in store.appendPending(PendingLookup(householdId: householdId, itemId: id, code: raw)) }) != nil {
+            let table = pendingTable
+            if await add(raw, nil, { id in store.appendPending(PendingLookup(householdId: householdId, itemId: id, code: raw, table: table)) }) != nil {
                 state = .queued(raw)
             } else {
                 addFailed = true

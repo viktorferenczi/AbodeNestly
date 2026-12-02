@@ -95,9 +95,16 @@ extension HouseholdDatabase {
     /// The stored name and `deleted_at` of one item (SHOP-10: a queued barcode lookup renames it only while it still bears
     /// the code and is not deleted). `nil` when there is no such row.
     public func listItemIdentity(id: UUID) throws -> (name: String, deletedAt: String?)? {
+        try itemIdentity(table: "list_item", id: id)
+    }
+
+    /// The same for a row of `list_item` or `pantry_item` (PANT-09). Any other table reads as "no such row" (a bad queue
+    /// entry is then dropped, not retried), and it never reaches the SQL, which takes the name by interpolation.
+    public func itemIdentity(table: String, id: UUID) throws -> (name: String, deletedAt: String?)? {
+        guard table == "list_item" || table == "pantry_item" else { return nil }
         guard let pool else { throw HouseholdDatabaseError.notOpen }
         return try pool.read { db in
-            try Row.fetchOne(db, sql: "SELECT name, deleted_at FROM list_item WHERE id = ?", arguments: [id.uuidString.lowercased()])
+            try Row.fetchOne(db, sql: "SELECT name, deleted_at FROM \(table) WHERE id = ?", arguments: [id.uuidString.lowercased()])
                 .map { row in
                     let name: String? = row["name"]
                     return (name ?? "", row["deleted_at"])

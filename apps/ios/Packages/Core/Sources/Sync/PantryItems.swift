@@ -121,8 +121,9 @@ extension HouseholdDatabase {
 
     /// Stores a new item and queues its upsert in one transaction. The upsert carries no `quantity` (the server rejects a
     /// push that names it and fills in its default of 1), so the local row shows 1 until the next pull brings the real
-    /// value. The threshold and `auto_add` come from `fields` (PANT-04). The caller kicks sync afterwards.
-    public func createPantryItem(householdId: UUID, id: UUID, fields: PantryItemFields, now: Date = Date()) throws {
+    /// value. The threshold and `auto_add` come from `fields` (PANT-04). `barcode` only for a product a lookup found (PANT-09:
+    /// `pantry_item.barcode` has a foreign key to `product`). The caller kicks sync afterwards.
+    public func createPantryItem(householdId: UUID, id: UUID, fields: PantryItemFields, barcode: String? = nil, now: Date = Date()) throws {
         let stamp = now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: .gmt))
         let threshold: JSONValue = fields.lowThreshold.map { JSONValue.double($0) } ?? .null
         try upsert(
@@ -133,7 +134,7 @@ extension HouseholdDatabase {
                 "unit": Self.json(fields.unit), "location_id": Self.json(fields.locationId?.uuidString.lowercased()),
                 "added_at": .string(fields.addedAt), "expires_at": Self.json(fields.expiresAt), "note": Self.json(fields.note),
                 "category_id": Self.json(fields.categoryId?.uuidString.lowercased()), "low_threshold": threshold,
-                "auto_add": .bool(fields.autoAdd), "barcode": .null, "deleted_at": .null,
+                "auto_add": .bool(fields.autoAdd), "barcode": Self.json(barcode), "deleted_at": .null,
                 "created_at": .string(stamp), "updated_at": .string(stamp), "sync_seq": .int(0),
             ],
             now: now

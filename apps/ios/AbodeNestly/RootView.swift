@@ -211,8 +211,8 @@ private struct SignedInView: View {
     private func kickSync() {
         let sync = environment.sync
         let env = environment
-        // SHOP-10: queued barcode lookups are drained on household open, on reconnect and after each sync run.
-        let household = session.household?.moduleShopping == true ? session.currentHouseholdId : nil
+        // SHOP-10, PANT-09: queued barcode lookups are drained on household open, on reconnect and after each sync run.
+        let household = session.household?.moduleShopping == true || session.household?.modulePantry == true ? session.currentHouseholdId : nil
         Task {
             await sync.kick()
             if let household { await drainBarcodeLookups(environment: env, householdId: household) }
@@ -523,7 +523,12 @@ private struct PantryScreen: View {
         )
         _model = State(initialValue: settings)
         _items = State(initialValue: PantryItemsModel(
-            householdId: householdId, database: environment.database, locations: settings, kick: { await sync.kick() },
+            householdId: householdId, database: environment.database, locations: settings,
+            // A sync run that ended also resolves the lookups queued while offline (PANT-09).
+            kick: {
+                await sync.kick()
+                await drainBarcodeLookups(environment: environment, householdId: householdId)
+            },
             // D2 History names who made a movement from the last members list read (PANT-07); "You" is the signed-in user.
             people: {
                 var names: [UUID: String] = [:]
@@ -537,7 +542,15 @@ private struct PantryScreen: View {
         NavigationStack(path: $path) {
             PantryOverviewView(
                 model: items, isOnline: environment.network.isOnline, shoppingOn: shoppingOn,
-                onOpenSettings: { path.append(.settings) }, onOpenEatSoon: { path.append(.eatSoon) }
+                onOpenSettings: { path.append(.settings) }, onOpenEatSoon: { path.append(.eatSoon) },
+                makeScanner: { [items, environment] selected in
+                    let api = environment.api
+                    let network = environment.network
+                    return items.makeScanner(
+                        selected: selected, device: AVScannerDevice(), lookup: { await api.product(barcode: $0) },
+                        isOnline: { network.isOnline }
+                    )
+                }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
