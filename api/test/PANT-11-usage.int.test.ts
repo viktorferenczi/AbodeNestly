@@ -72,7 +72,7 @@ afterAll(async () => {
 });
 
 describe('GET /pantry/usage (PANT-11-api)', () => {
-  it('AC1: movements over two weeks give the weekly average per item', async () => {
+  it('PANT-11: AC1: movements over two weeks give the weekly average per item', async () => {
     const milk = await seedItem(aliceHome, 'Milk');
     await seedMovement(aliceHome, milk, 10, 'added', 14);
     await seedMovement(aliceHome, milk, -2, 'used', 14);
@@ -91,12 +91,12 @@ describe('GET /pantry/usage (PANT-11-api)', () => {
     expect(milkStat?.last_restocked).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('AC2: no JWT is 401', async () => {
+  it('PANT-11: AC2: no JWT is 401', async () => {
     const res = await call('GET', `/pantry/usage?household_id=${aliceHome}`, null);
     expect(res.status).toBe(401);
   });
 
-  it('AC3: another household is 403, an unknown one is 403, and no foreign item ever shows', async () => {
+  it('PANT-11: AC3: another household is 403, an unknown one is 403, and no foreign item ever shows', async () => {
     const bobItem = await seedItem(bobHome, 'Bobs secret jam');
     await seedMovement(bobHome, bobItem, -4, 'used', 5);
 
@@ -106,7 +106,7 @@ describe('GET /pantry/usage (PANT-11-api)', () => {
     expect(own.map((s) => s.name_key)).not.toContain('bobs secret jam');
   });
 
-  it('pantry off is module_disabled', async () => {
+  it('PANT-11: pantry off is module_disabled', async () => {
     const carol = await signUp();
     const home = await createHousehold(carol, 'Carol home');
     await admin.query('update household set module_pantry = false where id = $1', [home]);

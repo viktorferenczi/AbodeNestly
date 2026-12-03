@@ -4,8 +4,8 @@ import { ApiError } from './errors.ts';
 
 // PANT-11 (SPEC §4, §7): per-item average weekly consumption, from movements.
 // Consumption is stock taken out by use: movements with reason `used` and a negative delta.
-// The window is the last 8 weeks (the sparkline of DESIGN D5), but never longer than the item's own
-// history, and never shorter than one week so a single burst is not multiplied up.
+// Only the last 8 weeks (the sparkline of DESIGN D5) are counted. They are averaged over the item's own history,
+// but over at least one week (a single burst is not multiplied up) and at most those 8 weeks.
 export const WINDOW_DAYS = 56;
 const DAY_MS = 86_400_000;
 
@@ -28,7 +28,7 @@ export function toUsageStats(rows: UsageRow[], now: Date): UsageStat[] {
       let perWeek = 0;
       if (consumed > 0 && r.first_at !== null) {
         const days = (now.getTime() - new Date(r.first_at).getTime()) / DAY_MS;
-        perWeek = consumed / Math.max(1, days / 7);
+        perWeek = consumed / Math.min(WINDOW_DAYS / 7, Math.max(1, days / 7));
       }
       return {
         name_key: r.name_key,
@@ -43,10 +43,12 @@ export function toUsageStats(rows: UsageRow[], now: Date): UsageStat[] {
 
 // Runs inside withUser, so RLS limits every row to households the caller belongs to.
 export async function loadUsage(client: Queryable, householdId: string, now: Date = new Date()): Promise<UsageStat[]> {
-  const member = await client.query('select is_member($1) as ok', [householdId]);
-  if (!member.rows[0]?.ok) throw new ApiError(403, 'forbidden', 'Not a member of this household');
-  const flag = await client.query('select module_pantry as enabled from household where id = $1', [householdId]);
-  if (!flag.rows[0]?.enabled) throw new ApiError(403, 'module_disabled', 'The pantry module is off');
+  // RLS hides a household the caller does not belong to, so no row means "not yours" (or gone): 403, never an empty list.
+  const flag = await client.query('select module_pantry as enabled from household where id = $1 and deleted_at is null', [
+    householdId,
+  ]);
+  if (!flag.rows[0]) throw new ApiError(403, 'forbidden', 'Not a member of this household');
+  if (!flag.rows[0].enabled) throw new ApiError(403, 'module_disabled', 'The pantry module is off');
 
   const since = new Date(now.getTime() - WINDOW_DAYS * DAY_MS);
   const { rows } = await client.query(
@@ -54,7 +56,7 @@ export async function loadUsage(client: Queryable, householdId: string, now: Dat
             min(i.name) as name,
             min(i.unit) as unit,
             coalesce(sum(-m.delta) filter (where m.reason = 'used' and m.delta < 0 and m.created_at >= $2), 0) as consumed,
-            min(m.created_at) filter (where m.created_at >= $2) as first_at,
+            min(m.created_at) as first_at,
             max(m.created_at) filter (where m.reason in ('added', 'restocked') and m.delta > 0) as last_restocked
        from pantry_item i
        left join pantry_movement m
