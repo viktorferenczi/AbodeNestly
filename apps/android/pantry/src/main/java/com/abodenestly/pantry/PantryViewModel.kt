@@ -9,6 +9,8 @@ import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
 import com.abodenestly.core.api.ProductLookupResult
+import com.abodenestly.core.attachments.AttachmentEntity
+import com.abodenestly.core.attachments.AttachmentPicker
 import com.abodenestly.scanner.BarcodeScannerModel
 import com.abodenestly.scanner.BarcodeStore
 import com.abodenestly.scanner.PendingLookup
@@ -423,6 +425,24 @@ class PantryViewModel(
             busy.set(false)
         }
     }
+
+    /** The household's database registry, for the photo control (PANT-10), which reads the attachment rows itself. */
+    internal val registry: DatabaseRegistry get() = database
+
+    /** The household this model serves, for the photo control (PANT-10). */
+    internal val household: UUID get() = householdId
+
+    /** PANT-10: the photo control's picker for [itemId]: photos only, queued in this household's database, signed only once the item row is pushed. */
+    internal fun photoPicker(itemId: String, setup: PantryPhotoSetup): AttachmentPicker = AttachmentPicker(
+        householdId = householdId,
+        entity = AttachmentEntity.PantryItem,
+        entityId = UUID.fromString(itemId),
+        userId = setup.userId,
+        photoOnly = true,
+        registry = database,
+        api = setup.api,
+        isOnline = { state.value.online },
+    )
 
     /** The scanner for the place [selected] reads when an item is added (null is All, the first place): its adds go through [addScanned]; offline is read from this screen's connectivity. */
     fun makeScanner(

@@ -22,11 +22,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abodenestly.contract.models.Attachment
@@ -48,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private const val REMOVE_OFFLINE = "Connect to remove this photo"
 
 /** What a system picker hands back: the file's bytes with the name and type the API needs. */
 class PickedFile(val bytes: ByteArray, val filename: String, val mime: String)
@@ -101,6 +106,10 @@ fun AttachmentPickerSection(
     isOnline: Boolean,
     loader: AttachmentLoader,
     modifier: Modifier = Modifier,
+    /** PANT-10: no "Add PDF" button; a pantry item takes a photo only. */
+    photoOnly: Boolean = false,
+    /** PANT-10: each stored photo gets "Remove photo" with an inline confirm. It needs the network, so it is off offline. */
+    removable: Boolean = false,
     photoPicker: @Composable (onPicked: (PickedFile?) -> Unit) -> (() -> Unit) = { onPicked -> rememberPhotoFilePicker(onPicked) },
     pdfPicker: @Composable (onPicked: (PickedFile?) -> Unit) -> (() -> Unit) = { onPicked -> rememberPdfFilePicker(onPicked) },
 ) {
@@ -110,6 +119,10 @@ fun AttachmentPickerSection(
     val state by picker.state.collectAsState()
     val attachments by picker.attachments.collectAsState()
     val queued by picker.queued.collectAsState()
+    val confirming by picker.confirmingRemoval.collectAsState()
+    val removing by picker.removing.collectAsState()
+    val removeFailed by picker.removeFailed.collectAsState()
+    val removeFailures by picker.removeFailures.collectAsState()
 
     // On appear and whenever the device comes back online (step 4).
     LaunchedEffect(picker, isOnline) { picker.start() }
@@ -117,6 +130,8 @@ fun AttachmentPickerSection(
     LaunchedEffect(picker, householdId, entity, entityId) {
         registry.observeAttachments(householdId, entity.value, entityId).collect(picker::showStored)
     }
+    // A pick queued behind its item (still in the sync outbox) goes out once the item has been pushed.
+    LaunchedEffect(picker) { picker.observeEntitySync() }
 
     val onPicked: (PickedFile?) -> Unit = { file ->
         scope.launch {
@@ -133,8 +148,10 @@ fun AttachmentPickerSection(
             OutlinedButton(onClick = pickPhoto, enabled = !busy, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.photo")) {
                 Text("Add photo")
             }
-            OutlinedButton(onClick = pickPdf, enabled = !busy, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.pdf")) {
-                Text("Add PDF")
+            if (!photoOnly) {
+                OutlinedButton(onClick = pickPdf, enabled = !busy, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.pdf")) {
+                    Text("Add PDF")
+                }
             }
         }
         when (val current = state) {
@@ -151,7 +168,33 @@ fun AttachmentPickerSection(
                 }
             }
         }
-        attachments.forEach { AttachmentRow(it, loader) }
+        if (removable && !isOnline && attachments.isNotEmpty()) StatusText(REMOVE_OFFLINE, tokens.text2, "attachments.removeOffline")
+        if (removeFailed) key(removeFailures) { StatusText(AttachmentPicker.REMOVE_FAILED, tokens.danger, "attachments.removeError") }
+        attachments.forEach { attachment ->
+            AttachmentRow(attachment, loader)
+            if (removable) {
+                if (confirming == attachment.id) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("attachments.confirm")) {
+                        Text("Remove this photo?", style = MaterialTheme.typography.bodyMedium, color = tokens.text, modifier = Modifier.weight(1f, fill = false))
+                        OutlinedButton(
+                            onClick = { scope.launch { picker.remove(attachment.id) } }, enabled = !removing && isOnline,
+                            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.removeConfirm")
+                                .semantics { if (!isOnline) stateDescription = REMOVE_OFFLINE },
+                        ) { Text("Remove") }
+                        OutlinedButton(
+                            onClick = picker::keepPhoto, enabled = !removing,
+                            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.keep"),
+                        ) { Text("Keep") }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { picker.askRemove(attachment.id) }, enabled = isOnline && !removing,
+                        modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.remove")
+                            .semantics { if (!isOnline) stateDescription = REMOVE_OFFLINE },
+                    ) { Text("Remove photo") }
+                }
+            }
+        }
         queued.forEach { QueuedRow(it, registry, loader) }
     }
 }

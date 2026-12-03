@@ -115,6 +115,16 @@ class HttpApiService(
         if (retired) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
     }
 
+    override suspend fun deleteAttachment(id: UUID): ApiResult<Unit> = guarded {
+        val body = buildJsonObject { put("deleted_at", timestamp()) }.toString()
+        val headers = restHeaders() + ("Prefer" to "return=representation")
+        val reply = perform(restUrl("attachment", "id" to "eq.$id"), "PATCH", headers, body)
+        // RLS hides rows silently, so an empty array means nothing was deleted.
+        val deleted = reply.status in 200..299 &&
+            (runCatching { lenient.parseToJsonElement(reply.body) }.getOrNull() as? JsonArray)?.isNotEmpty() == true
+        if (deleted) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
+    }
+
     override suspend fun fetchMembers(householdId: UUID): ApiResult<List<MemberRow>> = guarded {
         val json = Serializer.kotlinxSerializationJson
         val membersReply = perform(

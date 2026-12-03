@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.abodenestly.core.api.ApiService
+import com.abodenestly.core.attachments.AttachmentLoader
+import com.abodenestly.core.attachments.NoAttachmentLoader
 import com.abodenestly.core.auth.AppTab
 import com.abodenestly.core.auth.Destination
 import com.abodenestly.core.auth.Landing
@@ -61,6 +63,7 @@ import com.abodenestly.core.switcher.SwitcherViewModel
 import com.abodenestly.core.home.HomeEvent
 import com.abodenestly.core.home.HomeModules
 import com.abodenestly.core.home.HomeScreen
+import com.abodenestly.pantry.PantryPhotoSetup
 import com.abodenestly.pantry.PantryTab
 import com.abodenestly.scanner.BarcodeDrainEffect
 import com.abodenestly.scanner.PendingLookup
@@ -115,6 +118,8 @@ fun AppRoot(
     recentSearches: RecentSearchStore,
     realtime: RealtimeSubscribing,
     foreground: StateFlow<Boolean>,
+    /** PANT-10: shows stored item photos; the default shows none (previews and tests). */
+    attachments: AttachmentLoader = NoAttachmentLoader,
 ) {
     val state by session.state.collectAsState()
     val online by network.isOnline.collectAsState()
@@ -133,6 +138,7 @@ fun AppRoot(
             SessionStatus.SignedOut -> SignInScreen(signIn, isOnline = online)
             SessionStatus.SignedIn -> SignedInShell(
                 state, welcome, api, lastHousehold, membersCache, householdCache, webBaseUrl, profileDeps, database, householdsCache, sync, recentSearches, network.isOnline, realtime, inForeground,
+                attachments = attachments,
                 onSwitch = switchTo, onSelectTab = session::selectTab, onSettingsShown = session::settingsShown,
                 meId = session.userId, email = session.email, isOnline = online, onRetry = session::retry, onSignOut = session::signOut,
                 onLeft = session::leftHousehold, onHouseholdChanged = session::updateHousehold,
@@ -160,6 +166,7 @@ private fun SignedInShell(
     onlineFlow: StateFlow<Boolean>,
     realtime: RealtimeSubscribing,
     foreground: Boolean,
+    attachments: AttachmentLoader,
     onSwitch: suspend (UUID, Boolean) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onSettingsShown: () -> Unit,
@@ -265,6 +272,7 @@ private fun SignedInShell(
                 else -> Tabs(
                     state.destination, state.household, state.profile, state.selectedTab, state.settingsRequested, onSelectTab, onSettingsShown,
                     api, lastHousehold, membersCache, householdCache, householdsCache, webBaseUrl, profileDeps, database, sync, onlineFlow, meId, email, isOnline, onSignOut, onLeft, onHouseholdChanged, onProfileChanged,
+                    attachments = attachments,
                 )
             }
         }
@@ -343,6 +351,7 @@ private fun Tabs(
     onLeft: () -> Unit,
     onHouseholdChanged: (Household) -> Unit,
     onProfileChanged: (Profile) -> Unit,
+    attachments: AttachmentLoader,
 ) {
     val tabs = Landing.visibleTabs(household)
     // Settings can switch the selected module off; the tab shell proper is X7, this only keeps a hidden tab from staying selected.
@@ -454,7 +463,7 @@ private fun Tabs(
             ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup())
         } else if (selected == AppTab.Pantry && members != null) {
             // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
-            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product))
+            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product), photos = remember(api, attachments, meId) { PantryPhotoSetup(api, attachments, meId) })
         } else {
             Box(Modifier.weight(1f).fillMaxSize().testTag("tab.${selected.key}.content"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

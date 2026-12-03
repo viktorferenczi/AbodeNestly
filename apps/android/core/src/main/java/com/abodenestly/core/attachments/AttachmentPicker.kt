@@ -11,9 +11,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Entities that can carry an attachment (SPEC §4.1 CORE-11). [value] is what the API and the local table store. */
 enum class AttachmentEntity(val value: String) {
@@ -45,6 +47,8 @@ class AttachmentPicker(
     private val isOnline: () -> Boolean = { true },
     private val newId: () -> UUID = UUID::randomUUID,
     private val now: () -> OffsetDateTime = { OffsetDateTime.now(ZoneOffset.UTC) },
+    /** A pantry item takes a photo only: other files are refused (PANT-10). The control still lists what is stored. */
+    private val photoOnly: Boolean = false,
 ) {
     private val mutableState = MutableStateFlow<AttachmentPickerState>(AttachmentPickerState.Idle)
     private val mutableAttachments = MutableStateFlow<List<Attachment>>(emptyList())
@@ -54,10 +58,24 @@ class AttachmentPicker(
     val attachments: StateFlow<List<Attachment>> = mutableAttachments.asStateFlow()
     val queued: StateFlow<List<AttachmentUpload>> = mutableQueued.asStateFlow()
 
+    private val mutableConfirming = MutableStateFlow<UUID?>(null)
+    private val mutableRemoving = MutableStateFlow(false)
+    private val mutableRemoveFailed = MutableStateFlow(false)
+    private val mutableRemoveFailures = MutableStateFlow(0)
+
+    /** The photo whose "Remove this photo?" is open, and whether a remove is running or failed (PANT-10). */
+    val confirmingRemoval: StateFlow<UUID?> = mutableConfirming.asStateFlow()
+    val removing: StateFlow<Boolean> = mutableRemoving.asStateFlow()
+    val removeFailed: StateFlow<Boolean> = mutableRemoveFailed.asStateFlow()
+
+    /** Counts every failed remove, so the message is a fresh node each time and TalkBack announces a repeat. */
+    val removeFailures: StateFlow<Int> = mutableRemoveFailures.asStateFlow()
+
     /** The pick that failed, so Retry re-runs it; [retryDrain] when a drain stopped instead. */
     private var lastPick: Pending? = null
     private var retryDrain = false
-    @Volatile private var draining = false
+    private val draining = AtomicBoolean(false)
+    private val drainAgain = AtomicBoolean(false)
 
     private class Pending(val filename: String, val mime: String, val bytes: ByteArray)
 
@@ -73,6 +91,58 @@ class AttachmentPicker(
         drain()
     }
 
+    /**
+     * Runs the drain again when the entity's own sync-outbox rows are gone, so a pick queued behind its item uploads by
+     * itself once the item has been pushed. Collects until cancelled.
+     */
+    suspend fun observeEntitySync() {
+        registry.observePendingMutation(householdId, entityId).collect { waiting -> if (!waiting) drain() }
+    }
+
+    private suspend fun entityWaiting(id: UUID): Boolean = runCatching { registry.hasPendingMutation(householdId, id) }.getOrDefault(false)
+
+    fun askRemove(id: UUID) {
+        mutableConfirming.value = id
+        mutableRemoveFailed.value = false
+    }
+
+    fun keepPhoto() {
+        mutableConfirming.value = null
+        mutableRemoveFailed.value = false
+    }
+
+    /**
+     * Soft-deletes one photo: the server first (a direct write, `attachment` is pull-only), then the local row so it goes
+     * at once. A failure keeps the photo and the confirm open, so Remove tries again.
+     */
+    suspend fun remove(id: UUID) {
+        if (mutableRemoving.value) return
+        mutableRemoving.value = true
+        mutableRemoveFailed.value = false
+        try {
+            val stamp = now()
+            when (api.deleteAttachment(id)) {
+                is ApiResult.Success -> try {
+                    registry.markAttachmentDeleted(householdId, id, stamp)
+                    mutableAttachments.value = mutableAttachments.value.filterNot { it.id == id }
+                    if (mutableConfirming.value == id) mutableConfirming.value = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failRemove()
+                }
+                is ApiResult.Failure -> failRemove()
+            }
+        } finally {
+            mutableRemoving.value = false
+        }
+    }
+
+    private fun failRemove() {
+        mutableRemoveFailed.value = true
+        mutableRemoveFailures.update { it + 1 }
+    }
+
     /** Lets rows another writer adds (the pull, later) show without a reload. */
     fun showStored(rows: List<Attachment>) {
         mutableAttachments.value = rows
@@ -80,17 +150,19 @@ class AttachmentPicker(
 
     /** Steps 1 to 3 of the pick flow: offline queues without calling sign (AC4); online signs, PUTs and records. */
     suspend fun pick(bytes: ByteArray, filename: String, mime: String) {
-        if (!isAllowed(mime, bytes.size)) {
+        if (!isAllowed(mime, bytes.size) || (photoOnly && !mime.lowercase().startsWith("image/"))) {
             lastPick = null
             retryDrain = false
-            mutableState.value = AttachmentPickerState.Error(REJECTED)
+            mutableState.value = AttachmentPickerState.Error(if (photoOnly) PHOTO_REJECTED else REJECTED)
             return
         }
         val pending = Pending(filename, mime, bytes)
         lastPick = pending
         retryDrain = false
-        // Offline goes straight to the queue; "uploading" would flash for nothing.
-        val online = isOnline()
+        // Offline goes straight to the queue; "uploading" would flash for nothing. So does an item the server has not
+        // got yet (its own change is still in the sync outbox): signing would be refused until /sync pushed it.
+        val waiting = entityWaiting(entityId)
+        val online = isOnline() && !waiting
         if (online) mutableState.value = AttachmentPickerState.Uploading
         when (val outcome = if (online) send(pending, entity.value, entityId) else Outcome.Network) {
             Outcome.Uploaded -> Unit
@@ -114,6 +186,9 @@ class AttachmentPicker(
         }
         lastPick = null
         settle()
+        // The item may have been pushed while the bytes were being written: observeEntitySync saw the outbox empty
+        // before this row existed, so nothing else would wake the drain.
+        if (waiting && isOnline() && !entityWaiting(entityId)) drain()
     }
 
     /** Whether Retry has something to re-run: a failed pick or a stopped drain. A rejected file has nothing. */
@@ -127,12 +202,29 @@ class AttachmentPicker(
 
     /** Step 4: queued picks in creation order. A row leaves the queue only after it was uploaded and recorded. */
     suspend fun drain() {
-        if (draining) return
-        draining = true
+        // A wakeup that arrives mid-pass (e.g. the item was pushed after this pass skipped it) runs one more pass.
+        drainAgain.set(true)
+        if (!draining.compareAndSet(false, true)) return
         try {
-            val waiting = runCatching { registry.pendingAttachmentUploads(householdId) }.getOrDefault(emptyList())
+            while (drainAgain.getAndSet(false)) drainPass()
+        } finally {
+            draining.set(false)
+        }
+        // A wakeup that arrived after the loop looked but before the flag cleared must not be lost.
+        if (drainAgain.get()) drain()
+    }
+
+    private suspend fun drainPass() {
+        run {
+            val all = runCatching { registry.pendingAttachmentUploads(householdId) }.getOrDefault(emptyList())
             // Nothing queued, or no network: show the settled state without flashing "uploading".
-            if (waiting.isEmpty() || !isOnline()) {
+            if (all.isEmpty() || !isOnline()) {
+                settle()
+                return
+            }
+            // Picks behind an unsynced item stay queued; if that is all there is, nothing flashes "uploading".
+            val waiting = all.filterNot { entityWaiting(it.entityId) }
+            if (waiting.isEmpty()) {
                 settle()
                 return
             }
@@ -163,8 +255,6 @@ class AttachmentPicker(
             } else {
                 settle()
             }
-        } finally {
-            draining = false
         }
     }
 
@@ -211,6 +301,8 @@ class AttachmentPicker(
         val ALLOWED_MIMES = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf")
         const val MAX_BYTES = 25 * 1024 * 1024
         const val REJECTED = "Choose a photo or a PDF up to 25 MB."
+        const val PHOTO_REJECTED = "Choose a photo up to 25 MB."
+        const val REMOVE_FAILED = "Could not remove the photo."
         const val FAILED = "Could not attach the file."
         const val MODULE_OFF = "Attachments are turned off for this household."
 

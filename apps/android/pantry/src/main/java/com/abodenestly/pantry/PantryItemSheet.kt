@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.abodenestly.sync.CategoryRecord
+import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.QuantityStepper
 import com.abodenestly.ui.QuantityText
@@ -68,7 +69,7 @@ import java.time.ZoneOffset
 
 /**
  * DESIGN D2 in a [ModalBottomSheet]: name, unit, location, added, expiry, note and the low-stock settings, with Delete on an existing item.
- * Dismissing it (swipe, scrim, Back) is Cancel. The category picker and Suggest came with PANT-08; the photo arrives with PANT-10.
+ * Dismissing it (swipe, scrim, Back) is Cancel. The category picker and Suggest came with PANT-08; the photo (PANT-10) is the [photo] slot, shown first on an edit.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,10 +83,11 @@ internal fun PantryItemSheet(
     shoppingOn: Boolean,
     history: HistoryState? = null,
     categories: List<CategoryRecord> = emptyList(),
+    photo: (@Composable (PantryItemRecord) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, containerColor = LocalTokens.current.bg) {
-        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history, categories)
+        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history, categories, photo)
     }
 }
 
@@ -115,6 +117,7 @@ internal fun PantryItemSheetContent(
     shoppingOn: Boolean = false,
     history: HistoryState? = null,
     categories: List<CategoryRecord> = emptyList(),
+    photo: (@Composable (PantryItemRecord) -> Unit)? = null,
 ) {
     val tokens = LocalTokens.current
     val editing = (sheet as? ItemSheetState.Edit)?.item
@@ -187,6 +190,17 @@ internal fun PantryItemSheetContent(
         }
         lowBanner?.let {
             Text(it, style = MaterialTheme.typography.titleSmall, color = tokens.warn, modifier = Modifier.testTag("itemsheet.low"))
+        }
+        // PANT-10: the item's photo comes first on an edit; a new item has no row to attach to yet, so it says so.
+        if (photo != null) {
+            if (editing != null) {
+                photo(editing)
+            } else {
+                Text(
+                    PHOTO_HINT, style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
+                    modifier = Modifier.testTag("photo.hint"),
+                )
+            }
         }
         OutlinedTextField(
             value = name,
@@ -473,3 +487,6 @@ private fun DatePickDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDi
         },
     ) { DatePicker(state = state) }
 }
+
+/** PANT-10: what a new item's sheet says where the photo goes. */
+internal const val PHOTO_HINT = "Save the item to add a photo"

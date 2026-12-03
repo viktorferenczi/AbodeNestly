@@ -404,6 +404,14 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE table_name = :table AND row_id = :rowId")
     suspend fun countTargeting(table: String, rowId: String): Int
 
+    /** PANT-10: how many queued changes still name this row (any table), read once. */
+    @Query("SELECT COUNT(*) FROM outbox WHERE row_id = :rowId")
+    suspend fun countForRow(rowId: String): Int
+
+    /** The same count, re-emitted whenever the outbox changes. */
+    @Query("SELECT COUNT(*) FROM outbox WHERE row_id = :rowId")
+    fun observeCountForRow(rowId: String): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM outbox WHERE table_name IN (:tables)")
     fun observePending(tables: List<String>): Flow<Int>
 
@@ -552,6 +560,10 @@ interface AttachmentDao {
 
     @Query("SELECT * FROM attachment_outbox WHERE household_id = :householdId ORDER BY created_at, id")
     suspend fun pending(householdId: String): List<AttachmentOutboxEntity>
+
+    /** PANT-10: the server accepted the soft delete, so the row goes from this device's lists. */
+    @Query("UPDATE attachment SET deleted_at = :at, updated_at = :at WHERE id = :id")
+    suspend fun markDeleted(id: String, at: String)
 
     @Query("SELECT file_path FROM attachment_outbox WHERE id = :id")
     suspend fun filePath(id: String): String?
