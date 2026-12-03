@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -117,8 +118,11 @@ class ItemPhotoTest {
         assertTrue(signs().isEmpty())
         assertEquals(1, pending().size)
 
+        // The control watches the item's own outbox rows; once the push clears them it uploads by itself.
+        val watcher = scope.launch { picker.observeEntitySync() }
         LiveSyncEngine(AcceptingTransport(), registry, isOnline = { true }, scope = scope).run()
-        picker.drain()
+        awaitUntil { stored().size == 1 && pending().isEmpty() }
+        watcher.cancel()
 
         assertEquals(1, signs().size)
         assertTrue(pending().isEmpty())

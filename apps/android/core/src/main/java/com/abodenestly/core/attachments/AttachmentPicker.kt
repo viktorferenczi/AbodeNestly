@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -59,11 +60,15 @@ class AttachmentPicker(
     private val mutableConfirming = MutableStateFlow<UUID?>(null)
     private val mutableRemoving = MutableStateFlow(false)
     private val mutableRemoveFailed = MutableStateFlow(false)
+    private val mutableRemoveFailures = MutableStateFlow(0)
 
     /** The photo whose "Remove this photo?" is open, and whether a remove is running or failed (PANT-10). */
     val confirmingRemoval: StateFlow<UUID?> = mutableConfirming.asStateFlow()
     val removing: StateFlow<Boolean> = mutableRemoving.asStateFlow()
     val removeFailed: StateFlow<Boolean> = mutableRemoveFailed.asStateFlow()
+
+    /** Counts every failed remove, so the message is a fresh node each time and TalkBack announces a repeat. */
+    val removeFailures: StateFlow<Int> = mutableRemoveFailures.asStateFlow()
 
     /** The pick that failed, so Retry re-runs it; [retryDrain] when a drain stopped instead. */
     private var lastPick: Pending? = null
@@ -123,13 +128,18 @@ class AttachmentPicker(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    mutableRemoveFailed.value = true
+                    failRemove()
                 }
-                is ApiResult.Failure -> mutableRemoveFailed.value = true
+                is ApiResult.Failure -> failRemove()
             }
         } finally {
             mutableRemoving.value = false
         }
+    }
+
+    private fun failRemove() {
+        mutableRemoveFailed.value = true
+        mutableRemoveFailures.update { it + 1 }
     }
 
     /** Lets rows another writer adds (the pull, later) show without a reload. */

@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -120,6 +121,7 @@ fun AttachmentPickerSection(
     val confirming by picker.confirmingRemoval.collectAsState()
     val removing by picker.removing.collectAsState()
     val removeFailed by picker.removeFailed.collectAsState()
+    val removeFailures by picker.removeFailures.collectAsState()
 
     // On appear and whenever the device comes back online (step 4).
     LaunchedEffect(picker, isOnline) { picker.start() }
@@ -166,13 +168,13 @@ fun AttachmentPickerSection(
             }
         }
         if (removable && !isOnline && attachments.isNotEmpty()) StatusText(REMOVE_OFFLINE, tokens.text2, "attachments.removeOffline")
-        if (removeFailed) StatusText(AttachmentPicker.REMOVE_FAILED, tokens.danger, "attachments.removeError")
+        if (removeFailed) key(removeFailures) { StatusText(AttachmentPicker.REMOVE_FAILED, tokens.danger, "attachments.removeError") }
         attachments.forEach { attachment ->
             AttachmentRow(attachment, loader)
             if (removable) {
                 if (confirming == attachment.id) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("attachments.confirm")) {
-                        Text("Remove this photo?", style = MaterialTheme.typography.bodyMedium, color = tokens.text)
+                        Text("Remove this photo?", style = MaterialTheme.typography.bodyMedium, color = tokens.text, modifier = Modifier.weight(1f, fill = false))
                         OutlinedButton(
                             onClick = { scope.launch { picker.remove(attachment.id) } }, enabled = !removing && isOnline,
                             modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.removeConfirm"),
@@ -184,7 +186,7 @@ fun AttachmentPickerSection(
                     }
                 } else {
                     OutlinedButton(
-                        onClick = { picker.askRemove(attachment.id) }, enabled = isOnline,
+                        onClick = { picker.askRemove(attachment.id) }, enabled = isOnline && !removing,
                         modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.remove"),
                     ) { Text("Remove photo") }
                 }
