@@ -272,6 +272,7 @@ private fun SignedInShell(
                 else -> Tabs(
                     state.destination, state.household, state.profile, state.selectedTab, state.settingsRequested, onSelectTab, onSettingsShown,
                     api, lastHousehold, membersCache, householdCache, householdsCache, webBaseUrl, profileDeps, database, sync, onlineFlow, meId, email, isOnline, onSignOut, onLeft, onHouseholdChanged, onProfileChanged,
+                    attachments = attachments,
                 )
             }
         }
@@ -350,6 +351,7 @@ private fun Tabs(
     onLeft: () -> Unit,
     onHouseholdChanged: (Household) -> Unit,
     onProfileChanged: (Profile) -> Unit,
+    attachments: AttachmentLoader,
 ) {
     val tabs = Landing.visibleTabs(household)
     // Settings can switch the selected module off; the tab shell proper is X7, this only keeps a hidden tab from staying selected.
