@@ -1,5 +1,5 @@
 import type { Household, PantryItem, PantryMovement, Profile } from '@abodenestly/contract';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -13,7 +13,9 @@ import { writeLastHousehold } from '../core/auth/lastHousehold.ts';
 import { FakeSync } from '../sync/FakeSync.ts';
 import { openHouseholdDb } from '../sync/db.ts';
 import { SyncProvider } from '../sync/SyncEngine.ts';
+import { PantryOverview } from './PantryOverview.tsx';
 import { Usage } from './Usage.tsx';
+import { usageModel } from './Usage.ts';
 
 const house = (over: Partial<Household> = {}) =>
   ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
@@ -30,9 +32,8 @@ async function seed(items: PantryItem[], movements: PantryMovement[]) {
   await db.close();
 }
 
-async function renderUsage() {
+async function renderUsage(household = house(), path = '/pantry/usage') {
   const api = new FakeApiClient();
-  const household = house();
   api.fetchHousehold = async () => ({ ok: true, value: { household, role: 'owner' } });
   api.fetchMyHouseholdsResult = { ok: true, value: [{ household, role: 'owner' }] };
   writeLastHousehold('h1');
@@ -43,14 +44,18 @@ async function renderUsage() {
       {
         element: <Shell />,
         children: [
+          { path: '/', element: <p>home</p> },
           {
             element: <RequireModule module="pantry" />,
-            children: [{ path: '/pantry/usage', element: <SyncProvider engine={new FakeSync()}><Usage /></SyncProvider> }],
+            children: [
+              { path: '/pantry', element: <SyncProvider engine={new FakeSync()}><PantryOverview /></SyncProvider> },
+              { path: '/pantry/usage', element: <SyncProvider engine={new FakeSync()}><Usage /></SyncProvider> },
+            ],
           },
         ],
       },
     ],
-    { initialEntries: ['/pantry/usage'] },
+    { initialEntries: [path] },
   );
   render(
     <AuthProvider client={auth}>
@@ -102,5 +107,30 @@ describe('PANT-11: usage (D5)', () => {
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     }
+  });
+
+  it('PANT-11: with the pantry module off the screen renders nothing', async () => {
+    await seed([item('i1', 'Milk', 'l')], [mv('m1', 'i1', -1, 'used', daysAgo(14))]);
+    await renderUsage(house({ module_pantry: false }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Not enough history yet')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Usage per item' })).toBeNull();
+  });
+
+  it('PANT-11: the Usage link in the pantry header opens the screen', async () => {
+    await seed([item('i1', 'Milk', 'l')], [mv('m1', 'i1', -1, 'used', daysAgo(5))]);
+    await renderUsage(house(), '/pantry');
+    fireEvent.click(await screen.findByRole('link', { name: 'Usage' }));
+    expect(await screen.findByText('Not enough history yet')).toBeTruthy();
+  });
+
+  it('PANT-11: same-name items take the non-null unit, and no live items is insufficient data', () => {
+    const now = new Date();
+    const moves = [mv('m1', 'a', -1, 'used', daysAgo(20))];
+    const model = usageModel([item('a', 'Rice', null), item('b', 'rice', 'kg')], moves, now);
+    expect(model.rows).toHaveLength(1);
+    expect(model.rows[0]!.unit).toBe('kg');
+    const gone = { ...item('a', 'Rice'), deleted_at: '2026-11-02T00:00:00Z' } as PantryItem;
+    expect(usageModel([gone], moves, now)).toEqual({ state: 'insufficient-data', rows: [] });
   });
 });

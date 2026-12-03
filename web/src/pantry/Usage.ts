@@ -27,9 +27,13 @@ export function usageModel(items: readonly PantryItem[], movements: readonly Pan
   for (const item of items) {
     if (item.deleted_at != null) continue;
     const g = groups.get(item.name_key) ?? { name: item.name, unit: item.unit, ids: new Set<string>() };
+    // Like the server's `min(unit)`: a null unit never hides a real one.
+    if (g.unit == null && item.unit != null) g.unit = item.unit;
     g.ids.add(item.id);
     groups.set(item.name_key, g);
   }
+
+  if (groups.size === 0) return { state: 'insufficient-data', rows: [] };
 
   const windowStart = nowMs - BAR_WEEKS * 7 * DAY_MS;
   const rows: UsageRow[] = [];

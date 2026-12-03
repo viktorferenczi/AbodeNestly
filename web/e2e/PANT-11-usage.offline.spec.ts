@@ -39,7 +39,8 @@ test.describe('PANT-11: usage offline', () => {
   test('the rows and eight bars render offline from the pulled movements', async ({ page, context }) => {
     await signInWithMagicLink(page, user);
     await page.goto('/pantry');
-    // The movements arrive with the first pull; the link is there once the pantry has loaded.
+    // The item and its movements arrive with the first pull; wait for them before going offline.
+    await expect(page.getByRole('button', { name: /^Oats/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Usage' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
 
