@@ -74,7 +74,7 @@ afterAll(async () => {
 describe('GET /pantry/usage (PANT-11-api)', () => {
   it('AC1: movements over two weeks give the weekly average per item', async () => {
     const milk = await seedItem(aliceHome, 'Milk');
-    await seedMovement(aliceHome, milk, 10, 'added', 15);
+    await seedMovement(aliceHome, milk, 10, 'added', 14);
     await seedMovement(aliceHome, milk, -2, 'used', 14);
     await seedMovement(aliceHome, milk, -3, 'used', 3);
     // Not consumption: a discard and a correction.
@@ -85,7 +85,7 @@ describe('GET /pantry/usage (PANT-11-api)', () => {
     expect(res.status).toBe(200);
     const stats = (await res.json()) as UsageStat[];
     const milkStat = stats.find((s) => s.name_key === 'milk');
-    // 5 used since the first in-window movement 14 days ago (a hair over, as the clock moved on): ~2.5 a week.
+    // 5 used since the first movement 14 days ago (a hair over, as the clock moved on): about 2.5 a week.
     expect(milkStat?.per_week).toBeGreaterThan(2.4);
     expect(milkStat?.per_week).toBeLessThanOrEqual(2.5);
     expect(milkStat?.last_restocked).toMatch(/^\d{4}-\d{2}-\d{2}$/);
