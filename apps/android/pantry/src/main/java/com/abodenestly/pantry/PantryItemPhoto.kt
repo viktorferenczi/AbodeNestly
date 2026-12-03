@@ -18,7 +18,7 @@ import java.util.UUID
  * PANT-10: what the D2 sheet needs to show an item's photo: the API that signs and records the upload, the loader that
  * shows what is stored, and who is signed in. The app builds it once; `null` leaves the photo out of the sheet.
  */
-class PantryPhotoSetup(
+data class PantryPhotoSetup(
     val api: ApiService,
     val loader: AttachmentLoader,
     val userId: UUID?,

@@ -160,7 +160,8 @@ class AttachmentPicker(
         retryDrain = false
         // Offline goes straight to the queue; "uploading" would flash for nothing. So does an item the server has not
         // got yet (its own change is still in the sync outbox): signing would be refused until /sync pushed it.
-        val online = isOnline() && !entityWaiting(entityId)
+        val waiting = entityWaiting(entityId)
+        val online = isOnline() && !waiting
         if (online) mutableState.value = AttachmentPickerState.Uploading
         when (val outcome = if (online) send(pending, entity.value, entityId) else Outcome.Network) {
             Outcome.Uploaded -> Unit
@@ -184,6 +185,9 @@ class AttachmentPicker(
         }
         lastPick = null
         settle()
+        // The item may have been pushed while the bytes were being written: observeEntitySync saw the outbox empty
+        // before this row existed, so nothing else would wake the drain.
+        if (waiting && isOnline() && !entityWaiting(entityId)) drain()
     }
 
     /** Whether Retry has something to re-run: a failed pick or a stopped drain. A rejected file has nothing. */

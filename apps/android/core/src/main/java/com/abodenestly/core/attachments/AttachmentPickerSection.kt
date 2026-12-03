@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abodenestly.contract.models.Attachment
@@ -177,7 +178,8 @@ fun AttachmentPickerSection(
                         Text("Remove this photo?", style = MaterialTheme.typography.bodyMedium, color = tokens.text, modifier = Modifier.weight(1f, fill = false))
                         OutlinedButton(
                             onClick = { scope.launch { picker.remove(attachment.id) } }, enabled = !removing && isOnline,
-                            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.removeConfirm"),
+                            modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.removeConfirm")
+                                .semantics { if (!isOnline) stateDescription = REMOVE_OFFLINE },
                         ) { Text("Remove") }
                         OutlinedButton(
                             onClick = picker::keepPhoto, enabled = !removing,
@@ -187,7 +189,8 @@ fun AttachmentPickerSection(
                 } else {
                     OutlinedButton(
                         onClick = { picker.askRemove(attachment.id) }, enabled = isOnline && !removing,
-                        modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.remove"),
+                        modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("attachments.remove")
+                            .semantics { if (!isOnline) stateDescription = REMOVE_OFFLINE },
                     ) { Text("Remove photo") }
                 }
             }

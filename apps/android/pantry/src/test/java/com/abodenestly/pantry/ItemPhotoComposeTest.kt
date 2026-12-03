@@ -95,6 +95,23 @@ class ItemPhotoComposeTest {
     private fun exists(tag: String) = count(tag) > 0
 
     @Test
+    fun `PANT-10 AC1 a pick shows uploading, locks the button, then lists the photo`() {
+        api.signResult = signed()
+        api.hold()
+        show(ItemSheetState.Edit(item))
+
+        rule.onNodeWithTag("attachments.photo").performClick()
+        until { exists("attachments.uploading") }
+        rule.onNodeWithTag("attachments.uploading").assertTextEquals("Uploading…")
+        rule.onNodeWithTag("attachments.photo").assertIsNotEnabled()
+
+        api.release()
+        until { count("attachments.item") == 1 }
+        until { exists("attachments.idle") }
+        rule.onNodeWithTag("attachments.photo").assertIsEnabled()
+    }
+
+    @Test
     fun `PANT-10 edit shows the photo control, photos only`() {
         show(ItemSheetState.Edit(item))
 
