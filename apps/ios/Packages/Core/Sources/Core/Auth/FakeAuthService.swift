@@ -13,6 +13,7 @@ public final class FakeAuthService: AuthService {
         case signOut
         case updateProfile(userId: UUID, edit: ProfileEdit)
         case uploadAvatar(path: String, byteCount: Int)
+        case deleteAttachment(id: UUID)
     }
 
     private struct State {
@@ -36,6 +37,7 @@ public final class FakeAuthService: AuthService {
         var avatarURL: URL?
         var attachmentURL: URL?
         var attachmentURLRequests: [String] = []
+        var deleteAttachmentResult: Result<Void, AuthError> = .success(())
     }
 
     private let state: OSAllocatedUnfairLock<State>
@@ -61,6 +63,7 @@ public final class FakeAuthService: AuthService {
     public func setUploadResult(_ result: Result<Void, AuthError>) { state.withLock { $0.uploadResult = result } }
     public func setAvatarURL(_ url: URL?) { state.withLock { $0.avatarURL = url } }
     public func setAttachmentURL(_ url: URL?) { state.withLock { $0.attachmentURL = url } }
+    public func setDeleteAttachmentResult(_ result: Result<Void, AuthError>) { state.withLock { $0.deleteAttachmentResult = result } }
     /// The Storage path of every `attachmentURL` request, in order.
     public var attachmentURLRequests: [String] { state.withLock { $0.attachmentURLRequests } }
 
@@ -176,6 +179,11 @@ public final class FakeAuthService: AuthService {
     }
 
     public func avatarURL(path: String) async -> URL? { state.withLock { $0.avatarURL } }
+
+    public func deleteAttachment(id: UUID, deletedAt: Date) async -> Result<Void, AuthError> {
+        record(.deleteAttachment(id: id))
+        return state.withLock { $0.deleteAttachmentResult }
+    }
 
     public func attachmentURL(path: String) async -> URL? {
         state.withLock { state in

@@ -26,6 +26,8 @@ public final class AttachmentPicker {
     public nonisolated static let allowedMimes: Set<String> = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]
     public nonisolated static let maxBytes = 25 * 1024 * 1024
     public static let rejectedMessage = "Choose a photo or a PDF up to 25 MB."
+    public static let photoRejectedMessage = "Choose a photo up to 25 MB."
+    public static let removeFailedMessage = "Could not remove the photo."
     public static let unreadableMessage = "That file couldn't be read. Pick another."
     public static let failedMessage = "Could not attach the file."
     public static let moduleOffMessage = "Attachments are turned off for this household."
@@ -44,6 +46,12 @@ public final class AttachmentPicker {
     public let householdId: UUID
     public let entity: AttachmentEntity
     public let entityId: UUID
+    /// A pantry item takes a photo only: other files are refused (PANT-10). The control still lists what is stored.
+    public let photoOnly: Bool
+    /// The photo whose "Remove this photo?" is open, and whether a remove is running or failed (PANT-10).
+    public private(set) var confirmingRemoval: UUID?
+    public private(set) var removing = false
+    public private(set) var removeFailed = false
 
     @ObservationIgnored private let userId: UUID?
     @ObservationIgnored private let database: HouseholdDatabase
@@ -55,6 +63,7 @@ public final class AttachmentPicker {
     @ObservationIgnored private var lastPick: Pending?
     @ObservationIgnored private var retryDrains = false
     @ObservationIgnored private var draining = false
+    @ObservationIgnored private var drainAgain = false
 
     private struct Pending {
         var filename: String
@@ -69,7 +78,7 @@ public final class AttachmentPicker {
     }
 
     public init(
-        householdId: UUID, entity: AttachmentEntity, entityId: UUID, userId: UUID?,
+        householdId: UUID, entity: AttachmentEntity, entityId: UUID, userId: UUID?, photoOnly: Bool = false,
         database: HouseholdDatabase, api: any ApiService, auth: any AuthService,
         isOnline: @escaping @MainActor () -> Bool = { true },
         uuid: @escaping @MainActor () -> UUID = { UUID() },
@@ -78,6 +87,7 @@ public final class AttachmentPicker {
         self.householdId = householdId
         self.entity = entity
         self.entityId = entityId
+        self.photoOnly = photoOnly
         self.userId = userId
         self.database = database
         self.api = api
@@ -103,20 +113,69 @@ public final class AttachmentPicker {
         }
     }
 
+    /// Runs the drain again when the entity's own sync-outbox rows are gone, so a pick queued behind its item uploads
+    /// by itself once the item has been pushed.
+    public func observeEntitySync() async {
+        for await waiting in await database.observePendingMutation(householdId: householdId, rowId: entityId) where !waiting {
+            await drain()
+        }
+    }
+
+    private func entityWaiting(_ id: UUID) async -> Bool {
+        (try? await database.hasPendingMutation(rowId: id)) ?? false
+    }
+
+    // MARK: Remove (PANT-10)
+
+    public func askRemove(_ id: UUID) {
+        confirmingRemoval = id
+        removeFailed = false
+    }
+
+    public func keepPhoto() {
+        confirmingRemoval = nil
+        removeFailed = false
+    }
+
+    /// Soft-deletes one photo: the server first (a direct write, `attachment` is pull-only), then the local row so it
+    /// goes at once. A failure keeps the photo and the confirm open, so Remove tries again.
+    public func remove(_ id: UUID) async {
+        guard !removing else { return }
+        removing = true
+        removeFailed = false
+        defer { removing = false }
+        let stamp = now()
+        switch await auth.deleteAttachment(id: id, deletedAt: stamp) {
+        case .success:
+            do {
+                try await database.markAttachmentDeleted(id: id, at: stamp)
+                attachments.removeAll { $0.id == id }
+                if confirmingRemoval == id { confirmingRemoval = nil }
+            } catch {
+                removeFailed = true
+            }
+        case .failure:
+            removeFailed = true
+        }
+    }
+
     // MARK: Pick flow
 
     /// Step 1 to 3 of the pick flow: offline queues without calling sign (AC4); online signs, PUTs and records.
     public func pick(data: Data, filename: String, mime: String) async {
-        guard Self.isAllowed(mime: mime, size: data.count) else {
+        guard Self.isAllowed(mime: mime, size: data.count), !photoOnly || mime.lowercased().hasPrefix("image/") else {
             lastPick = nil
-            state = .error(Self.rejectedMessage)
+            retryDrains = false
+            state = .error(rejectedText)
             return
         }
         let pending = Pending(filename: filename, mime: mime, data: data)
         lastPick = pending
         retryDrains = false
-        // Offline goes straight to the queue; "uploading" would flash for nothing.
-        let online = isOnline()
+        // Offline goes straight to the queue; "uploading" would flash for nothing. So does an item the server has not
+        // got yet (its own change is still in the sync outbox): signing would be refused until /sync pushed it.
+        let reachable = isOnline()
+        let online = reachable ? !(await entityWaiting(entityId)) : false
         if online { state = .uploading }
         let outcome: Outcome = online ? await send(pending) : .network
         switch outcome {
@@ -159,13 +218,15 @@ public final class AttachmentPicker {
         await pick(data: data, filename: url.lastPathComponent, mime: "application/pdf")
     }
 
+    private var rejectedText: String { photoOnly ? Self.photoRejectedMessage : Self.rejectedMessage }
+
     /// Whether Retry has something to re-run: a failed pick or a stopped drain. A rejected file has nothing.
     public var canRetry: Bool { lastPick != nil || retryDrains }
 
     private func rejectTooBig() async {
         lastPick = nil
         retryDrains = false
-        state = .error(Self.rejectedMessage)
+        state = .error(rejectedText)
     }
 
     private func rejectUnreadable() async {
@@ -185,14 +246,33 @@ public final class AttachmentPicker {
 
     /// Step 4: queued picks in creation order. A row leaves the queue only after it was uploaded and recorded.
     public func drain() async {
-        guard !draining else { return }
+        // A wakeup that arrives mid-pass (e.g. the item was pushed after this pass skipped it) runs one more pass.
+        guard !draining else {
+            drainAgain = true
+            return
+        }
         draining = true
         defer { draining = false }
+        repeat {
+            drainAgain = false
+            await drainPass()
+        } while drainAgain
+    }
+
+    private func drainPass() async {
         // Nothing queued, or no network: show the settled state without flashing "uploading".
         guard var pending = try? await database.pendingAttachmentUploads(householdId: householdId), !pending.isEmpty, isOnline() else {
             await settle()
             return
         }
+        // Picks behind an unsynced item stay queued; if that is all there is, nothing flashes "uploading".
+        var ready: [AttachmentUpload] = []
+        for upload in pending where !(await entityWaiting(upload.entityId)) { ready.append(upload) }
+        guard !ready.isEmpty else {
+            await settle()
+            return
+        }
+        pending = ready
         state = .uploading
         retryDrains = false
         var firstFailure: ApiFailure?

@@ -512,6 +512,8 @@ private struct PantryScreen: View {
     let shoppingOn: Bool
     let environment: AppEnvironment
     let flushes: PendingFlushes
+    let householdId: UUID
+    let userId: UUID?
 
     enum PantryRoute: Hashable {
         case settings
@@ -522,6 +524,8 @@ private struct PantryScreen: View {
         self.flushes = flushes
         self.shoppingOn = shoppingOn
         self.environment = environment
+        self.householdId = householdId
+        self.userId = userId
         let sync = environment.sync
         let settings = PantrySettingsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
@@ -555,6 +559,11 @@ private struct PantryScreen: View {
                         selected: selected, device: AVScannerDevice(), lookup: { await api.product(barcode: $0) },
                         isOnline: { network.isOnline }
                     )
+                },
+                photo: { [environment, householdId, userId] item in
+                    AnyView(PantryPhotoHost(
+                        item: item, householdId: householdId, userId: userId, environment: environment
+                    ))
                 }
             )
             .navigationDestination(for: PantryRoute.self) { route in
@@ -573,6 +582,27 @@ private struct PantryScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await items.flush() } }
         }
+    }
+}
+
+/// The photo area of the pantry item sheet (PANT-10): the CORE-11 control for this item, photo only, with Remove.
+/// Owns its model so a re-render of the sheet never resets an upload in progress.
+private struct PantryPhotoHost: View {
+    @State private var model: AttachmentPicker
+    let environment: AppEnvironment
+
+    init(item: PantryItemRow, householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+        self.environment = environment
+        let network = environment.network
+        _model = State(initialValue: AttachmentPicker(
+            householdId: householdId, entity: .pantryItem, entityId: item.id, userId: userId, photoOnly: true,
+            database: environment.database, api: environment.api, auth: environment.auth,
+            isOnline: { network.isOnline }
+        ))
+    }
+
+    var body: some View {
+        AttachmentPickerView(model: model, removable: true, isOnline: environment.network.isOnline)
     }
 }
 

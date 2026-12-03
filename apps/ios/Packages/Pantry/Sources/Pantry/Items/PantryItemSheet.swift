@@ -81,6 +81,10 @@ struct PantryItemSheet: View {
     let shoppingOn: Bool
     /// The item's usage history (PANT-07); the section shows only for an existing item that has one.
     let history: PantryHistoryModel?
+    /// PANT-10: builds the CORE-11 photo control for an existing item. The app supplies it (this module does not link
+    /// `Core`); `nil` hides the photo area. A new item shows "Save the item to add a photo", because the server can only
+    /// sign an upload for an item that exists.
+    let photo: ((PantryItemRow) -> AnyView)?
     let onSave: (PantryItemFields) async -> Bool
     let onDelete: (() -> Void)?
     let onClose: () -> Void
@@ -90,7 +94,7 @@ struct PantryItemSheet: View {
     init(
         item: PantryItemRow?, locations: [LocationRow], categories: [CategoryRow] = [], defaultLocationId: UUID?, today: String,
         shoppingOn: Bool = false,
-        draft: Draft? = nil, history: PantryHistoryModel? = nil,
+        draft: Draft? = nil, history: PantryHistoryModel? = nil, photo: ((PantryItemRow) -> AnyView)? = nil,
         onSave: @escaping (PantryItemFields) async -> Bool, onDelete: (() -> Void)? = nil, onClose: @escaping () -> Void
     ) {
         let places = Locations.sorted(locations)
@@ -101,6 +105,7 @@ struct PantryItemSheet: View {
         self.shoppingOn = shoppingOn
         _draft = State(initialValue: draft ?? Draft(item: item, defaultLocationId: defaultLocationId, today: today, places: places))
         self.history = history
+        self.photo = photo
         self.onSave = onSave
         self.onDelete = onDelete
         self.onClose = onClose
@@ -137,6 +142,19 @@ struct PantryItemSheet: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Tokens.danger)
                         .accessibilityIdentifier("itemsheet.expired")
+                }
+                if let photo {
+                    Section {
+                        if let item {
+                            photo(item)
+                        } else {
+                            Text("Save the item to add a photo")
+                                .foregroundStyle(Tokens.text2)
+                                .accessibilityIdentifier("photo.hint")
+                        }
+                    } header: {
+                        Text("Photo")
+                    }
                 }
                 Section {
                     TextField("Name", text: $draft.name)

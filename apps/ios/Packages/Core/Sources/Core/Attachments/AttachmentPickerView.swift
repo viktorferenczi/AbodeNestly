@@ -9,12 +9,17 @@ import UniformTypeIdentifiers
 public struct AttachmentPickerView: View {
     let model: AttachmentPicker
     let enabled: Bool
+    /// PANT-10: each stored photo gets "Remove photo" with an inline confirm. Needs the network, so it is off offline.
+    let removable: Bool
+    let isOnline: Bool
     @State private var photoItem: PhotosPickerItem?
     @State private var choosingPDF = false
 
-    public init(model: AttachmentPicker, enabled: Bool = true) {
+    public init(model: AttachmentPicker, enabled: Bool = true, removable: Bool = false, isOnline: Bool = true) {
         self.model = model
         self.enabled = enabled
+        self.removable = removable
+        self.isOnline = isOnline
     }
 
     public var body: some View {
@@ -25,14 +30,18 @@ public struct AttachmentPickerView: View {
                         Label("Add photo", systemImage: "photo")
                             .frame(minHeight: Tokens.minTouchTarget)
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityIdentifier("attachments.photo")
-                    Button {
-                        choosingPDF = true
-                    } label: {
-                        Label("Add PDF", systemImage: "doc")
-                            .frame(minHeight: Tokens.minTouchTarget)
+                    if !model.photoOnly {
+                        Button {
+                            choosingPDF = true
+                        } label: {
+                            Label("Add PDF", systemImage: "doc")
+                                .frame(minHeight: Tokens.minTouchTarget)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("attachments.pdf")
                     }
-                    .accessibilityIdentifier("attachments.pdf")
                 }
                 .disabled(model.state == .uploading)
                 status
@@ -40,6 +49,11 @@ public struct AttachmentPickerView: View {
             }
             .task { await model.start() }
             .task { await model.observe() }
+            .task { await model.observeEntitySync() }
+            // The network came back while the sheet stayed open: upload what was queued meanwhile.
+            .onChange(of: isOnline) { _, online in
+                if online { Task { await model.drain() } }
+            }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -71,6 +85,7 @@ public struct AttachmentPickerView: View {
                     .accessibilityIdentifier("attachments.error")
                 if model.canRetry {
                     Button("Retry") { Task { await model.retry() } }
+                        .buttonStyle(.borderless)
                         .frame(minHeight: Tokens.minTouchTarget)
                         .accessibilityIdentifier("attachments.retry")
                 }
@@ -81,7 +96,19 @@ public struct AttachmentPickerView: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(model.attachments) { attachment in
-                row(for: attachment).accessibilityIdentifier("attachments.item")
+                VStack(alignment: .leading, spacing: 8) {
+                    row(for: attachment)
+                    if removable { removal(of: attachment) }
+                }
+                .accessibilityIdentifier("attachments.item")
+            }
+            if removable && !isOnline && !model.attachments.isEmpty {
+                Text(Self.offlineNote).font(.footnote).foregroundStyle(Tokens.text2)
+                    .accessibilityIdentifier("attachments.removeOffline")
+            }
+            if model.removeFailed {
+                Text(AttachmentPicker.removeFailedMessage).font(.footnote).foregroundStyle(Tokens.danger)
+                    .accessibilityIdentifier("attachments.removeError")
             }
             ForEach(model.queued) { upload in
                 Text(upload.filename).font(.body)
@@ -89,6 +116,35 @@ public struct AttachmentPickerView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func removal(of attachment: Attachment) -> some View {
+        if model.confirmingRemoval == attachment.id {
+            HStack(spacing: 12) {
+                Text("Remove this photo?")
+                Button("Remove") { Task { await model.remove(attachment.id) } }
+                    .disabled(model.removing || !isOnline)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Tokens.minTouchTarget)
+                    .accessibilityHint(isOnline ? "" : Self.offlineNote)
+                    .accessibilityIdentifier("attachments.removeConfirm")
+                Button("Keep") { model.keepPhoto() }
+                    .disabled(model.removing)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Tokens.minTouchTarget)
+                    .accessibilityIdentifier("attachments.keep")
+            }
+        } else {
+            Button("Remove photo") { model.askRemove(attachment.id) }
+                .disabled(!isOnline)
+                .buttonStyle(.borderless)
+                .frame(minHeight: Tokens.minTouchTarget)
+                .accessibilityHint(isOnline ? "" : Self.offlineNote)
+                .accessibilityIdentifier("attachments.remove")
+        }
+    }
+
+    static let offlineNote = "Connect to remove this photo"
 
     @ViewBuilder
     private func row(for attachment: Attachment) -> some View {

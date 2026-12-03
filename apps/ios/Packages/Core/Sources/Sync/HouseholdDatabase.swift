@@ -635,6 +635,47 @@ public actor HouseholdDatabase {
         try Data(contentsOf: root.appendingPathComponent(upload.filePath))
     }
 
+    /// Whether the row still has a change in the sync outbox, i.e. the server may not have it yet.
+    public func hasPendingMutation(rowId: UUID) throws -> Bool {
+        let pool = try requirePool()
+        let key = rowId.uuidString.lowercased()
+        return try pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox WHERE row_id = ?", arguments: [key]) ?? 0
+        } > 0
+    }
+
+    /// Live "has a pending change" for one row, re-emitted whenever the outbox changes.
+    public func observePendingMutation(householdId: UUID, rowId: UUID) -> AsyncStream<Bool> {
+        guard let pool, handle?.householdId == householdId else {
+            return AsyncStream { $0.finish() }
+        }
+        let key = rowId.uuidString.lowercased()
+        let observation = ValueObservation.tracking { db in
+            (try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox WHERE row_id = ?", arguments: [key]) ?? 0) > 0
+        }
+        return AsyncStream { continuation in
+            let task = Task {
+                do {
+                    for try await waiting in observation.values(in: pool) { continuation.yield(waiting) }
+                } catch {
+                    // A closed pool ends the observation.
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// PANT-10: marks an attachment deleted on this device, after the server accepted the soft delete.
+    public func markAttachmentDeleted(id: UUID, at date: Date) throws {
+        let pool = try requirePool()
+        let key = id.uuidString.lowercased()
+        let stamp = Self.text(date)
+        try pool.write { db in
+            try db.execute(sql: "UPDATE attachment SET deleted_at = ?, updated_at = ? WHERE id = ?", arguments: [stamp, stamp, key])
+        }
+    }
+
     /// Drops a queued pick and its file, after it uploaded.
     public func removeAttachmentUpload(id: UUID) throws {
         let pool = try requirePool()
@@ -748,6 +789,12 @@ public actor HouseholdDatabase {
                 arguments: [UUID().uuidString.lowercased(), table, rowId.uuidString.lowercased(), ISO8601DateFormatter().string(from: Date())]
             )
         }
+    }
+
+    /// Test seam: the sync run pushed everything.
+    func removeOutboxForTesting() throws {
+        let pool = try requirePool()
+        try pool.write { db in try db.execute(sql: "DELETE FROM outbox") }
     }
 
     /// Test seam: the queued writes, oldest first.

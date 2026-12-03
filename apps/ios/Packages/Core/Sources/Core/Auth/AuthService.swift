@@ -48,4 +48,6 @@ public protocol AuthService: Sendable {
     func avatarURL(path: String) async -> URL?
     /// CORE-11: a one-hour signed read URL for an attachment in the same bucket; `nil` when it cannot be signed.
     func attachmentURL(path: String) async -> URL?
+    /// PANT-10: soft-deletes an attachment (a direct write: `attachment` is pull-only in sync). Zero matched rows is a failure.
+    func deleteAttachment(id: UUID, deletedAt: Date) async -> Result<Void, AuthError>
 }
