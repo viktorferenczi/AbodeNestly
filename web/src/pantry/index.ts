@@ -2,3 +2,4 @@
 export { PantryOverview } from './PantryOverview.tsx';
 export { PantrySettings } from './PantrySettings.tsx';
 export { EatSoon } from './EatSoon.tsx';
+export { Usage } from './Usage.tsx';
