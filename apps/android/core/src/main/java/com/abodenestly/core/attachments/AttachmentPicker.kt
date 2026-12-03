@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Entities that can carry an attachment (SPEC §4.1 CORE-11). [value] is what the API and the local table store. */
 enum class AttachmentEntity(val value: String) {
@@ -73,8 +74,8 @@ class AttachmentPicker(
     /** The pick that failed, so Retry re-runs it; [retryDrain] when a drain stopped instead. */
     private var lastPick: Pending? = null
     private var retryDrain = false
-    @Volatile private var draining = false
-    @Volatile private var drainAgain = false
+    private val draining = AtomicBoolean(false)
+    private val drainAgain = AtomicBoolean(false)
 
     private class Pending(val filename: String, val mime: String, val bytes: ByteArray)
 
@@ -202,19 +203,15 @@ class AttachmentPicker(
     /** Step 4: queued picks in creation order. A row leaves the queue only after it was uploaded and recorded. */
     suspend fun drain() {
         // A wakeup that arrives mid-pass (e.g. the item was pushed after this pass skipped it) runs one more pass.
-        if (draining) {
-            drainAgain = true
-            return
-        }
-        draining = true
+        drainAgain.set(true)
+        if (!draining.compareAndSet(false, true)) return
         try {
-            do {
-                drainAgain = false
-                drainPass()
-            } while (drainAgain)
+            while (drainAgain.getAndSet(false)) drainPass()
         } finally {
-            draining = false
+            draining.set(false)
         }
+        // A wakeup that arrived after the loop looked but before the flag cleared must not be lost.
+        if (drainAgain.get()) drain()
     }
 
     private suspend fun drainPass() {
