@@ -10,6 +10,7 @@ import householdInvites from '../households/[id]/invites.ts';
 import householdMember from '../households/[id]/members/[user_id].ts';
 import acceptInvite from '../invites/[code]/accept.ts';
 import listShare from '../lists/[id]/share.ts';
+import pantryUsage from '../pantry/usage.ts';
 import product from '../products/[barcode].ts';
 import sharedList from '../shared/[token].ts';
 import sync from '../sync.ts';
@@ -20,6 +21,7 @@ const routes: Record<string, Handler> = {
   '/health': health,
   '/households': households,
   '/attachments/sign': attachmentSign,
+  '/pantry/usage': pantryUsage,
   '/sync': sync,
 };
 

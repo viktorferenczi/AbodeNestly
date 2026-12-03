@@ -238,6 +238,31 @@ export const routes: Route[] = [
   },
   {
     method: 'get',
+    path: '/pantry/usage',
+    summary: 'Average weekly consumption per pantry item',
+    public: false,
+    query: [{ name: 'household_id', schema: uuid, required: true }],
+    response: {
+      status: 200,
+      schemaName: 'UsageStatsResponse',
+      schema: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name_key: { type: 'string' },
+            name: { type: 'string' },
+            unit: { type: ['string', 'null'] },
+            per_week: { type: 'number' },
+            last_restocked: { type: ['string', 'null'], format: 'date' },
+          },
+          required: ['name_key', 'name', 'unit', 'per_week', 'last_restocked'],
+        },
+      },
+    },
+  },
+  {
+    method: 'get',
     path: '/shared/{token}',
     summary: 'Read-only list view for a share link',
     public: true,

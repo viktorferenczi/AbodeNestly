@@ -158,6 +158,16 @@ export type SignAttachmentResponse = {
   storage_path: string;
 };
 
+// ---------- pantry usage (PANT-11) ----------
+/** `GET /pantry/usage` row (SPEC §8): average weekly use of one item name, from `used` movements. */
+export interface UsageStat {
+  name_key: string;
+  name: string;
+  unit: string | null;
+  per_week: number;
+  last_restocked: ISODate | null;
+}
+
 // ---------- products (SHOP-10) ----------
 /** `GET /products/{barcode}` response (SPEC §8). `source` and `fetched_at` stay server-side. */
 export interface Product {
