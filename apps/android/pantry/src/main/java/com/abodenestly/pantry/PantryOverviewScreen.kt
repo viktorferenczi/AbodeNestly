@@ -115,11 +115,15 @@ fun PantryOverviewScreen(
     people: PantryPeople = PantryPeople(),
     /** PANT-09: the barcode scanner's camera, lookup and storage; `null` hides the header's scan button. */
     scanner: ScannerSetup? = null,
+    /** PANT-10: the item photo's API, loader and user; `null` leaves the photo out of the D2 sheet. */
+    photos: PantryPhotoSetup? = null,
 ) {
     PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
         // D2's History (PANT-07) follows the open item's movements; a new item has none.
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
-        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories)
+        val photo: (@Composable (PantryItemRecord) -> Unit)? =
+            if (photos != null) ({ item -> PantryItemPhoto(viewModel, item, photos) }) else null
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories, photo)
     }
 }
 

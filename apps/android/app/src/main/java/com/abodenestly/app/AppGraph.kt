@@ -14,6 +14,8 @@ import com.abodenestly.core.auth.DataStoreProfileCache
 import com.abodenestly.core.auth.LastHouseholdStore
 import com.abodenestly.core.members.DataStoreMembersCache
 import com.abodenestly.core.profile.DataStoreProfileOutbox
+import com.abodenestly.core.attachments.AttachmentLoader
+import com.abodenestly.core.attachments.HttpAttachmentLoader
 import com.abodenestly.core.profile.HttpAvatarLoader
 import com.abodenestly.core.profile.HttpProfileRemote
 import com.abodenestly.core.profile.ProfileDeps
@@ -68,6 +70,8 @@ class AppGraph(context: Context) {
     val realtime: RealtimeSubscribing = supabaseAuth.realtimeService()
     private val http = HttpApiService(config, auth)
     val api: ApiService = http
+    /** PANT-10: loads stored item photos with the signed-in session. */
+    val attachmentLoader: AttachmentLoader = HttpAttachmentLoader(config, auth)
     val network: NetworkMonitor = NetworkMonitor.observing(context)
     val lastHousehold: LastHouseholdStore =
         DataStoreLastHouseholdStore.create(context, CoroutineScope(SupervisorJob() + Dispatchers.IO))

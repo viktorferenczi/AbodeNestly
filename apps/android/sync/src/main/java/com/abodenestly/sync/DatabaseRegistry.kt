@@ -250,6 +250,21 @@ open class DatabaseRegistry(
         it.attachments().list(id.toString(), entity, entityId.toString()).mapNotNull(::toAttachment)
     }
 
+    /** PANT-10: whether the row still has a change in the sync outbox, i.e. the server may not have it yet. */
+    suspend fun hasPendingMutation(id: UUID, rowId: UUID): Boolean = withOpenFor(id) { it.outbox().countForRow(rowId.toString()) > 0 }
+
+    /** Live [hasPendingMutation]; follows the open database like [observeAttachments]. */
+    fun observePendingMutation(id: UUID, rowId: UUID): Flow<Boolean> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else db.outbox().observeCountForRow(rowId.toString()).map { it > 0 }.catch { }
+    }
+
+    /** PANT-10: marks an attachment deleted on this device, after the server accepted the soft delete. */
+    suspend fun markAttachmentDeleted(id: UUID, attachmentId: UUID, at: OffsetDateTime) = withOpenFor(id) {
+        it.attachments().markDeleted(attachmentId.toString(), stamp(at))
+    }
+
     /** Stores an attachment after its bytes reached Storage. Dropped when its household is not the open one. */
     suspend fun upsertAttachment(row: Attachment) = withContext(Dispatchers.IO) {
         mutex.withLock {

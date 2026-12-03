@@ -40,6 +40,8 @@ fun PantryTab(
     membersCache: MembersCache? = null,
     /** PANT-09: the barcode scanner (lookup, camera, storage); `null` hides the overview's scan button. */
     scanner: ScannerSetup? = null,
+    /** PANT-10: the item photo's API, loader and user; `null` leaves the photo out of the D2 sheet. */
+    photos: PantryPhotoSetup? = null,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
@@ -83,7 +85,7 @@ fun PantryTab(
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
                 onOpenEatSoon = { eatSoonOpen = true },
-                storedSearch = search, onSearchChange = { search = it }, people = people, scanner = scanner,
+                storedSearch = search, onSearchChange = { search = it }, people = people, scanner = scanner, photos = photos,
             )
         }
     }

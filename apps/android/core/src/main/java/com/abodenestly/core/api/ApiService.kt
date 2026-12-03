@@ -114,6 +114,9 @@ interface ApiService {
     /** PUTs the bytes to a signed [url] (no bearer: the URL carries the token). `Network` when it cannot be reached. */
     suspend fun uploadToSignedUrl(url: String, bytes: ByteArray, mime: String): ApiResult<Unit>
 
+    /** PANT-10: soft-deletes an attachment with a direct write (`attachment` is pull-only in sync). Zero matched rows is a failure. */
+    suspend fun deleteAttachment(id: UUID): ApiResult<Unit>
+
     /** `GET /products/{barcode}` (SHOP-10). Never throws: a missing network is [ProductLookupResult.Offline]. */
     suspend fun product(barcode: String): ProductLookupResult
 
