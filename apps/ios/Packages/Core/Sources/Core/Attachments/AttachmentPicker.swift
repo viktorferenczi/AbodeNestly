@@ -63,6 +63,7 @@ public final class AttachmentPicker {
     @ObservationIgnored private var lastPick: Pending?
     @ObservationIgnored private var retryDrains = false
     @ObservationIgnored private var draining = false
+    @ObservationIgnored private var drainAgain = false
 
     private struct Pending {
         var filename: String
@@ -164,6 +165,7 @@ public final class AttachmentPicker {
     public func pick(data: Data, filename: String, mime: String) async {
         guard Self.isAllowed(mime: mime, size: data.count), !photoOnly || mime.lowercased().hasPrefix("image/") else {
             lastPick = nil
+            retryDrains = false
             state = .error(rejectedText)
             return
         }
@@ -244,22 +246,39 @@ public final class AttachmentPicker {
 
     /// Step 4: queued picks in creation order. A row leaves the queue only after it was uploaded and recorded.
     public func drain() async {
-        guard !draining else { return }
+        // A wakeup that arrives mid-pass (e.g. the item was pushed after this pass skipped it) runs one more pass.
+        guard !draining else {
+            drainAgain = true
+            return
+        }
         draining = true
         defer { draining = false }
+        repeat {
+            drainAgain = false
+            await drainPass()
+        } while drainAgain
+    }
+
+    private func drainPass() async {
         // Nothing queued, or no network: show the settled state without flashing "uploading".
         guard var pending = try? await database.pendingAttachmentUploads(householdId: householdId), !pending.isEmpty, isOnline() else {
             await settle()
             return
         }
+        // Picks behind an unsynced item stay queued; if that is all there is, nothing flashes "uploading".
+        var ready: [AttachmentUpload] = []
+        for upload in pending where !(await entityWaiting(upload.entityId)) { ready.append(upload) }
+        guard !ready.isEmpty else {
+            await settle()
+            return
+        }
+        pending = ready
         state = .uploading
         retryDrains = false
         var firstFailure: ApiFailure?
         while !pending.isEmpty {
             guard isOnline() else { break }
             let next = pending.removeFirst()
-            // The entity's own create is still queued for /sync: leave the pick until `observeEntitySync` sees it go.
-            if await entityWaiting(next.entityId) { continue }
             guard let data = try? await database.attachmentBytes(of: next) else {
                 // The file is gone, so this pick can never upload; dropping it keeps the rest of the queue moving.
                 try? await database.removeAttachmentUpload(id: next.id)

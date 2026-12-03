@@ -205,7 +205,7 @@ public final class SupabaseAuthService: AuthService {
                 url: supabaseURL.appendingPathComponent("rest/v1/attachment"), resolvingAgainstBaseURL: false
             )!
             components.queryItems = [URLQueryItem(name: "id", value: "eq.\(id.uuidString.lowercased())")]
-            let stamp = ISO8601DateFormatter().string(from: deletedAt)
+            let stamp = PostgrestJSON.format(deletedAt)
             let (data, _) = try await send(
                 url: components.url!, method: "PATCH", body: try JSONEncoder().encode(["deleted_at": stamp]),
                 headers: ["Content-Type": "application/json", "Prefer": "return=representation", "Accept": "application/json"]

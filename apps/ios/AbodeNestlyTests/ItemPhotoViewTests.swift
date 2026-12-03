@@ -85,4 +85,26 @@ struct ItemPhotoViewTests {
         #expect(try view.find(viewWithAccessibilityIdentifier: "attachments.remove").button().isDisabled())
         #expect(try view.find(viewWithAccessibilityIdentifier: "attachments.removeOffline").text().string() == "Connect to remove this photo")
     }
+
+    @Test("PANT-10: a failed remove shows its error once, and with two photos the offline note shows once")
+    func removeErrorAndSingleNote() async throws {
+        let h = try await AttachmentHarness()
+        var ids: [UUID] = []
+        for _ in 0..<2 {
+            let id = UUID()
+            ids.append(id)
+            h.api.setSignResult(.success(SignedUpload(attachmentId: id, uploadURL: URL(string: "https://upload.test/o")!, storagePath: "h/pantry_item/e/\(id.uuidString.lowercased()).jpg")))
+            await h.model.pick(data: jpeg, filename: "milk.jpg", mime: "image/jpeg")
+        }
+        #expect(h.model.attachments.count == 2)
+        let offline = try AttachmentPickerView(model: h.model, removable: true, isOnline: false).inspect()
+        #expect(offline.findAll(ViewType.Text.self).filter { (try? $0.string()) == "Connect to remove this photo" }.count == 1)
+
+        h.auth.setDeleteAttachmentResult(.failure(.unknown))
+        h.model.askRemove(ids[0])
+        await h.model.remove(ids[0])
+        let failed = try AttachmentPickerView(model: h.model, removable: true).inspect()
+        #expect(try failed.find(viewWithAccessibilityIdentifier: "attachments.removeError").text().string() == "Could not remove the photo.")
+        #expect(h.model.attachments.count == 2)
+    }
 }

@@ -30,6 +30,7 @@ public struct AttachmentPickerView: View {
                         Label("Add photo", systemImage: "photo")
                             .frame(minHeight: Tokens.minTouchTarget)
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityIdentifier("attachments.photo")
                     if !model.photoOnly {
                         Button {
@@ -38,6 +39,7 @@ public struct AttachmentPickerView: View {
                             Label("Add PDF", systemImage: "doc")
                                 .frame(minHeight: Tokens.minTouchTarget)
                         }
+                        .buttonStyle(.borderless)
                         .accessibilityIdentifier("attachments.pdf")
                     }
                 }
@@ -48,6 +50,10 @@ public struct AttachmentPickerView: View {
             .task { await model.start() }
             .task { await model.observe() }
             .task { await model.observeEntitySync() }
+            // The network came back while the sheet stayed open: upload what was queued meanwhile.
+            .onChange(of: isOnline) { _, online in
+                if online { Task { await model.drain() } }
+            }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -79,6 +85,7 @@ public struct AttachmentPickerView: View {
                     .accessibilityIdentifier("attachments.error")
                 if model.canRetry {
                     Button("Retry") { Task { await model.retry() } }
+                        .buttonStyle(.borderless)
                         .frame(minHeight: Tokens.minTouchTarget)
                         .accessibilityIdentifier("attachments.retry")
                 }
@@ -95,6 +102,14 @@ public struct AttachmentPickerView: View {
                 }
                 .accessibilityIdentifier("attachments.item")
             }
+            if removable && !isOnline && !model.attachments.isEmpty {
+                Text(Self.offlineNote).font(.footnote).foregroundStyle(Tokens.text2)
+                    .accessibilityIdentifier("attachments.removeOffline")
+            }
+            if model.removeFailed {
+                Text(AttachmentPicker.removeFailedMessage).font(.footnote).foregroundStyle(Tokens.danger)
+                    .accessibilityIdentifier("attachments.removeError")
+            }
             ForEach(model.queued) { upload in
                 Text(upload.filename).font(.body)
                     .accessibilityIdentifier("attachments.queuedItem")
@@ -109,28 +124,23 @@ public struct AttachmentPickerView: View {
                 Text("Remove this photo?")
                 Button("Remove") { Task { await model.remove(attachment.id) } }
                     .disabled(model.removing || !isOnline)
+                    .buttonStyle(.borderless)
                     .frame(minHeight: Tokens.minTouchTarget)
                     .accessibilityHint(isOnline ? "" : Self.offlineNote)
                     .accessibilityIdentifier("attachments.removeConfirm")
                 Button("Keep") { model.keepPhoto() }
                     .disabled(model.removing)
+                    .buttonStyle(.borderless)
                     .frame(minHeight: Tokens.minTouchTarget)
                     .accessibilityIdentifier("attachments.keep")
             }
         } else {
             Button("Remove photo") { model.askRemove(attachment.id) }
                 .disabled(!isOnline)
+                .buttonStyle(.borderless)
                 .frame(minHeight: Tokens.minTouchTarget)
                 .accessibilityHint(isOnline ? "" : Self.offlineNote)
                 .accessibilityIdentifier("attachments.remove")
-        }
-        if !isOnline {
-            Text(Self.offlineNote).font(.footnote).foregroundStyle(Tokens.text2)
-                .accessibilityIdentifier("attachments.removeOffline")
-        }
-        if model.removeFailed {
-            Text(AttachmentPicker.removeFailedMessage).font(.footnote).foregroundStyle(Tokens.danger)
-                .accessibilityIdentifier("attachments.removeError")
         }
     }
 
