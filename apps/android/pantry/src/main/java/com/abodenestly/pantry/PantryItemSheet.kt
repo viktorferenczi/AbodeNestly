@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.abodenestly.sync.CategoryRecord
+import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.QuantityStepper
 import com.abodenestly.ui.QuantityText
