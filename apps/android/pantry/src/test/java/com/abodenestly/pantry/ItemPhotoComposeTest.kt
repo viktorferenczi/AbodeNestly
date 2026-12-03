@@ -166,7 +166,9 @@ class ItemPhotoComposeTest {
 
     @Test
     fun `PANT-10 offline Remove is off and the reason shows once, however many photos`() {
-        api.signResult = signed()
+        // Two different ids, or the second photo would replace the first.
+        api.signResults.add(signed())
+        api.signResults.add(signed())
         show(ItemSheetState.Edit(item))
         rule.onNodeWithTag("attachments.photo").performClick()
         until { count("attachments.item") == 1 }
