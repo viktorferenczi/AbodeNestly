@@ -20,6 +20,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +31,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.OfflineBanner
 import com.abodenestly.ui.Tokens
@@ -43,7 +48,10 @@ fun UsageScreen(viewModel: PantryViewModel, onBack: () -> Unit, modifier: Modifi
     val ui by viewModel.state.collectAsState()
     val movements by remember(viewModel) { viewModel.usageMovements }.collectAsState(initial = null)
     // Nothing shows until both reads have come back, so "Not enough history" does not flash before the movements arrive.
-    val model = if (ui.loaded && movements != null) remember(ui.items, movements) { Usage.model(ui.items, movements.orEmpty(), viewModel.clockNow()) } else null
+    // "Now" is read again whenever the screen comes back to the foreground, so a screen left open across the 14-day line recomputes.
+    var now by remember(viewModel) { mutableStateOf(viewModel.clockNow()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME, LocalLifecycleOwner.current) { now = viewModel.clockNow() }
+    val model = if (ui.loaded && movements != null) remember(ui.items, movements, now) { Usage.model(ui.items, movements.orEmpty(), now) } else null
     UsageContent(model, ui.online, onBack, modifier)
 }
 

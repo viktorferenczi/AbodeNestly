@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -236,14 +237,16 @@ internal fun PantryOverviewContent(
             Row(Modifier.fillMaxWidth().padding(start = Tokens.ScreenPadding, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
                 )
                 // Text rather than an icon: only the core icon set is a dependency, and it has none for this.
-                TextButton(onClick = onOpenEatSoon, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
-                    Text("Eat soon", color = tokens.accent)
+                // Tight padding and one line each, so two text buttons and three icons leave the title room on a 360 dp phone.
+                TextButton(onClick = onOpenEatSoon, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
+                    Text("Eat soon", color = tokens.accent, maxLines = 1)
                 }
-                TextButton(onClick = onOpenUsage, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.usage")) {
-                    Text("Usage", color = tokens.accent)
+                TextButton(onClick = onOpenUsage, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.usage")) {
+                    Text("Usage", color = tokens.accent, maxLines = 1)
                 }
                 if (onScan != null) {
                     IconButton(onClick = onScan, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.scan")) {

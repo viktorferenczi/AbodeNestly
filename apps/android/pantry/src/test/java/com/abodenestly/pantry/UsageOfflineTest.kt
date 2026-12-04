@@ -35,6 +35,7 @@ import java.time.LocalDate
 /** Serves three pulled movements once, then the network is gone (a push or pull fails as an `IOException` does). */
 private class UsageTransport(private val household: String) : SyncTransport {
     @Volatile var offline = false
+    private val created = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
 
     private fun movement(id: String, delta: Double, reason: String, at: String): JsonObject = buildJsonObject {
         put("id", JsonPrimitive(id))
@@ -46,20 +47,34 @@ private class UsageTransport(private val household: String) : SyncTransport {
         put("sync_seq", JsonPrimitive(1))
     }
 
-    override suspend fun push(body: SyncPushBody): SyncResult<SyncPushResult> =
-        if (offline) SyncResult.Failure(SyncFailure.Network) else SyncResult.Success(SyncPushResult(applied = body.mutations.map { it.id }))
+    // As the server does: the mutation id becomes the movement id.
+    override suspend fun push(body: SyncPushBody): SyncResult<SyncPushResult> {
+        if (offline) return SyncResult.Failure(SyncFailure.Network)
+        body.mutations.filter { it.op == "delta" }.forEach { m ->
+            created += buildJsonObject {
+                put("id", JsonPrimitive(m.id))
+                put("household_id", JsonPrimitive(household))
+                put("pantry_item_id", JsonPrimitive(m.rowId))
+                put("delta", m.data!!.getValue("delta"))
+                put("reason", m.data!!.getValue("reason"))
+                put("created_at", JsonPrimitive("2026-12-04T08:00:00.000Z"))
+                put("sync_seq", JsonPrimitive(2))
+            }
+        }
+        return SyncResult.Success(SyncPushResult(applied = body.mutations.map { it.id }))
+    }
 
     override suspend fun pull(householdId: String, since: Long, limit: Int): SyncResult<SyncPullPage> =
         if (offline) SyncResult.Failure(SyncFailure.Network)
         else SyncResult.Success(
             SyncPullPage(
                 cursor = since + 1,
-                changes = if (since > 0) emptyMap() else mapOf(
+                changes = mapOf(
                     "pantry_movement" to listOf(
                         movement("m1", 6.0, "added", "2026-11-06T08:00:00.000Z"),
                         movement("m2", -2.0, "used", "2026-11-20T08:00:00.000Z"),
                         movement("m3", -2.0, "used", "2026-12-01T08:00:00.000Z"),
-                    ),
+                    ) + created.toList(),
                 ),
             ),
         )
@@ -112,5 +127,13 @@ class UsageOfflineTest {
         awaitUntil { registry.outboxForTesting().any { it.op == "delta" } }
         val queued = vm.usageMovements.first { it != null && it.size == 4 }.orEmpty()
         assertEquals(1.25, Usage.model(vm.state.value.items, queued, vm.clockNow()).rows.single().perWeek, 0.0)
+
+        // Back online: the server hands the change back under the same id, so it counts once, not twice.
+        transport.offline = false
+        engine.run()
+        awaitUntil { registry.outboxForTesting().none { it.op == "delta" } }
+        val synced = vm.usageMovements.first { it != null && it.size == 4 && it.count { m -> m.id == queued.first { q -> q.delta == -1.0 }.id } == 1 }.orEmpty()
+        assertEquals(4, synced.size)
+        assertEquals(1.25, Usage.model(vm.state.value.items, synced, vm.clockNow()).rows.single().perWeek, 0.0)
     }
 }

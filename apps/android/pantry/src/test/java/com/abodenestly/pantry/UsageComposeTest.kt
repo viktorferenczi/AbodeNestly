@@ -7,7 +7,23 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.unit.dp
+import android.content.Context
+import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.ui.AbodeTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.robolectric.RuntimeEnvironment
+import java.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,5 +111,46 @@ class UsageComposeTest {
         show(UsageModel(false), onBack = { back++ })
         rule.onNodeWithTag("usage.back").performClick()
         assertEquals(1, back)
+    }
+
+    @Test
+    fun `PANT-11 the Usage button on D1 opens D5 from the local rows and Back returns to D1`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val registry = DatabaseRegistry(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val household = uuid(1)
+            val hid = household.toString()
+            runBlocking { registry.open(household) }
+            seedDefaults(registry, hid)
+            seedItem(registry, hid, "p1", "Milk", locationId = "l1", unit = "l", quantity = 2.0)
+            val vm = PantryViewModel(
+                household, registry, kick = { }, isOnline = MutableStateFlow(true),
+                now = { Instant.parse("2026-12-04T08:00:00Z") }, today = { LocalDate.of(2026, 12, 4) }, scope = scope,
+            )
+            rule.setContent {
+                AbodeTheme {
+                    var open by remember { mutableStateOf(false) }
+                    if (open) {
+                        UsageScreen(vm, onBack = { open = false })
+                    } else {
+                        PantryOverviewHost(vm, stored = "", onSelect = { }, onOpenSettings = { }, onOpenUsage = { open = true }) { _, _, _, _, _, _, _, _ -> }
+                    }
+                }
+            }
+            rule.waitUntil(15_000) { exists("pantry.usage") }
+            rule.onNodeWithTag("pantry.usage").assertHeightIsAtLeast(48.dp)
+            rule.onNodeWithTag("pantry.usage").performClick()
+            // No movements yet: the insufficient-data state, from the local database alone.
+            rule.waitUntil(15_000) { exists("usage.insufficient") }
+            assertFalse(exists("pantry.screen"))
+            rule.onNodeWithTag("usage.back").assertHeightIsAtLeast(48.dp)
+            rule.onNodeWithTag("usage.back").performClick()
+            rule.waitUntil(15_000) { exists("pantry.screen") }
+            assertFalse(exists("usage.screen"))
+        } finally {
+            scope.cancel()
+            runBlocking { registry.close() }
+        }
     }
 }
