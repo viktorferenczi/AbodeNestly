@@ -356,6 +356,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: rows: name, per-week figure, last restocked, sparkline of last 8 weeks (simple bars, no chart library).
 - States: `insufficient-data` (<2 weeks) · `populated`.
 - Offline: computed locally from movements.
+- Android (PANT-11-android): the "Usage" text button in the Pantry header opens `UsageScreen`, a saved flag with a back handler on the Pantry tab like Eat soon. The model is the pure `Usage.model` (`pantry/Usage.kt`), the same rule as the web and server twins: `used` movements with a negative delta over 56 days, averaged over 1 to 8 weeks of history, items with the same `NameKey` merged. `insufficient-data` ("Not enough history yet") shows while the oldest movement is under 14 days old or there are none; nothing shows until both the items and the movements were read. A row shows the name, "2.5 kg / week", "Last restocked 30 Nov" (or "Never restocked") and eight boxes as bars, oldest first, each a share of the row's busiest week, with the weekly figures in the row's TalkBack sentence. It reads `DatabaseRegistry.pantryUsageMovements` (pulled movements plus queued or failed `delta` rows), so it works offline and never calls the route.
 
 ### D6. Recipes
 - Route: `/pantry/recipes` · Purpose: PANT-12.

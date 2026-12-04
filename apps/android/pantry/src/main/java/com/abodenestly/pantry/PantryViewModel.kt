@@ -6,6 +6,7 @@ import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
 import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
+import com.abodenestly.sync.UsageMovement
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
 import com.abodenestly.core.api.ProductLookupResult
@@ -204,6 +205,15 @@ class PantryViewModel(
 
     /** D2's History for [itemId] (PANT-07): the local movements and queued deltas, from the local database only, so it reads offline. */
     fun history(itemId: String): Flow<PantryHistorySource> = database.pantryHistory(householdId, itemId)
+
+    /** D5's Usage (PANT-11): every movement of the household, pulled or queued, from the local database only. `null` until the first read. */
+    val usageMovements: Flow<List<UsageMovement>?> = flow {
+        emit(null)
+        emitAll(database.pantryUsageMovements(householdId))
+    }
+
+    /** The clock Usage reads "now" from, the same one the view model stamps its writes with. */
+    fun clockNow(): Instant = now()
 
     private val controls = combine(waiting, sheet, queryFlow) { w, s, q -> Controls(w, s, q) }
 

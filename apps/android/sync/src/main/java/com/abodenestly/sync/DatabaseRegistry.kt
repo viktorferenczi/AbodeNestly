@@ -536,6 +536,20 @@ open class DatabaseRegistry(
     }
 
     /**
+     * Every pantry movement of the household for PANT-11's Usage: pulled rows (soft-deleted left out) and queued or failed
+     * `delta` changes. Follows the open database like [pantryHistory]; nothing is emitted while [id] is not the open household.
+     */
+    fun pantryUsageMovements(id: UUID): Flow<List<UsageMovement>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else {
+            val dao = db.pantryMovements()
+            combine(dao.observeAllMovements(), dao.observeAllQueued(), dao.observeAllFailed()) { moved, queued, failed -> usageMovements(moved, queued, failed) }
+                .catch { }
+        }
+    }
+
+    /**
      * What the C2 list detail shows: the list, its live items, the household's item history and the list's store name,
      * re-emitted when any of them changes. Follows the open database like [observeListOverview]; nothing is emitted
      * while [householdId] is not the open household.
