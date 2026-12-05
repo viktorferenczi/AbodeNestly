@@ -262,7 +262,7 @@ Response:
 ```
 Clients upsert every row by `id` (including deleted ones), then store `cursor`. If `has_more`, call again immediately.
 
-`since` is a non-negative integer (default 0) and `limit` is 1–500 (default 500); anything else is `400 validation`. A caller who is not a member of `household_id` gets `403 forbidden`, not an empty page. One query ordered by `sync_seq` serves all tables, so one table filling `limit` cannot move the cursor past another table's older rows. Rows also cannot commit out of `sync_seq` order within a household: `set_sync_fields()` takes a per-household advisory lock until commit, so writes to one household run one transaction at a time and a pull that sees a sequence number has seen every lower one. A push takes the same lock before its first mutation; a deadlock or serialization failure that still occurs (`40P01`, `40001`) returns `503 retryable`, and the client retries the push. `household`, `member`, `invite`, `activity`, `attachment` and `store_item_order` are pull-only.
+`since` is a non-negative integer (default 0) and `limit` is 1–500 (default 500); anything else is `400 validation`. A caller who is not a member of `household_id` gets `403 forbidden`, not an empty page. One query ordered by `sync_seq` serves all tables, so one table filling `limit` cannot move the cursor past another table's older rows. Rows also cannot commit out of `sync_seq` order within a household: `set_sync_fields()` takes a per-household advisory lock until commit, so writes to one household run one transaction at a time and a pull that sees a sequence number has seen every lower one. A push takes the same lock before its first mutation; a deadlock or serialization failure that still occurs (`40P01`, `40001`) returns `503 retryable`, and the client retries the push. `household`, `member`, `invite`, `activity`, `attachment`, `store_item_order` and `unit_conversion` are pull-only.
 
 **Push** — `POST /sync`
 ```jsonc
@@ -1576,7 +1576,10 @@ create table unit_conversion (
   factor        numeric not null,
   updated_at    timestamptz not null default now(),
   sync_seq      bigint not null default nextval('sync_seq_global'),
-  primary key (household_id, from_unit, to_unit)
+  primary key (household_id, from_unit, to_unit),
+  constraint unit_conversion_units_not_blank check (btrim(from_unit) <> '' and btrim(to_unit) <> ''),
+  constraint unit_conversion_units_differ check (from_unit <> to_unit),
+  constraint unit_conversion_factor_positive check (factor > 0 and factor <> 'NaN')
 );
 call setup_scoped('unit_conversion');
 
