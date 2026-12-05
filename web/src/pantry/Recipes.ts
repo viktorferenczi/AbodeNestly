@@ -1,22 +1,30 @@
-import type { PantryItem, UnitConversion } from '@abodenestly/contract';
+import type { ListItem, PantryItem, Recipe, RecipeIngredient, UnitConversion } from '@abodenestly/contract';
 import { nameKey } from '../lib/nameKey.ts';
 import { parseQuantity, round3 } from '../lib/quantity.ts';
-import type { HouseholdDb, RecipeIngredientRow, RecipeRow } from '../sync/db.ts';
+import type { HouseholdDb } from '../sync/db.ts';
 import { mutate, type MutateDeps } from '../sync/outbox.ts';
 import { convertedFigures, unitKey } from './Units.ts';
 
-/** One ingredient against the pantry. `shortfall` is what is still needed in the ingredient's own unit, or null when it has no amount. */
-export type IngredientMatch = { ingredient: RecipeIngredientRow; inStock: boolean; shortfall: number | null };
-export type RecipeMatch = { recipe: RecipeRow; ingredients: IngredientMatch[]; inStock: number; total: number; canMake: boolean };
+/**
+ * One ingredient against the pantry. `shortfall` is what is still needed in the ingredient's own unit, or null when it has no amount.
+ * `repeat` marks a second line of the same ingredient and unit: its amount is already part of the first line's shortfall.
+ */
+export type IngredientMatch = { ingredient: RecipeIngredient; inStock: boolean; shortfall: number | null; repeat: boolean };
+export type RecipeMatch = { recipe: Recipe; ingredients: IngredientMatch[]; inStock: number; total: number; canMake: boolean };
 
 const live = <T extends { deleted_at: string | null }>(rows: readonly T[]) => rows.filter((r) => r.deleted_at == null);
 
-/** How much of `unit` the live items named `key` hold; null when none of them is comparable (other unit, no conversion). */
-function stockOf(items: readonly PantryItem[], key: string, unit: string | null, conversions: readonly UnitConversion[]): number | null {
+/**
+ * How much of `unit` the live items named `key` hold, counting other units through the conversions; `comparable` is false when
+ * none of them could be compared. `any` is whether any live item of that name holds something.
+ */
+function stockOf(items: readonly PantryItem[], key: string, unit: string | null, conversions: readonly UnitConversion[]) {
   let total = 0;
   let comparable = false;
+  let any = false;
   for (const item of items) {
     if (nameKey(item.name) !== key) continue;
+    if (item.quantity > 0) any = true;
     if (unit == null || item.unit == null || unitKey(item.unit) === unitKey(unit)) {
       total += item.quantity;
       comparable = true;
@@ -28,37 +36,47 @@ function stockOf(items: readonly PantryItem[], key: string, unit: string | null,
       comparable = true;
     }
   }
-  return comparable ? round3(total) : null;
+  return { total: round3(total), comparable, any };
 }
 
 /**
- * PANT-12 AC1/AC2/AC6: matches a recipe's live ingredients against the local pantry quantities, so it works offline.
- * An ingredient without an amount is in stock when any live item of that name has quantity above zero. With an amount it needs at least that much,
- * counting other units through the household's conversions; a unit that cannot be compared counts as missing.
+ * PANT-12 AC1/AC2/AC6: matches a recipe's live ingredients against the local pantry quantities, so it works offline. Same rule as
+ * `GET /pantry/can-make` (`api/_lib/canMake.ts`), plus the household's unit conversions: lines of the same name and unit are added up;
+ * an ingredient without an amount needs any stock above zero; with an amount it needs at least that much; when no stock of that name can
+ * be compared (another unit, no conversion) any positive stock counts.
  */
 export function matchRecipe(
-  recipe: RecipeRow,
-  ingredients: readonly RecipeIngredientRow[],
+  recipe: Recipe,
+  ingredients: readonly RecipeIngredient[],
   items: readonly PantryItem[],
   conversions: readonly UnitConversion[] = [],
 ): RecipeMatch {
   const liveItems = live(items);
-  const lines = live(ingredients)
-    .filter((i) => i.recipe_id === recipe.id)
-    .map((ingredient): IngredientMatch => {
-      const have = stockOf(liveItems, nameKey(ingredient.name), ingredient.unit, conversions);
-      if (ingredient.quantity == null) return { ingredient, inStock: (have ?? 0) > 0, shortfall: null };
-      const missing = round3(ingredient.quantity - (have ?? 0));
-      return { ingredient, inStock: missing <= 0, shortfall: missing > 0 ? missing : 0 };
-    });
+  const mine = live(ingredients).filter((i) => i.recipe_id === recipe.id);
+  const groups = new Map<string, { needed: number | null; first: string }>();
+  for (const i of mine) {
+    const key = `${nameKey(i.name)}\u0000${unitKey(i.unit ?? '')}`;
+    const g = groups.get(key) ?? { needed: null, first: i.id };
+    if (i.quantity != null) g.needed = (g.needed ?? 0) + i.quantity;
+    groups.set(key, g);
+  }
+  const lines = mine.map((ingredient): IngredientMatch => {
+    const g = groups.get(`${nameKey(ingredient.name)}\u0000${unitKey(ingredient.unit ?? '')}`)!;
+    const have = stockOf(liveItems, nameKey(ingredient.name), ingredient.unit, conversions);
+    const repeat = g.first !== ingredient.id;
+    if (g.needed == null) return { ingredient, inStock: have.any, shortfall: null, repeat };
+    if (!have.comparable) return { ingredient, inStock: have.any, shortfall: have.any ? 0 : repeat ? 0 : g.needed, repeat };
+    const missing = round3(g.needed - have.total);
+    return { ingredient, inStock: missing <= 0, shortfall: missing > 0 ? (repeat ? 0 : missing) : 0, repeat };
+  });
   const inStock = lines.filter((l) => l.inStock).length;
   return { recipe, ingredients: lines, inStock, total: lines.length, canMake: lines.length > 0 && inStock === lines.length };
 }
 
 /** D6: live recipes by name with their match; `canMakeOnly` is the "Can make" segment. */
 export function recipeRows(
-  recipes: readonly RecipeRow[],
-  ingredients: readonly RecipeIngredientRow[],
+  recipes: readonly Recipe[],
+  ingredients: readonly RecipeIngredient[],
   items: readonly PantryItem[],
   conversions: readonly UnitConversion[],
   canMakeOnly = false,
@@ -85,7 +103,7 @@ export function parseIngredientLine(line: string): { name: string; quantity: num
   return { name: text, quantity: null, unit: null };
 }
 
-export function ingredientLine(i: Pick<RecipeIngredientRow, 'name' | 'quantity' | 'unit'>): string {
+export function ingredientLine(i: Pick<RecipeIngredient, 'name' | 'quantity' | 'unit'>): string {
   if (i.quantity == null) return i.name;
   return [String(round3(i.quantity)), i.unit, i.name].filter(Boolean).join(' ');
 }
@@ -100,8 +118,10 @@ export async function createRecipe(db: HouseholdDb, deps: Partial<MutateDeps>, h
   const name = input.name.trim();
   if (!name) return null;
   const id = (deps.uuid ?? (() => crypto.randomUUID()))();
-  const row = { id, household_id: householdId, name, instructions: input.instructions.trim() || null, deleted_at: null };
-  await mutate(db, deps).upsert('recipe', row as never);
+  const now = (deps.now ?? (() => new Date().toISOString()))();
+  // The server owns updated_at and sync_seq; the local row carries placeholders until the next pull replaces it.
+  const row: Recipe = { id, household_id: householdId, name, instructions: input.instructions.trim() || null, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
+  await mutate(db, deps).upsert('recipe', row);
   await writeIngredients(db, deps, householdId, id, [], input.lines);
   return id;
 }
@@ -110,8 +130,8 @@ export async function createRecipe(db: HouseholdDb, deps: Partial<MutateDeps>, h
 export async function updateRecipe(
   db: HouseholdDb,
   deps: Partial<MutateDeps>,
-  recipe: RecipeRow,
-  existing: readonly RecipeIngredientRow[],
+  recipe: Recipe,
+  existing: readonly RecipeIngredient[],
   input: Input,
 ): Promise<boolean> {
   const name = input.name.trim();
@@ -130,7 +150,7 @@ async function writeIngredients(
   deps: Partial<MutateDeps>,
   householdId: string,
   recipeId: string,
-  existing: readonly RecipeIngredientRow[],
+  existing: readonly RecipeIngredient[],
   lines: string,
 ): Promise<void> {
   const wanted = lines.split('\n').map(parseIngredientLine).filter((l): l is NonNullable<typeof l> => l != null);
@@ -143,8 +163,9 @@ async function writeIngredients(
   for (const e of existing) if (!keep.has(e.id)) await mutate(db, deps).remove('recipe_ingredient', e.id);
   for (const w of fresh) {
     const id = (deps.uuid ?? (() => crypto.randomUUID()))();
-    const row: RecipeIngredientRow = { id, household_id: householdId, recipe_id: recipeId, name: w.name, name_key: nameKey(w.name), quantity: w.quantity, unit: w.unit, deleted_at: null };
-    await mutate(db, deps).upsert('recipe_ingredient', row as never);
+    const now = (deps.now ?? (() => new Date().toISOString()))();
+    const row: RecipeIngredient = { id, household_id: householdId, recipe_id: recipeId, name: w.name, name_key: nameKey(w.name), quantity: w.quantity, unit: w.unit, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
+    await mutate(db, deps).upsert('recipe_ingredient', row);
   }
 }
 
@@ -160,10 +181,10 @@ export async function addMissingToList(
   const now = (deps.now ?? (() => new Date().toISOString()))();
   let n = 0;
   for (const line of input.match.ingredients) {
-    if (line.inStock) continue;
+    if (line.inStock || line.repeat) continue;
     const id = (deps.uuid ?? (() => crypto.randomUUID()))();
     const quantity = line.shortfall != null && line.shortfall > 0 ? line.shortfall : line.ingredient.quantity;
-    await mutate(db, deps).upsert('list_item', {
+    const item: ListItem = {
       id,
       household_id: input.householdId,
       list_id: input.listId,
@@ -185,7 +206,8 @@ export async function addMissingToList(
       created_at: now,
       updated_at: now,
       sync_seq: 0,
-    } as never);
+    };
+    await mutate(db, deps).upsert('list_item', item);
     n++;
   }
   return n;

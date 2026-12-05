@@ -1,10 +1,10 @@
-import type { PantryItem, UnitConversion } from '@abodenestly/contract';
+import type { PantryItem, Recipe as RecipeRow, RecipeIngredient as RecipeIngredientRow, UnitConversion } from '@abodenestly/contract';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { openHouseholdDb, type RecipeIngredientRow, type RecipeRow } from '../sync/db.ts';
+import { openHouseholdDb } from '../sync/db.ts';
 import { addMissingToList, createRecipe, ingredientLine, matchRecipe, parseIngredientLine, progressLabel, recipeRows, updateRecipe } from './Recipes.ts';
 
-const recipe = (id = 'r1', name = 'Pancakes'): RecipeRow => ({ id, household_id: 'h1', name, instructions: null, deleted_at: null });
+const recipe = (id = 'r1', name = 'Pancakes'): RecipeRow => ({ id, household_id: 'h1', name, instructions: null, deleted_at: null }) as RecipeRow;
 const ing = (id: string, name: string, quantity: number | null, unit: string | null = null, recipe_id = 'r1'): RecipeIngredientRow => ({
   id,
   household_id: 'h1',
@@ -13,7 +13,7 @@ const ing = (id: string, name: string, quantity: number | null, unit: string | n
   quantity,
   unit,
   deleted_at: null,
-});
+}) as RecipeIngredientRow;
 const item = (name: string, quantity: number, unit: string | null = null, over: Partial<PantryItem> = {}) =>
   ({ id: `p-${name}`, household_id: 'h1', name, quantity, unit, deleted_at: null, ...over }) as PantryItem;
 const KG_G: UnitConversion = { household_id: 'h1', from_unit: 'kg', to_unit: 'g', factor: 1000 };
@@ -43,9 +43,19 @@ describe('PANT-12: matching', () => {
   it('AC6: the match uses local quantities, conversions and ignores deleted rows', () => {
     const base = [ing('i1', 'Flour', 500, 'g')];
     expect(matchRecipe(recipe(), base, [item('Flour', 1, 'kg')], [KG_G]).canMake).toBe(true);
-    expect(matchRecipe(recipe(), base, [item('Flour', 1, 'kg')], []).canMake).toBe(false);
+    // Same rule as the server: stock that cannot be compared (no conversion) counts as in stock when positive.
+    expect(matchRecipe(recipe(), base, [item('Flour', 1, 'kg')], []).canMake).toBe(true);
+    expect(matchRecipe(recipe(), base, [item('Flour', 0.3, 'kg')], [KG_G]).canMake).toBe(false);
     expect(matchRecipe(recipe(), base, [item('Flour', 900, 'g', { deleted_at: 'x' })]).canMake).toBe(false);
     expect(matchRecipe(recipe(), base, [item('Flour', 300, 'g')]).ingredients[0]!.shortfall).toBe(200);
+  });
+
+  it('lines of the same ingredient and unit are added up (review: 200 g + 200 g needs 400 g)', () => {
+    const lines = [ing('i1', 'Sugar', 200, 'g'), ing('i2', 'sugar', 200, 'g')];
+    const m = matchRecipe(recipe(), lines, [item('Sugar', 250, 'g')]);
+    expect(m.canMake).toBe(false);
+    expect(m.ingredients.map((l) => [l.inStock, l.shortfall, l.repeat])).toEqual([[false, 150, false], [false, 0, true]]);
+    expect(matchRecipe(recipe(), lines, [item('Sugar', 400, 'g')]).canMake).toBe(true);
   });
 
   it('an ingredient without an amount needs any stock above zero; a recipe with no ingredients is not can-make', () => {
@@ -94,6 +104,14 @@ describe('PANT-12: writes', () => {
     await updateRecipe(db, deps(), row, existing, { name: 'Pancakes', instructions: '', lines: '2 kg flour\n3 eggs' });
     const out = (await db.outbox.toArray()).map((o) => `${o.table}:${o.op}`);
     expect(out).toEqual(['recipe_ingredient:delete', 'recipe_ingredient:upsert']);
+    await db.close();
+  });
+
+  it('Add missing adds a repeated ingredient once, with the whole shortfall', async () => {
+    const db = await openHouseholdDb('h1');
+    const m = matchRecipe(recipe(), [ing('i1', 'Sugar', 200, 'g'), ing('i2', 'Sugar', 200, 'g')], [item('Sugar', 250, 'g')]);
+    expect(await addMissingToList(db, deps(), { householdId: 'h1', listId: 'l1', userId: 'u1', match: m })).toBe(1);
+    expect((await db.list_item.toArray()).map((r) => [r.name, r.quantity])).toEqual([['Sugar', 150]]);
     await db.close();
   });
 

@@ -9,6 +9,8 @@ import type {
   NotificationPref,
   PantryItem,
   PantryMovement,
+  Recipe,
+  RecipeIngredient,
   ShoppingList,
   Store,
   SyncRejection,
@@ -18,18 +20,6 @@ import Dexie, { type Table } from 'dexie';
 
 // Minimal local rows for CORE-09 search; each module's list story appends columns with its own version bump.
 type NamedRow = { id: string; household_id: string; name: string; deleted_at: string | null };
-export type RecipeRow = NamedRow & { instructions?: string | null };
-/** PANT-12: one ingredient line of a recipe. `name_key` is server-derived; locally it is `nameKey(name)`. */
-export type RecipeIngredientRow = {
-  id: string;
-  household_id: string;
-  recipe_id: string;
-  name: string;
-  name_key?: string;
-  quantity: number | null;
-  unit: string | null;
-  deleted_at: string | null;
-};
 export type MaintTaskRow = { id: string; household_id: string; title: string; deleted_at: string | null };
 export type OutboxRow = { seq?: number; table: string; op: string; payload: unknown };
 /** SHOP-08: a mutation the server rejected. Same `seq` as the outbox row it came from, so a retry keeps its place. */
@@ -69,8 +59,8 @@ export class HouseholdDb extends Dexie {
   list_item!: Table<ListItem, string>;
   pantry_item!: Table<PantryItem, string>;
   pantry_movement!: Table<PantryMovement, string>;
-  recipe!: Table<RecipeRow, string>;
-  recipe_ingredient!: Table<RecipeIngredientRow, string>;
+  recipe!: Table<Recipe, string>;
+  recipe_ingredient!: Table<RecipeIngredient, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;
   store!: Table<Store, string>;

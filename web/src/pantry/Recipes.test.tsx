@@ -1,4 +1,4 @@
-import type { Household, PantryItem, Profile, ShoppingList } from '@abodenestly/contract';
+import type { Household, PantryItem, Profile, Recipe as RecipeRow, RecipeIngredient as RecipeIngredientRow, ShoppingList } from '@abodenestly/contract';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,14 +11,14 @@ import { AuthProvider } from '../core/auth/AuthProvider.tsx';
 import { FakeAuthClient } from '../core/auth/FakeAuthClient.ts';
 import { writeLastHousehold } from '../core/auth/lastHousehold.ts';
 import { FakeSync } from '../sync/FakeSync.ts';
-import { openHouseholdDb, type RecipeIngredientRow, type RecipeRow } from '../sync/db.ts';
+import { openHouseholdDb } from '../sync/db.ts';
 import { SyncProvider } from '../sync/SyncEngine.ts';
 import { RecipeDetail } from './RecipeDetail.tsx';
 import { Recipes } from './Recipes.tsx';
 
 const house = (over: Partial<Household> = {}) =>
   ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
-const recipe = (id: string, name: string): RecipeRow => ({ id, household_id: 'h1', name, instructions: 'Mix and fry.', deleted_at: null });
+const recipe = (id: string, name: string): RecipeRow => ({ id, household_id: 'h1', name, instructions: 'Mix and fry.', deleted_at: null }) as RecipeRow;
 const ing = (id: string, recipe_id: string, name: string, quantity: number | null, unit: string | null = null): RecipeIngredientRow => ({
   id,
   household_id: 'h1',
@@ -27,7 +27,7 @@ const ing = (id: string, recipe_id: string, name: string, quantity: number | nul
   quantity,
   unit,
   deleted_at: null,
-});
+}) as RecipeIngredientRow;
 const stock = (name: string, quantity: number, unit: string | null = null) =>
   ({ id: `p-${name}`, household_id: 'h1', name, quantity, unit, deleted_at: null }) as PantryItem;
 const list = { id: 'l1', household_id: 'h1', name: 'Groceries', store_id: null, is_template: false, archived_at: null, deleted_at: null, created_at: '2026-01-01T00:00:00Z' } as ShoppingList;
@@ -109,6 +109,21 @@ describe('PANT-12: recipe list (D6)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Can make' }));
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Recipes' })).queryByText('Pancakes')).toBeNull());
     expect(within(screen.getByRole('list', { name: 'Recipes' })).getByText('Omelette')).toBeTruthy();
+  });
+
+  it('tapping a recipe opens its detail', async () => {
+    await seed(pancakes());
+    await renderAt('/pantry/recipes');
+    fireEvent.click(await screen.findByRole('button', { name: /Pancakes/ }));
+    expect(await screen.findByRole('list', { name: 'Ingredients' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Pancakes' })).toBeTruthy();
+  });
+
+  it('pantry off: the screens are not reachable and nothing errors', async () => {
+    await seed(pancakes());
+    await renderAt('/pantry/recipes', house({ module_pantry: false }));
+    expect(await screen.findByText('home')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Recipes' })).toBeNull();
   });
 
   it('AC5: no recipes shows the empty state', async () => {
