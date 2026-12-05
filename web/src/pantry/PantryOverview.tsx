@@ -143,6 +143,9 @@ export function PantryOverview() {
           <Link to="/pantry/eat-soon" className={styles.link}>
             Eat soon
           </Link>
+          <Link to="/pantry/recipes" className={styles.link}>
+            Recipes
+          </Link>
           <Link to="/pantry/usage" className={styles.link}>
             Usage
           </Link>
