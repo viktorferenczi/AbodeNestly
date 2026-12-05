@@ -18,7 +18,7 @@ export const SERVER_OWNED: ReadonlySet<string> = new Set([
 ]);
 
 // Pull-only tables are written by API endpoints, triggers or other stories (household, member, invite,
-// activity, attachment) or have no `id` to key a mutation on (member, store_item_order).
+// activity, attachment) or have no `id` to key a mutation on (member, store_item_order, unit_conversion).
 export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   household: { scope: 'id', push: false },
   member: { scope: 'household_id', push: false },
@@ -26,6 +26,9 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   activity: { scope: 'household_id', push: false },
   attachment: { scope: 'household_id', push: false },
   store_item_order: { scope: 'household_id', push: false },
+  // Keyed by (household_id, from_unit, to_unit), no id and no deleted_at: pulled like any table, written by clients
+  // through the Supabase SDK (a settings screen, SPEC §7), never an upsert mutation.
+  unit_conversion: { scope: 'household_id', push: false },
   // Pull-only: members write it only through a `delta` mutation on pantry_item (push.ts), never an upsert.
   pantry_movement: { scope: 'household_id', push: false },
   store: { scope: 'household_id', push: true, columns: ['name', 'deleted_at'] },
