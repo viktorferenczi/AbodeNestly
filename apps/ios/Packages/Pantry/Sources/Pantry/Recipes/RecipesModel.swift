@@ -19,6 +19,7 @@ public final class RecipesModel {
     /// The shopping module is on: D7 offers Add missing to list. The app updates it when the module is toggled.
     public var shoppingOn: Bool
 
+    @ObservationIgnored private var following = false
     @ObservationIgnored private let householdId: UUID
     @ObservationIgnored private let database: HouseholdDatabase
     @ObservationIgnored private let userId: UUID?
@@ -40,7 +41,12 @@ public final class RecipesModel {
         self.now = now
     }
 
+    /// Follows the database until it closes. A second call while one is running returns at once, so the list and a recipe
+    /// pushed above it share one observation.
     public func start() async {
+        guard !following else { return }
+        following = true
+        defer { following = false }
         for await value in await database.observeRecipes(householdId: householdId) {
             source = value
             loaded = true

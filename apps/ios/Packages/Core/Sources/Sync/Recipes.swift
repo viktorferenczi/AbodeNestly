@@ -75,7 +75,7 @@ public struct RecipeIngredientInput: Sendable, Equatable {
 public struct RecipesSource: Sendable, Equatable {
     public var recipes: [RecipeRecord]
     public var ingredients: [RecipeIngredientRecord]
-    /// Live pantry items with a quantity above 0.
+    /// Live pantry items, including those with a quantity of 0 (the match ignores them).
     public var stock: [RecipeStockItem]
     public var list: RecipeTargetList?
     /// The household's unit conversions, so another unit of the same item still counts (PANT-13).
