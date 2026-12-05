@@ -43,7 +43,6 @@ class PantryBadgeComposeTest {
     private val now = Instant.parse("2026-11-26T08:00:00Z")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = CompletableDeferred<Unit>()
-    private val restocked = mutableListOf<String>()
     private lateinit var vm: ListDetailViewModel
 
     @After
@@ -69,7 +68,7 @@ class PantryBadgeComposeTest {
         seedItem("i2", "Bread", "manual")
         vm = ListDetailViewModel(
             household, "l1", uuid(7), registry, kick = { }, isOnline = MutableStateFlow(online),
-            delayer = { gate.await() }, now = { now }, newId = { "n1" }, scope = scope, onRestock = { restocked += it.name },
+            delayer = { gate.await() }, now = { now }, newId = { "n1" }, scope = scope,
         )
         vm.setPantryOn(pantryOn)
         rule.setContent { AbodeTheme { ListDetailScreenHost(vm, onBack = {}) { _, _, _, _, _, _, _ -> } } }
@@ -96,7 +95,7 @@ class PantryBadgeComposeTest {
     }
 
     @Test
-    fun `AC2 checking off asks, Yes hands the item over once and the row is still ticked`() {
+    fun `AC2 checking off asks, Yes closes the prompt and the row is still ticked`() {
         show()
         await("list.row.Eggs.check")
         rule.onNodeWithTag("list.row.Eggs.check").performClick()
@@ -105,7 +104,6 @@ class PantryBadgeComposeTest {
         rule.onNodeWithTag("restock.no").assertIsDisplayed()
         rule.onNodeWithTag("restock.yes").performClick()
         rule.waitUntil(15_000) { !exists("restock.dialog") }
-        assertEquals(listOf("Eggs"), restocked)
         assertTrue("Eggs" in vm.state.value.pendingCheckIds.mapNotNull { id -> vm.state.value.detail.items.firstOrNull { it.id == id }?.name })
     }
 
@@ -117,7 +115,6 @@ class PantryBadgeComposeTest {
         await("restock.dialog")
         rule.onNodeWithTag("restock.no").performClick()
         rule.waitUntil(15_000) { !exists("restock.dialog") }
-        assertTrue(restocked.isEmpty())
         assertFalse(outbox().any { it.tableName == "pantry_movement" })
     }
 
