@@ -18,6 +18,8 @@ struct UnitSheet: View {
         var factor: String
         var busy = false
         var failed = false
+        /// Bumped on every failed save, so VoiceOver announces a repeat failure again.
+        var failureCount = 0
         /// Messages other than "Choose two different units" wait until something was typed or Save was pressed.
         var dirty = false
 
@@ -91,6 +93,7 @@ struct UnitSheet: View {
                     Text("Could not save the conversion. Try again.")
                         .foregroundStyle(Tokens.danger)
                         .accessibilityIdentifier("unitsheet.error")
+                        .id(draft.failureCount)
                 }
             }
             .navigationTitle(editing == nil ? "New conversion" : "Edit conversion")
@@ -119,6 +122,7 @@ struct UnitSheet: View {
                                      draft.to.trimmingCharacters(in: .whitespacesAndNewlines), factor)
             draft.busy = false
             draft.failed = !saved
+            if !saved { draft.failureCount += 1 }
         }
     }
 }

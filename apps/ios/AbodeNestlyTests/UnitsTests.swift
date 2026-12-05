@@ -75,7 +75,7 @@ struct UnitsLogicTests {
         // The first row wins when two rows reach the same unit.
         let twice = Units.convertedFigures(quantity: 1, unit: "kg", rows: [conv("kg", "g", 1000), conv("g", "kg", 0.5)])
         #expect(twice == [ConvertedFigure(quantity: 1000, unit: "g")])
-        #expect(Units.figureLabel(ConvertedFigure(quantity: 1.23456, unit: "kg")) == "= 1.235 kg")
+        #expect(Units.figureLabel(ConvertedFigure(quantity: 1.23456, unit: "kg"), locale: Locale(identifier: "en_US")) == "= 1.235 kg")
     }
 }
 

@@ -73,6 +73,8 @@ struct PantryItemSheet: View {
     }
 
     let item: PantryItemRow?
+    /// The number format of the converted figures; tests pin it.
+    let locale: Locale
     let locations: [LocationRow]
     /// Every stored category, deleted ones included (an item may still name one); the picker offers the live ones.
     let categories: [CategoryRow]
@@ -94,7 +96,7 @@ struct PantryItemSheet: View {
     @State private var draft: Draft
 
     init(
-        item: PantryItemRow?, locations: [LocationRow], categories: [CategoryRow] = [], conversions: [UnitConversionRow] = [], defaultLocationId: UUID?, today: String,
+        item: PantryItemRow?, locations: [LocationRow], categories: [CategoryRow] = [], conversions: [UnitConversionRow] = [], locale: Locale = .current, defaultLocationId: UUID?, today: String,
         shoppingOn: Bool = false,
         draft: Draft? = nil, history: PantryHistoryModel? = nil, photo: ((PantryItemRow) -> AnyView)? = nil,
         onSave: @escaping (PantryItemFields) async -> Bool, onDelete: (() -> Void)? = nil, onClose: @escaping () -> Void
@@ -104,6 +106,7 @@ struct PantryItemSheet: View {
         self.locations = places
         self.categories = categories
         self.conversions = conversions
+        self.locale = locale
         self.today = today
         self.shoppingOn = shoppingOn
         _draft = State(initialValue: draft ?? Draft(item: item, defaultLocationId: defaultLocationId, today: today, places: places))
@@ -186,7 +189,7 @@ struct PantryItemSheet: View {
                     ForEach(convertedFigures, id: \.unit) { figure in
                         HStack {
                             Spacer()
-                            Text(Units.figureLabel(figure))
+                            Text(Units.figureLabel(figure, locale: locale))
                                 .foregroundStyle(Tokens.text2)
                                 .accessibilityIdentifier("itemsheet.converted")
                         }

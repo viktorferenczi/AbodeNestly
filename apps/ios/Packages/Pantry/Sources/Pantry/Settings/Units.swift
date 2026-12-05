@@ -107,7 +107,7 @@ public enum Units {
     }
 
     /// "= 1.5 kg"
-    public static func figureLabel(_ figure: ConvertedFigure) -> String {
-        "= \(figure.quantity.formatted(.number.precision(.fractionLength(0...3)))) \(figure.unit)"
+    public static func figureLabel(_ figure: ConvertedFigure, locale: Locale = .current) -> String {
+        "= \(figure.quantity.formatted(.number.locale(locale).precision(.fractionLength(0...3)))) \(figure.unit)"
     }
 }

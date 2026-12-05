@@ -19,7 +19,7 @@ private func has(_ view: InspectableView<ViewType.ClassifiedView>, _ id: String)
 @MainActor
 private func itemSheet(_ conversions: [UnitConversionRow], item: PantryItemRow, draft: PantryItemSheet.Draft) -> PantryItemSheet {
     PantryItemSheet(
-        item: item, locations: [], conversions: conversions, defaultLocationId: nil, today: today, draft: draft,
+        item: item, locations: [], conversions: conversions, locale: Locale(identifier: "en_US"), defaultLocationId: nil, today: today, draft: draft,
         onSave: { _ in true }, onClose: {}
     )
 }
@@ -96,7 +96,7 @@ struct UnitsViewTests {
         draft.unit = "kg"
         let typed = try sheet.inspect().findAll(ViewType.Text.self) { try $0.accessibilityIdentifier() == "itemsheet.converted" }
             .map { try $0.string() }
-        #expect(typed == ["= 2,000 g"] || typed == ["= 2000 g"])
+        #expect(typed == ["= 2,000 g"])
         draft.unit = "bunch"
         #expect(try sheet.inspect().findAll(ViewType.Text.self) { try $0.accessibilityIdentifier() == "itemsheet.converted" }.isEmpty)
     }
