@@ -25,7 +25,7 @@ import java.util.UUID
 
 /**
  * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
- * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings and Eat soon (D3) are saved flags with a back handler, like
+ * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings, Eat soon (D3) and Usage (D5) are saved flags with a back handler, like
  * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline. [meId] and [membersCache] name who moved the stock in D2's History.
  */
 @Composable
@@ -70,6 +70,7 @@ fun PantryTab(
     }
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var usageOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     // The selected location, saved with the instance state so it survives process death ("" is All).
     var location by rememberSaveable(householdId) { mutableStateOf("") }
     // The search text, saved the same way: the view model holds it while the process lives, this brings it back after process death.
@@ -81,10 +82,13 @@ fun PantryTab(
         } else if (eatSoonOpen) {
             BackHandler { eatSoonOpen = false }
             EatSoonScreen(pantry, onBack = { eatSoonOpen = false })
+        } else if (usageOpen) {
+            BackHandler { usageOpen = false }
+            UsageScreen(pantry, onBack = { usageOpen = false })
         } else {
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
-                onOpenEatSoon = { eatSoonOpen = true },
+                onOpenEatSoon = { eatSoonOpen = true }, onOpenUsage = { usageOpen = true },
                 storedSearch = search, onSearchChange = { search = it }, people = people, scanner = scanner, photos = photos,
             )
         }

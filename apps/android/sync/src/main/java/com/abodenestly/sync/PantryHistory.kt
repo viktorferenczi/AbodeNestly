@@ -48,3 +48,18 @@ internal fun historySource(movements: List<PantryMovementEntity>, queued: List<O
         },
         queued = queued.mapNotNull { queuedDelta(it.id, it.data, it.clientTs) } + failed.mapNotNull { queuedDelta(it.id, it.data, it.clientTs) },
     )
+
+/** One stock movement for PANT-11's Usage, pulled or still queued, whichever item it belongs to. [id] dedupes a queued change against its pulled twin. */
+data class UsageMovement(val id: String, val itemId: String, val date: Instant, val delta: Double, val reason: String)
+
+/** The household's movements for D5: pulled rows plus queued or failed `delta` changes, a pulled row replacing its queued twin by id. */
+internal fun usageMovements(movements: List<PantryMovementEntity>, queued: List<OutboxEntity>, failed: List<OutboxFailedEntity>): List<UsageMovement> {
+    val byId = LinkedHashMap<String, UsageMovement>()
+    fun waiting(id: String, itemId: String, data: String, clientTs: String) {
+        queuedDelta(id, data, clientTs)?.let { byId[id] = UsageMovement(id, itemId, it.date, it.delta, it.reason) }
+    }
+    queued.forEach { waiting(it.id, it.rowId, it.data, it.clientTs) }
+    failed.forEach { waiting(it.id, it.rowId, it.data, it.clientTs) }
+    for (m in movements) byId[m.id] = UsageMovement(m.id, m.pantryItemId, stampInstant(m.createdAt), m.delta, m.reason)
+    return byId.values.toList()
+}
