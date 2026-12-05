@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ListItem } from '@abodenestly/contract';
+import type { HouseholdDb } from '../sync/db.ts';
+import type { MutateDeps } from '../sync/outbox.ts';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../core/auth/AuthProvider.tsx';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
@@ -27,7 +29,10 @@ import styles from './ListDetail.module.css';
 
 // DESIGN C2: name, store chip, item rows with a checkbox (qty, unit, note; tap opens the item sheet), a Checked section, Clear checked and the quick add bar.
 // Sorting and the other overflow actions belong to SHOP-06/07. Share (SHOP-13) opens C8 from the overflow menu.
-export function ListDetail() {
+/** X2/PANT-15: what Yes on "Restock pantry?" does. The app shell supplies it, so shopping never imports the pantry module. */
+export type RestockHandler = (db: HouseholdDb, deps: Partial<MutateDeps>, item: ListItem) => Promise<unknown>;
+
+export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
   const { listId = '' } = useParams();
   const { status, db, household, modules } = useHousehold();
   const { session } = useAuth();
@@ -355,8 +360,7 @@ export function ListDetail() {
         <RestockPrompt
           name={restocking.name}
           onAnswer={(answer) => {
-            // X2 (PANT-15) creates the restocked movement; until it lands Yes has nothing to hand off to.
-            answerRestock(answer, restocking, () => undefined);
+            answerRestock(answer, restocking, (item) => void onRestock?.(db, deps, item).catch(() => undefined));
             setRestocking(null);
           }}
         />
