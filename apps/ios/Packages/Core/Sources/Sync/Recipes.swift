@@ -189,6 +189,12 @@ extension HouseholdDatabase {
         ingredients: [RecipeIngredientInput], newIds: [UUID] = [], now: Date = Date()
     ) throws -> UUID {
         var spare = newIds.makeIterator()
+        // One millisecond apart, so the ingredients keep the order they were written in (the list reads by `created_at`).
+        var written = 0
+        func ingredientStamp() -> String {
+            defer { written += 1 }
+            return Self.recipeStamp(now.addingTimeInterval(Double(written) / 1000 + 0.0005))
+        }
         let stamp = Self.recipeStamp(now)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -206,7 +212,7 @@ extension HouseholdDatabase {
                 now: now
             )
             for input in ingredients {
-                try upsert(table: "recipe_ingredient", row: Self.ingredientRow(id: spare.next() ?? UUID(), recipeId: id, input: input, stamp: stamp), now: now)
+                try upsert(table: "recipe_ingredient", row: Self.ingredientRow(id: spare.next() ?? UUID(), recipeId: id, input: input, stamp: ingredientStamp()), now: now)
             }
             return id
         }
@@ -221,7 +227,7 @@ extension HouseholdDatabase {
         var kept: Set<UUID> = []
         for input in ingredients {
             guard let ingredientId = input.id, let old = existing.first(where: { $0.id == ingredientId }) else {
-                try upsert(table: "recipe_ingredient", row: Self.ingredientRow(id: spare.next() ?? UUID(), recipeId: before.id, input: input, stamp: stamp), now: now)
+                try upsert(table: "recipe_ingredient", row: Self.ingredientRow(id: spare.next() ?? UUID(), recipeId: before.id, input: input, stamp: ingredientStamp()), now: now)
                 continue
             }
             kept.insert(old.id)
