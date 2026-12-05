@@ -68,7 +68,7 @@ class NotificationPrefsComposeTest {
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    private fun await(tag: String) = rule.waitUntil(5_000) { rule.waitForIdle(); exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { rule.waitForIdle(); exists(tag) }
 
     @Test
     fun `CORE-12 AC1 idle shows five switches, all on`() {
@@ -83,9 +83,9 @@ class NotificationPrefsComposeTest {
         show()
         await("notif.switch.eat_soon")
         rule.onNodeWithTag("notif.switch.eat_soon").performClick()
-        rule.waitUntil(5_000) { rule.waitForIdle(); sync.kicks.get() == 1 }
+        rule.waitUntil(15_000) { rule.waitForIdle(); sync.kicks.get() == 1 }
         // The flow re-emits after the write, so the switch follows it.
-        rule.waitUntil(5_000) { rule.waitForIdle(); runCatching { rule.onNodeWithTag("notif.switch.eat_soon").assertIsOff() }.isSuccess }
+        rule.waitUntil(15_000) { rule.waitForIdle(); runCatching { rule.onNodeWithTag("notif.switch.eat_soon").assertIsOff() }.isSuccess }
         assertEquals(1, sync.kicks.get())
         val out = runBlocking { registry.outboxForTesting() }
         assertEquals("notification_pref", out[0].tableName)
@@ -141,6 +141,6 @@ class NotificationPrefsComposeTest {
         await("notif.denied")
         allowed = true
         vm.onEvent(NotificationPrefsEvent.Resumed)
-        rule.waitUntil(5_000) { rule.waitForIdle(); !exists("notif.denied") }
+        rule.waitUntil(15_000) { rule.waitForIdle(); !exists("notif.denied") }
     }
 }

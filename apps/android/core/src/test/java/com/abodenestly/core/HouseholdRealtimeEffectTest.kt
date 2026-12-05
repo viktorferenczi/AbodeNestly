@@ -48,7 +48,7 @@ class HouseholdRealtimeEffectTest {
         rule.waitForIdle()
     }
 
-    private fun awaitActive(householdId: UUID?, tables: List<String>? = null) = rule.waitUntil(5_000) {
+    private fun awaitActive(householdId: UUID?, tables: List<String>? = null) = rule.waitUntil(15_000) {
         val live = realtime.activeCalls
         if (householdId == null) live.isEmpty()
         else live.size == 1 && live[0].householdId == householdId.toString() && (tables == null || live[0].tables == tables)

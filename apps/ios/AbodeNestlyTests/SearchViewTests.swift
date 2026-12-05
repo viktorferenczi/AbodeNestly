@@ -34,7 +34,9 @@ final class SearchClock: @unchecked Sendable {
 
     func advance(milliseconds: Int) async {
         // The model's debounce task registers its sleep asynchronously; wait for it so the time is not lost.
-        for _ in 0..<500 where lock.withLock({ waiters.isEmpty }) { await Task.yield() }
+        // Polled on the clock, not by yields: a bounded yield loop gave up before the debounce task registered its
+        // sleep on a slow CI runner, so the time was lost and the search never ran.
+        for _ in 0..<1000 where lock.withLock({ waiters.isEmpty }) { try? await Task.sleep(for: .milliseconds(10)) }
         let due = lock.withLock { () -> [CheckedContinuation<Void, Error>] in
             now += .milliseconds(milliseconds)
             let ready = waiters.filter { $0.deadline <= now }
@@ -92,7 +94,7 @@ private struct SearchHarness {
     /// Waits until the debounced query is `text` (trimmed) and its first rows arrived.
     func settle(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for _ in 0..<400 where model.debouncedQuery != trimmed || model.isSearching { await Task.yield() }
+        await waitUntil { model.debouncedQuery == trimmed && !model.isSearching }
     }
 
     var recents: [String] { RecentSearchStore(householdId: household, suiteName: suite).read() }
@@ -114,7 +116,7 @@ struct SearchViewTests {
         let first = try h.inspect().find(viewWithAccessibilityIdentifier: "search.recent").button()
         try first.tap()
         #expect(h.model.query == "milk")
-        for _ in 0..<400 where h.model.isSearching { await Task.yield() }
+        await waitUntil { !h.model.isSearching }
         #expect(h.model.state == .results)
         #expect(h.has("search.section.shopping"))
     }
@@ -169,7 +171,7 @@ struct SearchViewTests {
         #expect(!h.has("search.section.pantry"))
         // Turning pantry back on while the screen is open brings the section back.
         h.model.modules = allOn
-        for _ in 0..<400 where h.model.isSearching { await Task.yield() }
+        await waitUntil { !h.model.isSearching }
         #expect(h.model.sections.map(\.module) == [.shopping, .pantry])
     }
 

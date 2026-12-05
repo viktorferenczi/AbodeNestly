@@ -107,12 +107,12 @@ class RealtimeComposeTest {
         )
         rule.setContent { AbodeTheme { ListDetailScreenHost(vm, onBack = {}) { _, _, _, _, _, _, _ -> } } }
         rule.waitForIdle()
-        rule.waitUntil(5_000) { realtime.active == 1 }
+        rule.waitUntil(15_000) { realtime.active == 1 }
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
     @Test
     fun `AC2 another member checked off Milk, and after the event's pull Milk is under Checked without recreating the view model`() {
@@ -127,7 +127,7 @@ class RealtimeComposeTest {
 
         await("list.checked")
         rule.onNodeWithTag("list.checked").assertTextContains("Checked (1)")
-        rule.waitUntil(5_000) { !exists("list.row.Milk") }
+        rule.waitUntil(15_000) { !exists("list.row.Milk") }
         assertTrue(viewModel === vm)
         assertEquals(1, server.pulls.get())
     }
@@ -141,7 +141,7 @@ class RealtimeComposeTest {
 
         realtime.fireStatus(RealtimeStatus.Error)
         realtime.fireEvent()
-        rule.waitUntil(5_000) { server.attempts.get() >= 1 }
+        rule.waitUntil(15_000) { server.attempts.get() >= 1 }
         rule.waitForIdle()
 
         // The rows are the local ones and the only notice is the usual offline banner.

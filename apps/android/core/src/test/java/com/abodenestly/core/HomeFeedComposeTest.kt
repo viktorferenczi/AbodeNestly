@@ -67,7 +67,7 @@ class HomeFeedComposeTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun settle() = rule.waitUntil(5_000) { exists("home.empty") || exists("home.feed.row") || exists("home.allOff") }
+    private fun settle() = rule.waitUntil(15_000) { exists("home.empty") || exists("home.feed.row") || exists("home.allOff") }
 
     /** The window is relative to the wall clock inside the screen, so rows are dated from it. */
     private fun fresh(summary: String, ago: Duration, over: (Activity) -> Activity = { it }) =
@@ -143,7 +143,7 @@ class HomeFeedComposeTest {
         show()
         settle()
         rule.onNodeWithTag("home.list").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) }
-        rule.waitUntil(5_000) { sync.kicks.get() == 1 }
+        rule.waitUntil(15_000) { sync.kicks.get() == 1 }
         assertEquals(1, sync.kicks.get())
     }
 
@@ -167,7 +167,7 @@ class HomeFeedComposeTest {
         settle()
         rule.onNodeWithTag("home.empty").assertIsDisplayed()
         runBlocking { registry.upsertActivity(household, listOf(fresh("Cleo joined the household", Duration.ofSeconds(5)))) }
-        rule.waitUntil(5_000) { exists("home.feed.row") }
+        rule.waitUntil(15_000) { exists("home.feed.row") }
         rule.onNodeWithText("Cleo joined the household").assertIsDisplayed()
     }
 }

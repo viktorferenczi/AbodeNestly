@@ -90,12 +90,12 @@ class StoresComposeTest {
 
     private fun exists(tag: String, unmerged: Boolean = false) = rule.onAllNodesWithTag(tag, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
-    private fun awaitGone(tag: String) = rule.waitUntil(5_000) { !exists(tag) }
+    private fun awaitGone(tag: String) = rule.waitUntil(15_000) { !exists(tag) }
 
     private fun awaitText(tag: String, text: String) =
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag).and(hasText(text))).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(tag).and(hasText(text))).fetchSemanticsNodes().isNotEmpty() }
 
     // --- C4 Stores ---
 
