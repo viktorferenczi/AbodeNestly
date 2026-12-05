@@ -1,3 +1,4 @@
+import Contract
 import Foundation
 import Testing
 @testable import Shopping
@@ -44,7 +45,7 @@ struct RestockTests {
     func yes() async throws {
         let (h, pantry) = try await harness(quantity: 2)
         h.model.check(try #require(h.model.unchecked.first))
-        await h.model.answerRestock(yes: true)
+        await h.model.answerRestock(yes: true).value
         let out = try await restocked(h)
         #expect(out.count == 1 && out[0].rowId == pantry.uuidString.lowercased())
         #expect(out[0].data.contains("\"restocked\"") && out[0].data.contains("2"))
@@ -56,7 +57,7 @@ struct RestockTests {
     func emptyAndOffline() async throws {
         let (h, pantry) = try await harness(quantity: nil)
         h.model.check(try #require(h.model.unchecked.first))
-        await h.model.answerRestock(yes: true)
+        await h.model.answerRestock(yes: true).value
         #expect(try await h.db.pantryQuantityForTesting(id: pantry) == 4)
         #expect(try await restocked(h).count == 1)
     }
@@ -65,7 +66,7 @@ struct RestockTests {
     func no() async throws {
         let (h, pantry) = try await harness(quantity: 2)
         h.model.check(try #require(h.model.unchecked.first))
-        await h.model.answerRestock(yes: false)
+        h.model.answerRestock(yes: false)
         #expect(try await restocked(h).isEmpty)
         #expect(try await h.db.pantryQuantityForTesting(id: pantry) == 3)
     }
@@ -74,7 +75,7 @@ struct RestockTests {
     func deletedItem() async throws {
         let (h, _) = try await harness(quantity: 2, deleted: true)
         h.model.check(try #require(h.model.unchecked.first))
-        await h.model.answerRestock(yes: true)
+        await h.model.answerRestock(yes: true).value
         #expect(try await restocked(h).isEmpty)
     }
 }

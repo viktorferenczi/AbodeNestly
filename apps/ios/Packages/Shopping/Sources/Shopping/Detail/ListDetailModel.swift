@@ -374,11 +374,15 @@ public final class ListDetailModel {
     /// SHOP-16 / PANT-15: Yes queues one `restocked` movement of the list quantity (1 when empty) against the line's pantry
     /// item, applied to the local quantity at once, then kicks sync. No only closes the prompt and writes nothing.
     /// The check-off is not affected either way.
-    public func answerRestock(yes: Bool) async {
-        guard let item = restockPrompt else { return }
+    /// Closing the prompt is immediate; the returned task is the queued write, which callers may await (tests do).
+    @discardableResult
+    public func answerRestock(yes: Bool) -> Task<Void, Never> {
+        guard let item = restockPrompt else { return Task {} }
         restockPrompt = nil
-        guard yes, let pantryItemId = item.pantryItemId else { return }
-        if (try? await database.restock(pantryItemId: pantryItemId, quantity: item.quantity)) == true { await kick() }
+        guard yes, let pantryItemId = item.pantryItemId else { return Task {} }
+        return Task { [database, kick] in
+            if (try? await database.restock(pantryItemId: pantryItemId, quantity: item.quantity)) == true { await kick() }
+        }
     }
 
     /// The "from pantry" chip text of a row, or `nil`.
@@ -451,7 +455,7 @@ public final class ListDetailModel {
             self.pendingActions.removeAll { $0.id == action.id }
             self.writing.remove(action.id)
             // The kick waits on the network, so it runs after the toast and the pending state are gone.
-            if wrote { await self.kick() }
+            if wrote { await kick() }
         }
     }
 

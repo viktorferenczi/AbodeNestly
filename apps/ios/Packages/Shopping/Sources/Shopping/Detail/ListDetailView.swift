@@ -70,11 +70,11 @@ public struct ListDetailView: View {
         }
         // SHOP-16: dismissing the dialog without a choice counts as No.
         .confirmationDialog(
-            "Restock pantry?", isPresented: Binding(get: { model.restockPrompt != nil }, set: { if !$0 { Task { await model.answerRestock(yes: false) } } }),
+            "Restock pantry?", isPresented: Binding(get: { model.restockPrompt != nil }, set: { if !$0 { model.answerRestock(yes: false) } }),
             titleVisibility: .visible
         ) {
-            Button("Yes") { Task { await model.answerRestock(yes: true) } }
-            Button("No", role: .cancel) { Task { await model.answerRestock(yes: false) } }
+            Button("Yes") { model.answerRestock(yes: true) }
+            Button("No", role: .cancel) { model.answerRestock(yes: false) }
         }
         .sheet(item: $model.editing) { state in
             ItemSheetView(

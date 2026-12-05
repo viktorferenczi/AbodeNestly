@@ -62,7 +62,7 @@ struct PantryBadgeTests {
     func no() async throws {
         let h = try await harness()
         h.model.check(try item(h, "Eggs"))
-        await h.model.answerRestock(yes: false)
+        h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
         let out = try await h.db.outboxForTesting()
         #expect(!out.contains { $0.table == "pantry_movement" })
@@ -73,9 +73,9 @@ struct PantryBadgeTests {
         let h = try await harness()
         h.model.check(try item(h, "Eggs"))
         // The view maps a dismissed dialog to `answerRestock(yes: false)`.
-        await h.model.answerRestock(yes: false)
+        h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
-        await h.model.answerRestock(yes: false)
+        h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
     }
 
@@ -87,7 +87,7 @@ struct PantryBadgeTests {
         h.model.pantryOn = true
         await h.settle { h.model.unchecked.count == 1 }
         h.model.check(try #require(h.model.unchecked.first))
-        await h.model.answerRestock(yes: false)
+        h.model.answerRestock(yes: false)
         await h.settle { h.model.checked.count == 1 }
         let out = try await h.db.outboxForTesting()
         #expect(out.filter { $0.table == "list_item" }.count >= 1)
