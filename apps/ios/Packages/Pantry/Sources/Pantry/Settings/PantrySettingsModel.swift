@@ -13,6 +13,8 @@ public final class PantrySettingsModel {
     public private(set) var stored: [LocationRow] = []
     /// Every stored category, soft-deleted ones included (D2 keeps naming a category that was deleted elsewhere).
     public private(set) var storedCategories: [CategoryRow] = []
+    /// PANT-13: the household's unit conversions (read-only locally; a save is a direct write, see `saveConversion`).
+    public private(set) var storedConversions: [UnitConversionRow] = []
     /// `false` until the first read of both locations and categories (or until either stream has ended), so neither the
     /// empty state flashes nor D2 sees an empty category list and shows a live category as "(deleted)".
     public var loaded: Bool { locationsLoaded && categoriesLoaded }
@@ -26,6 +28,9 @@ public final class PantrySettingsModel {
     @ObservationIgnored private let kick: @Sendable () async -> Void
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
+    /// Writes one conversion straight to the server (SPEC §7: `unit_conversion` has no `id`, so `/sync` cannot carry it).
+    /// The app supplies it; `nil` (tests, previews) makes every conversion save fail.
+    @ObservationIgnored private let writeConversion: (@Sendable (String, String, Double) async -> Bool)?
     /// A write is running: a second tap on Save does nothing.
     @ObservationIgnored private var busy = false
     /// The one stream follower, shared by every `start()` caller (the overview and D4 are both on screen while D4 is pushed).
@@ -36,8 +41,10 @@ public final class PantrySettingsModel {
 
     public init(
         householdId: UUID, database: HouseholdDatabase, kick: @escaping @Sendable () async -> Void,
-        now: @escaping @MainActor () -> Date = { Date() }, makeId: @escaping @MainActor () -> UUID = { UUID() }
+        now: @escaping @MainActor () -> Date = { Date() }, makeId: @escaping @MainActor () -> UUID = { UUID() },
+        writeConversion: (@Sendable (String, String, Double) async -> Bool)? = nil
     ) {
+        self.writeConversion = writeConversion
         self.householdId = householdId
         self.database = database
         self.kick = kick
@@ -55,6 +62,12 @@ public final class PantrySettingsModel {
 
     /// DESIGN D4 `defaults-only` for categories: exactly the ten seeded ones.
     public var categoriesDefaultsOnly: Bool { Categories.isDefaultsOnly(storedCategories) }
+
+    /// Conversions by from-unit then to-unit (D4's list).
+    public var conversionRows: [UnitConversionRow] { Units.rows(storedConversions) }
+
+    /// DESIGN D4 `defaults-only` for conversions: none added yet.
+    public var conversionsDefaultsOnly: Bool { Units.isDefaultsOnly(storedConversions) }
 
     /// Follows the local rows until the last caller goes away or the household's database closes. Callers share one
     /// observation: a second `start()` joins it instead of opening another, and the observation stops only when every
@@ -79,6 +92,7 @@ public final class PantrySettingsModel {
 
     private func observe(generation: Int) async {
         async let followingCategories: Void = observeCategories()
+        async let followingConversions: Void = observeConversions()
         for await rows in await database.observeLocations(householdId: householdId) {
             stored = rows
             locationsLoaded = true
@@ -86,6 +100,7 @@ public final class PantrySettingsModel {
         // A stream that ended at once (database not open): nothing cached to show.
         locationsLoaded = true
         await followingCategories
+        await followingConversions
         guard generation == observationsStarted else { return }
         observation = nil
         let ending = waiters.values
@@ -99,6 +114,10 @@ public final class PantrySettingsModel {
             categoriesLoaded = true
         }
         categoriesLoaded = true
+    }
+
+    private func observeConversions() async {
+        for await rows in await database.observeUnitConversions(householdId: householdId) { storedConversions = rows }
     }
 
     /// Saves a new location and returns its id, or `nil` when the name is not valid, a write is already running or
@@ -201,6 +220,35 @@ public final class PantrySettingsModel {
             return false
         }
         await kick()
+        return true
+    }
+
+    // MARK: Unit conversions (PANT-13)
+
+    /// Writes one conversion to the server and, once that succeeds, to the local table so the list updates at once. The
+    /// units are trimmed. `false` (nothing written locally) when the input is not valid, a write is already running, the
+    /// app gave no writer, or the server did not accept it, which includes being offline.
+    public func saveConversion(from: String, to: String, factor: Double) async -> Bool {
+        let fromUnit = from.trimmingCharacters(in: .whitespacesAndNewlines)
+        let toUnit = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, let writeConversion, factor.isFinite, factor > 0,
+            Units.validate(from: fromUnit, to: toUnit, factor: .value(factor)) == nil
+        else { return false }
+        busy = true
+        defer { busy = false }
+        guard await writeConversion(fromUnit, toUnit, factor) else {
+            writeFailed = true
+            return false
+        }
+        do {
+            try await database.putUnitConversion(
+                householdId: householdId, UnitConversionRow(fromUnit: fromUnit, toUnit: toUnit, factor: factor)
+            )
+            writeFailed = false
+        } catch {
+            // The server has it; the next pull brings the row.
+            writeFailed = true
+        }
         return true
     }
 

@@ -176,6 +176,8 @@ class AttachmentPickerComposeTest {
     fun `CORE-11 a file the API would reject is refused without a request`() {
         nextPhoto = PickedFile(JPEG, "a.gif", "image/gif")
         show()
+        // The control loads its items first; a tap before that is lost, so wait for idle.
+        until { exists("attachments.idle") }
         rule.onNodeWithTag("attachments.photo").performClick()
         until { exists("attachments.error") }
         rule.onNodeWithTag("attachments.error").assert(hasText(AttachmentPicker.REJECTED))

@@ -529,8 +529,16 @@ private struct PantryScreen: View {
         self.householdId = householdId
         self.userId = userId
         let sync = environment.sync
+        let auth = environment.auth
         let settings = PantrySettingsModel(
-            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+            householdId: householdId, database: environment.database, kick: { await sync.kick() },
+            // PANT-13: a conversion is a direct write (the table has no id, so /sync cannot carry it).
+            writeConversion: { from, to, factor in
+                if case .success = await auth.upsertUnitConversion(householdId: householdId, fromUnit: from, toUnit: to, factor: factor) {
+                    return true
+                }
+                return false
+            }
         )
         _model = State(initialValue: settings)
         _usage = State(initialValue: PantryUsageModel(householdId: householdId, database: environment.database))

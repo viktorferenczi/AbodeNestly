@@ -6,7 +6,7 @@ import UI
 /// caption; the ten seeded categories and their own caption), `custom`, offline (a note; the screen works the same).
 /// "+" opens the new-location sheet, a row tap opens it to rename. There is no location delete: items reference
 /// locations (PANT-02). The Categories section's "+" and a category row tap open `CategorySheet`, which can also
-/// delete; it closes when a pull deletes the category being edited. Conversions arrive with PANT-13.
+/// delete; it closes when a pull deletes the category being edited. Unit conversions (PANT-13) follow: a row tap or "+" opens `UnitSheet`; there is no delete.
 public struct PantrySettingsView: View {
     private enum SheetMode: Identifiable {
         case new
@@ -32,10 +32,23 @@ public struct PantrySettingsView: View {
         }
     }
 
+    private enum UnitSheetMode: Identifiable {
+        case new
+        case edit(UnitConversionRow)
+
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .edit(let row): "\(row.fromUnit)\u{0}\(row.toUnit)"
+            }
+        }
+    }
+
     @Bindable private var model: PantrySettingsModel
     private let isOnline: Bool
     @State private var sheet: SheetMode?
     @State private var categorySheet: CategorySheetMode?
+    @State private var unitSheet: UnitSheetMode?
 
     public init(model: PantrySettingsModel, isOnline: Bool) {
         self.model = model
@@ -121,6 +134,7 @@ public struct PantrySettingsView: View {
                 }
             }
             categories
+            conversions
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -149,6 +163,26 @@ public struct PantrySettingsView: View {
                     },
                     onClose: { categorySheet = nil }
                 )
+            }
+        }
+        .sheet(item: $unitSheet) { mode in
+            switch mode {
+            case .new:
+                UnitSheet(isOnline: isOnline) { from, to, factor in
+                    guard await model.saveConversion(from: from, to: to, factor: factor) else { return false }
+                    unitSheet = nil
+                    return true
+                } onClose: {
+                    unitSheet = nil
+                }
+            case .edit(let row):
+                UnitSheet(editing: row, isOnline: isOnline) { from, to, factor in
+                    guard await model.saveConversion(from: from, to: to, factor: factor) else { return false }
+                    unitSheet = nil
+                    return true
+                } onClose: {
+                    unitSheet = nil
+                }
             }
         }
         // The category was deleted elsewhere (a pull) while its sheet was open: drop the sheet so Save cannot patch a dead row.
@@ -191,6 +225,38 @@ public struct PantrySettingsView: View {
             if model.categoriesDefaultsOnly {
                 Text(Categories.defaultsCaption)
                     .accessibilityIdentifier("pantrysettings.categoriesCaption")
+            }
+        }
+    }
+
+    private var conversions: some View {
+        Section {
+            ForEach(model.conversionRows, id: \.self) { row in
+                Button { unitSheet = .edit(row) } label: {
+                    HStack {
+                        Text(Units.label(row)).foregroundStyle(Tokens.text)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("pantrysettings.conversion")
+            }
+        } header: {
+            HStack {
+                Text("Unit conversions")
+                Spacer()
+                Button { unitSheet = .new } label: {
+                    Image(systemName: "plus")
+                        .frame(minWidth: Tokens.minTouchTarget, minHeight: Tokens.minTouchTarget)
+                }
+                .accessibilityLabel("Add conversion")
+                .accessibilityIdentifier("pantrysettings.addConversion")
+            }
+        } footer: {
+            if model.conversionsDefaultsOnly {
+                Text(Units.defaultsCaption)
+                    .accessibilityIdentifier("pantrysettings.conversionsCaption")
             }
         }
     }

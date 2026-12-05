@@ -199,6 +199,31 @@ public final class SupabaseAuthService: AuthService {
 
     public func attachmentURL(path: String) async -> URL? { await avatarURL(path: path) }
 
+    public func upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double) async -> Result<Void, AuthError> {
+        struct Body: Encodable {
+            let household_id: String
+            let from_unit: String
+            let to_unit: String
+            let factor: Double
+        }
+        do {
+            var components = URLComponents(
+                url: supabaseURL.appendingPathComponent("rest/v1/unit_conversion"), resolvingAgainstBaseURL: false
+            )!
+            components.queryItems = [URLQueryItem(name: "on_conflict", value: "household_id,from_unit,to_unit")]
+            let body = Body(household_id: householdId.uuidString.lowercased(), from_unit: fromUnit, to_unit: toUnit, factor: factor)
+            _ = try await send(
+                url: components.url!, method: "POST", body: try JSONEncoder().encode(body),
+                headers: [
+                    "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal",
+                ]
+            )
+            return .success(())
+        } catch {
+            return .failure(Self.map(error))
+        }
+    }
+
     public func deleteAttachment(id: UUID, deletedAt: Date) async -> Result<Void, AuthError> {
         do {
             var components = URLComponents(
