@@ -1588,14 +1588,17 @@ create table recipe (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint recipe_name_not_blank check (btrim(name) <> ''),
+  constraint recipe_id_household_uk unique (id, household_id)  -- target of recipe_ingredient's same-household FK
 );
 call setup_scoped('recipe');
+create index recipe_name_idx on recipe (household_id, name) where deleted_at is null;
 
 create table recipe_ingredient (
   id            uuid primary key default gen_random_uuid(),
   household_id  uuid not null references household(id) on delete cascade,
-  recipe_id     uuid not null references recipe(id) on delete cascade,
+  recipe_id     uuid not null,
   name          text not null,
   name_key      text generated always as (name_key(name)) stored,
   quantity      numeric,
@@ -1603,9 +1606,14 @@ create table recipe_ingredient (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint recipe_ingredient_name_not_blank check (btrim(name) <> ''),
+  constraint recipe_ingredient_quantity_positive check (quantity is null or quantity > 0),
+  constraint recipe_ingredient_recipe_fk foreign key (recipe_id, household_id)
+    references recipe(id, household_id) on delete cascade
 );
 call setup_scoped('recipe_ingredient');
+create index recipe_ingredient_recipe_idx on recipe_ingredient (recipe_id) where deleted_at is null;
 
 -- Cross-module: pantry low stock -> shopping list (only if shopping module on)
 create or replace function pantry_low_stock_to_list() returns trigger
@@ -1824,7 +1832,7 @@ language plpgsql security definer set search_path = public as $$
 declare t text;
 begin
   foreach t in array array['list_item','shopping_list','pantry_item','maint_log','maint_task','asset',
-                           'item_price','store','location','category','recipe','contractor','house','attachment']
+                           'item_price','store','location','category','recipe_ingredient','recipe','contractor','house','attachment']
   loop
     continue when to_regclass(t) is null;  -- tables added by later stories are purged once they exist
     execute format('delete from %I where deleted_at < now() - interval ''30 days''', t);

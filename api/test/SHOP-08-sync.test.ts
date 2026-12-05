@@ -91,9 +91,9 @@ describe('pushMutations', () => {
       [id(1), 'validation'],
       [id(2), 'validation'],
     ]);
-    // recipe is in the contract but not registered yet, so a delta on it is an unknown table.
-    const recipe = { ...upsert(3, 'recipe'), op: 'delta' } as Mutation;
-    expect((await pushMutations(c, HID, [recipe])).rejected[0]!.reason).toBe('unknown_table');
+    // contractor is in the contract but not registered yet, so a delta on it is an unknown table.
+    const contractor = { ...upsert(3, 'contractor'), op: 'delta' } as Mutation;
+    expect((await pushMutations(c, HID, [contractor])).rejected[0]!.reason).toBe('unknown_table');
     expect(c.calls.some((q) => q.text.startsWith('rollback to savepoint'))).toBe(true);
   });
 
@@ -210,7 +210,7 @@ describe('buildUpsert deleted_at', () => {
 describe('pullChanges', () => {
   it('builds one ordered union over the allow-listed tables', () => {
     const sql = buildPullSql();
-    expect(sql.match(/union all/g)).toHaveLength(13);
+    expect(sql.match(/union all/g)).toHaveLength(15);
     expect(sql).toContain('from household r where r.id = $1');
     expect(sql).toContain('from list_item r where r.household_id = $1');
     expect(sql.trimEnd().endsWith('order by seq limit $3')).toBe(true);
