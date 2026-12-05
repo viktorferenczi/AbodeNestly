@@ -2,7 +2,7 @@
 -- isolation, the generated name_key and the same-household FK from an ingredient to its recipe.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(24);
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'a1@example.com', 'authenticated', 'authenticated'),
@@ -84,6 +84,9 @@ select throws_ok($$insert into public.recipe_ingredient (household_id, recipe_id
 select throws_ok($$insert into public.recipe_ingredient (household_id, recipe_id, name, quantity)
   values (current_setting('test.home')::uuid, current_setting('test.pasta')::uuid, 'Negative', -1)$$,
   '23514', null, 'PANT-12: a negative quantity is rejected');
+select throws_ok($$insert into public.recipe_ingredient (household_id, recipe_id, name, quantity)
+  values (current_setting('test.home')::uuid, current_setting('test.pasta')::uuid, 'Not a number', 'NaN')$$,
+  '23514', null, 'PANT-12: a NaN quantity is rejected');
 
 -- Edits and soft deletes are member writes; sync_seq moves forward on update
 select set_config('test.seq', (select sync_seq::text from public.recipe where id = current_setting('test.pasta')::uuid), true);

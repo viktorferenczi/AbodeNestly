@@ -4,7 +4,8 @@
 --
 -- Additions to the baseline DDL:
 --  * name must not be blank on both tables;
---  * an ingredient quantity is null (no amount stated, "salt") or greater than zero;
+--  * an ingredient quantity is null (no amount stated, "salt") or greater than zero and a real number (numeric
+--    accepts 'NaN', which compares greater than zero);
 --  * (id, household_id) is unique on recipe, so recipe_ingredient can use a same-household composite FK. RLS only
 --    checks the caller's membership of the row's household, so a plain recipe_id FK would let a member attach an
 --    ingredient to another household's recipe. The ingredient keeps `on delete cascade` for a hard delete (a
@@ -43,7 +44,7 @@ create table recipe_ingredient (
   deleted_at    timestamptz,
   sync_seq      bigint not null default nextval('sync_seq_global'),
   constraint recipe_ingredient_name_not_blank check (btrim(name) <> ''),
-  constraint recipe_ingredient_quantity_positive check (quantity is null or quantity > 0),
+  constraint recipe_ingredient_quantity_positive check (quantity is null or (quantity > 0 and quantity <> 'NaN')),
   constraint recipe_ingredient_recipe_fk foreign key (recipe_id, household_id)
     references recipe(id, household_id) on delete cascade
 );

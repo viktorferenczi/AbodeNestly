@@ -774,7 +774,7 @@ create table recipe_ingredient (
   deleted_at    timestamptz,
   sync_seq      bigint not null default nextval('sync_seq_global'),
   constraint recipe_ingredient_name_not_blank check (btrim(name) <> ''),
-  constraint recipe_ingredient_quantity_positive check (quantity is null or quantity > 0),
+  constraint recipe_ingredient_quantity_positive check (quantity is null or (quantity > 0 and quantity <> 'NaN')),
   constraint recipe_ingredient_recipe_fk foreign key (recipe_id, household_id)
     references recipe(id, household_id) on delete cascade
 );
