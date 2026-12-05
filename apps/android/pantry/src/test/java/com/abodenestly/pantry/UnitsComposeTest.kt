@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.abodenestly.core.api.ApiFailure
 import com.abodenestly.core.api.ApiResult
@@ -168,9 +169,9 @@ class UnitsComposeTest {
         openSettings()
         await("pantrysettings.unit.kg.g")
         scrollListToKey("unit.kg\u0000g")
-        rule.onNodeWithTag("pantrysettings.unit.kg.g", useUnmergedTree = true).assertTextEquals("1 kg = 1000 g")
+        rule.onNodeWithTag("pantrysettings.unit.kg.g").assertTextEquals("1 kg = 1000 g")
         scrollListToKey("unit.oz\u0000g")
-        rule.onNodeWithTag("pantrysettings.unit.oz.g", useUnmergedTree = true).assertTextEquals("1 oz = 28.35 g")
+        rule.onNodeWithTag("pantrysettings.unit.oz.g").assertTextEquals("1 oz = 28.35 g")
         assertEquals(false, exists("pantrysettings.unitsCaption"))
     }
 
@@ -204,7 +205,7 @@ class UnitsComposeTest {
         rule.onNodeWithTag("unitsheet.save").assertIsNotEnabled()
         rule.onNodeWithTag("unitsheet.to").performTextInput("x")
         awaitGone("unitsheet.problem")
-        rule.onNodeWithTag("unitsheet.factor").performTextInput("0")
+        rule.onNodeWithTag("unitsheet.factor").performTextReplacement("0")
         await("unitsheet.problem")
         rule.onNodeWithTag("unitsheet.problem").assertTextEquals("Enter a number above 0")
         rule.onNodeWithTag("unitsheet.save").assertIsNotEnabled()
@@ -262,7 +263,7 @@ class UnitsComposeTest {
         rule.onNodeWithTag("pantry.item.p1").performClick()
         await("itemsheet")
         await("itemsheet.converted.kg")
-        rule.onNodeWithTag("itemsheet.quantity").assertTextEquals("500 g")
+        rule.onNodeWithTag("itemsheet.quantity", useUnmergedTree = true).assertTextEquals("500 g")
         rule.onNodeWithTag("itemsheet.converted.kg").assertTextEquals("= 0.5 kg")
     }
 }
