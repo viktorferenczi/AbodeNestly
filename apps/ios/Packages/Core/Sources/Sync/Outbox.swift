@@ -231,6 +231,28 @@ extension HouseholdDatabase {
         }
     }
 
+    /// PANT-15: the delta of a restock is the list quantity, or 1 when it has none (web `restockDelta`).
+    public static func restockDelta(_ quantity: Double?) -> Double {
+        if let quantity, quantity > 0 { return quantity }
+        return 1
+    }
+
+    /// PANT-15: Yes on "Restock pantry?". Queues one `restocked` delta against the live pantry item the list line came from
+    /// and moves the local quantity in the same write, offline too. `false` (and nothing written) when there is no live item.
+    @discardableResult
+    public func restock(pantryItemId: UUID, quantity: Double?, now: Date = Date()) throws -> Bool {
+        let pool = try requirePool()
+        guard handle?.householdId != nil else { throw HouseholdDatabaseError.notOpen }
+        let rowId = pantryItemId.uuidString.lowercased()
+        let delta = Self.restockDelta(quantity)
+        return try pool.write { db in
+            let live = try Int.fetchOne(db, sql: "SELECT 1 FROM pantry_item WHERE id = ? AND deleted_at IS NULL", arguments: [rowId]) != nil
+            guard live else { return false }
+            try Self.applyDelta(db, rowId: rowId, delta: delta, reason: "restocked", now: now)
+            return true
+        }
+    }
+
     /// The body of `delta`, for a caller that has its own `pool.write` (a read that decides the delta, or a delete).
     static func applyDelta(_ db: Database, rowId: String, delta: Double, reason: String, now: Date) throws {
         let delta = round3(delta)
