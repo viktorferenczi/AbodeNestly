@@ -50,4 +50,7 @@ public protocol AuthService: Sendable {
     func attachmentURL(path: String) async -> URL?
     /// PANT-10: soft-deletes an attachment (a direct write: `attachment` is pull-only in sync). Zero matched rows is a failure.
     func deleteAttachment(id: UUID, deletedAt: Date) async -> Result<Void, AuthError>
+    /// PANT-13: stores one unit conversion (a direct write: `unit_conversion` has no `id`, so `/sync` cannot carry it).
+    /// An existing pair gets the new factor.
+    func upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double) async -> Result<Void, AuthError>
 }
