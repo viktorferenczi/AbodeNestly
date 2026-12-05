@@ -226,4 +226,45 @@ class SyncMigrationTest {
         registry.createCategory(household, "Leftovers", 3)
         assertEquals(1, registry.outboxForTesting().count { it.tableName == "category" })
     }
+
+    @Test
+    fun `PANT-13 10 to 11 adds unit_conversion, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-10 file, built from the committed schema export.
+        val v10 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/10.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v10["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO category (id, household_id, name, default_shelf_days) VALUES ('c1', '$household', 'Dairy', 7)")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 10")
+        }
+
+        registry.open(household) // Room runs MIGRATION_10_11 and validates the table against the v11 entity.
+        assertEquals(listOf(CategoryRecord("c1", "Dairy", 7, false)), registry.categoryRows(household).first())
+        assertEquals(0L, registry.readCursor())
+        assertEquals(emptyList<UnitConversionRecord>(), registry.unitConversionRows(household).first())
+        // A pulled conversion has no id and the server sends the number as text; the same pair replaces it.
+        fun page(cursor: Long, factor: kotlinx.serialization.json.JsonPrimitive) = SyncPullPage(cursor = cursor, changes = mapOf("unit_conversion" to listOf(kotlinx.serialization.json.buildJsonObject {
+            put("household_id", JsonPrimitive(household.toString()))
+            put("from_unit", JsonPrimitive("kg"))
+            put("to_unit", JsonPrimitive("g"))
+            put("factor", factor)
+            put("sync_seq", JsonPrimitive(3))
+        })))
+        registry.applyPull(household, page(3, JsonPrimitive("1000")))
+        assertEquals(listOf(UnitConversionRecord("kg", "g", 1000.0)), registry.unitConversionRows(household).first())
+        registry.applyPull(household, page(4, JsonPrimitive(999.5)))
+        assertEquals(listOf(UnitConversionRecord("kg", "g", 999.5)), registry.unitConversionRows(household).first())
+        assertEquals(4L, registry.readCursor())
+        // A local save stores the row without queueing anything.
+        registry.putUnitConversion(household, UnitConversionRecord("lb", "kg", 0.45))
+        assertEquals(2, registry.unitConversionRows(household).first().size)
+        assertEquals(0, registry.outboxForTesting().size)
+    }
 }

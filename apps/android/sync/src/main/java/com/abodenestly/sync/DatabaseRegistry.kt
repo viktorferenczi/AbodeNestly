@@ -509,6 +509,25 @@ open class DatabaseRegistry(
     }
 
     /**
+     * The household's unit conversions (PANT-13), re-emitted when one changes. Follows the open database like [locationRows];
+     * nothing is emitted while [id] is not the open household.
+     */
+    fun unitConversionRows(id: UUID): Flow<List<UnitConversionRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        // The database may close under the collector during a switch.
+        else db.search().unitConversions(id.toString()).map { rows -> rows.map { UnitConversionRecord(it.fromUnit, it.toUnit, it.factor) } }.catch { }
+    }
+
+    /**
+     * Stores a conversion the server has just accepted, so the screen updates at once (PANT-13). Nothing is queued: the table has no
+     * `id`, so `/sync` cannot carry it, and the next pull brings the server's copy. Throws [DatabaseNotOpenException] for another household.
+     */
+    suspend fun putUnitConversion(householdId: UUID, row: UnitConversionRecord) = withOpenFor(householdId) { db ->
+        db.search().upsertUnitConversion(UnitConversionEntity(householdId.toString(), row.fromUnit, row.toUnit, row.factor))
+    }
+
+    /**
      * The household's live pantry items (PANT-02), re-emitted when one changes. Follows the open database like
      * [locationRows]; nothing is emitted while [id] is not the open household.
      */
@@ -616,7 +635,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 

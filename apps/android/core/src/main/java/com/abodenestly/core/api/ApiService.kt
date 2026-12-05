@@ -117,6 +117,12 @@ interface ApiService {
     /** PANT-10: soft-deletes an attachment with a direct write (`attachment` is pull-only in sync). Zero matched rows is a failure. */
     suspend fun deleteAttachment(id: UUID): ApiResult<Unit>
 
+    /**
+     * PANT-13: stores one unit conversion with a direct write (`unit_conversion` has no `id`, so `/sync` cannot carry it). A pair that
+     * exists gets the new [factor]. Never throws: offline or any other failure is an [ApiResult.Failure].
+     */
+    suspend fun upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double): ApiResult<Unit>
+
     /** `GET /products/{barcode}` (SHOP-10). Never throws: a missing network is [ProductLookupResult.Offline]. */
     suspend fun product(barcode: String): ProductLookupResult
 

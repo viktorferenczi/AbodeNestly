@@ -126,7 +126,8 @@ fun PantryOverviewScreen(
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
         val photo: (@Composable (PantryItemRecord) -> Unit)? =
             if (photos != null) ({ item -> PantryItemPhoto(viewModel, item, photos) }) else null
-        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories, photo)
+        val pantry by viewModel.state.collectAsState()
+        PantryItemSheet(sheet, places, today, onSave, onDelete, onClose, shopping, history, categories, photo, pantry.unitConversions)
     }
 }
 

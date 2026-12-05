@@ -125,6 +125,19 @@ class HttpApiService(
         if (deleted) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
     }
 
+    override suspend fun upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double): ApiResult<Unit> = guarded {
+        val body = buildJsonObject {
+            put("household_id", householdId.toString())
+            put("from_unit", fromUnit)
+            put("to_unit", toUnit)
+            put("factor", factor)
+        }.toString()
+        // Upsert on the key, so a pair that exists changes its factor; the reply carries nothing we read.
+        val headers = restHeaders() + ("Prefer" to "resolution=merge-duplicates,return=minimal")
+        val reply = perform(restUrl("unit_conversion", "on_conflict" to "household_id,from_unit,to_unit"), "POST", headers, body)
+        if (reply.status in 200..299) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
+    }
+
     override suspend fun fetchMembers(householdId: UUID): ApiResult<List<MemberRow>> = guarded {
         val json = Serializer.kotlinxSerializationJson
         val membersReply = perform(

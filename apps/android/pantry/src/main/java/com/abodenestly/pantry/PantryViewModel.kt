@@ -6,6 +6,9 @@ import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.LocationRecord
 import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
+import com.abodenestly.sync.UnitConversionRecord
+import com.abodenestly.core.api.ApiResult
+import com.abodenestly.core.api.ApiService
 import com.abodenestly.sync.UsageMovement
 import com.abodenestly.sync.addPantryItem
 import com.abodenestly.sync.consumePantryItem
@@ -101,6 +104,8 @@ data class PantryUiState(
     /** The trimmed search text once its debounce has passed (PANT-06); blank means no search. [items] are not filtered by it. */
     val query: String = "",
     val categories: List<CategoryRecord> = emptyList(),
+    /** PANT-13: the household's unit conversions, for D4's list and D2's converted figure. */
+    val unitConversions: List<UnitConversionRecord> = emptyList(),
 ) {
     val isDefaultsOnly: Boolean get() = Locations.isDefaultsOnly(rows)
 
@@ -140,6 +145,8 @@ class PantryViewModel(
     /** The search debounce wait, apart from [delayer] so a test can hold the undo window and the search apart. */
     private val searchDelayer: suspend (Long) -> Unit = { delay(it) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** PANT-13: writes a unit conversion straight to the server (the table has no `id`, so `/sync` cannot carry it); `null` makes every conversion save fail. */
+    private val api: ApiService? = null,
 ) : ViewModel(scope) {
     /** A write is running: a second tap on Save does nothing. */
     private val busy = AtomicBoolean(false)
@@ -163,6 +170,15 @@ class PantryViewModel(
         emit(null)
         emitAll(database.categoryRows(householdId))
     }
+
+    /** The categories and the unit conversions, read together; conversions start empty so they never hold up `loaded`. */
+    private val lookups: Flow<Pair<List<CategoryRecord>?, List<UnitConversionRecord>>> = combine(
+        categorySource,
+        flow {
+            emit(emptyList())
+            emitAll(database.unitConversionRows(householdId))
+        },
+    ) { categories, conversions -> categories to conversions }
 
     private val itemSource: Flow<List<PantryItemRecord>?> = flow {
         emit(null)
@@ -218,7 +234,8 @@ class PantryViewModel(
     private val controls = combine(waiting, sheet, queryFlow) { w, s, q -> Controls(w, s, q) }
 
     /** One upstream however many screens collect it; it stops five seconds after the last one goes away. */
-    val state: StateFlow<PantryUiState> = combine(source, itemSource, categorySource, isOnline, controls) { records, stored, stockedCategories, online, control ->
+    val state: StateFlow<PantryUiState> = combine(source, itemSource, lookups, isOnline, controls) { records, stored, lookup, online, control ->
+        val (stockedCategories, conversions) = lookup
         val wait = control.waiting
         val open = control.sheet
         val hidden = wait.pending.mapTo(HashSet()) { it.id } + wait.writing + wait.settling
@@ -245,6 +262,7 @@ class PantryViewModel(
             today = today(),
             query = control.query,
             categories = stockedCategories.orEmpty(),
+            unitConversions = conversions,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), PantryUiState(online = isOnline.value, today = today()))
 
@@ -379,6 +397,30 @@ class PantryViewModel(
         try {
             if (!write { database.deleteCategory(householdId, id, now()) }) return false
             kick()
+            return true
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    // --- unit conversions (D4, PANT-13) ---
+
+    /**
+     * Saves one conversion: a direct write to the server (SPEC §7: `unit_conversion` has no `id`, so `/sync` cannot carry it), then, once
+     * that succeeds, the local row so the list updates at once. The units are trimmed; a pair that exists gets the new factor. Nothing is
+     * queued. True when the sheet may close; false, with nothing written locally, when the input is not valid, a write is already running,
+     * there is no API, or the server did not accept it, which includes being offline.
+     */
+    suspend fun saveConversion(from: String, to: String, factor: Double): Boolean {
+        val api = api ?: return false
+        val fromUnit = from.trim()
+        val toUnit = to.trim()
+        if (!factor.isFinite() || factor <= 0.0 || Units.validate(fromUnit, toUnit, FactorParse.Value(factor)) != null) return false
+        if (!busy.compareAndSet(false, true)) return false
+        try {
+            if (api.upsertUnitConversion(householdId, fromUnit, toUnit, factor) !is ApiResult.Success) return false
+            // The server has it; if the local write fails the next pull brings the row.
+            write { database.putUnitConversion(householdId, UnitConversionRecord(fromUnit, toUnit, factor)) }
             return true
         } finally {
             busy.set(false)
