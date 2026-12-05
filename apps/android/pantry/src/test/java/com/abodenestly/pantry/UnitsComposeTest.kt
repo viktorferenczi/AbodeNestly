@@ -39,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +49,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * DESIGN D4 (Unit conversions: `defaults-only`, `custom`, the sheet) and D2 (the converted figure) for PANT-13 (TESTING §7), on a real
@@ -66,8 +68,14 @@ class UnitsComposeTest {
     private val api = FakeApiService()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val locale = Locale.getDefault()
+
+    @Before
+    fun pinLocale() = Locale.setDefault(Locale.US)
+
     @After
     fun tearDown() = runBlocking {
+        Locale.setDefault(locale)
         scope.cancel()
         registry.close()
     }

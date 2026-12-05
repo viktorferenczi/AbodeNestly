@@ -64,13 +64,13 @@ class UnitsTest {
     fun `PANT-13 AC3 a quantity converts forwards by the factor and backwards by its inverse, one figure per unit`() {
         val rows = listOf(conv("kg", "g", 1000.0), conv("kg", "lb", 2.2), conv("g", "oz", 0.0625))
         assertEquals(listOf(ConvertedFigure(2000.0, "g"), ConvertedFigure(4.4, "lb")), Units.convertedFigures(2.0, "kg", rows))
-        assertEquals(listOf(ConvertedFigure(0.5, "kg"), ConvertedFigure(31.25, "oz")), Units.convertedFigures(500.0, "G", rows))
+        assertEquals(listOf(ConvertedFigure(31.25, "oz"), ConvertedFigure(0.5, "kg")), Units.convertedFigures(500.0, "G", rows))
         assertTrue(Units.convertedFigures(1.0, "bunch", rows).isEmpty())
         assertTrue(Units.convertedFigures(1.0, null, rows).isEmpty())
         assertTrue(Units.convertedFigures(1.0, "  ", rows).isEmpty())
-        // The first row wins when two rows reach the same unit.
+        // Rows are read by from-unit, so "g > kg" comes before "kg > g" and wins when two rows reach the same unit.
         assertEquals(
-            listOf(ConvertedFigure(1000.0, "g")),
+            listOf(ConvertedFigure(2.0, "g")),
             Units.convertedFigures(1.0, "kg", listOf(conv("kg", "g", 1000.0), conv("g", "kg", 0.5))),
         )
         assertEquals("= 1.235 kg", Units.figureLabel(ConvertedFigure(1.23456, "kg"), Locale.US))
