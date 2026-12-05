@@ -12,6 +12,7 @@ import type {
   ShoppingList,
   Store,
   SyncRejection,
+  UnitConversion,
 } from '@abodenestly/contract';
 import Dexie, { type Table } from 'dexie';
 
@@ -63,6 +64,7 @@ export class HouseholdDb extends Dexie {
   item_price!: Table<ItemPrice, string>;
   location!: Table<Location, string>;
   category!: Table<Category, string>;
+  unit_conversion!: Table<UnitConversion, [string, string, string]>;
   contractor!: Table<NamedRow, string>;
   attachment!: Table<Attachment, string>;
   attachment_outbox!: Table<AttachmentOutboxRow, string>;
@@ -127,6 +129,11 @@ export class HouseholdDb extends Dexie {
     // A local store only; the server schema is unchanged.
     this.version(9)
       .stores({ category: 'id, household_id' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // PANT-13: unit conversions. Pulled, never queued: the table has no id, so /sync cannot key an upsert on it and
+    // the screen writes it directly (SPEC §7). Keyed by the server's PK; the cursor resets like version 6.
+    this.version(10)
+      .stores({ unit_conversion: '[household_id+from_unit+to_unit], household_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

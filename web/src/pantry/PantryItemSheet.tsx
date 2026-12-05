@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { Category, Location, PantryItem } from '@abodenestly/contract';
+import type { Category, Location, PantryItem, UnitConversion } from '@abodenestly/contract';
 import { Stepper } from '../ui/Stepper.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { expiryState, formFrom, isLow, parseThreshold, quantityLabel, toFields, validateItem, type ItemFields } from './Items.ts';
 import { categoryRows, suggestExpiry } from './Categories.ts';
 import { locationRows } from './Locations.ts';
+import { convertedFigures, figureLabel } from './Units.ts';
 import { ItemHistory } from './ItemHistory.tsx';
 import { AttachmentPicker } from '../core/AttachmentPicker.tsx';
 import styles from './Pantry.module.css';
@@ -14,6 +15,8 @@ type Props = {
   item: PantryItem | null;
   locations: Location[];
   categories: Category[];
+  /** PANT-13: the household's conversions; a matching one shows the quantity in the other unit beside the stored one. */
+  conversions: UnitConversion[];
   /** Where a new item starts: the segment's place, or the first default under All. */
   defaultLocationId: string;
   today: string;
@@ -26,7 +29,7 @@ type Props = {
 };
 
 // DESIGN D2, PANT-02, PANT-04 and PANT-08 parts: name, unit, location, category, added, expiry with Suggest, note, low-stock threshold and auto-add. Quantity is read-only text until PANT-03's stepper.
-export function PantryItemSheet({ item, locations, categories, defaultLocationId, today, shoppingOn, onSave, onDelete, onClose }: Props) {
+export function PantryItemSheet({ item, locations, categories, conversions, defaultLocationId, today, shoppingOn, onSave, onDelete, onClose }: Props) {
   const [form, setForm] = useState(() => formFrom(item, { locationId: defaultLocationId, today }));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -123,6 +126,11 @@ export function PantryItemSheet({ item, locations, categories, defaultLocationId
         <div className={styles.field}>
           <span>Quantity</span>
           <span data-testid="quantity">{quantityLabel(item?.quantity ?? 1, form.unit.trim() || null)}</span>
+          {convertedFigures(item?.quantity ?? 1, form.unit.trim() || null, conversions).map((f) => (
+            <span key={f.unit} data-testid="converted">
+              {figureLabel(f)}
+            </span>
+          ))}
         </div>
         <label className={styles.field}>
           Unit

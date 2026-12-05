@@ -214,6 +214,14 @@ export interface Category extends Synced {
   default_shelf_days: number | null;
 }
 
+/** PANT-13: 1 `from_unit` = `factor` `to_unit`. Keyed by (household_id, from_unit, to_unit); no id, no soft delete. */
+export interface UnitConversion {
+  household_id: UUID;
+  from_unit: string;
+  to_unit: string;
+  factor: number;
+}
+
 export interface PantryItem extends Synced {
   location_id: UUID | null;
   category_id: UUID | null;

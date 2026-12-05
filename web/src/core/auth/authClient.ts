@@ -1,4 +1,4 @@
-import type { Profile } from '@abodenestly/contract';
+import type { Profile, UnitConversion } from '@abodenestly/contract';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Membership } from './landing.ts';
 
@@ -30,6 +30,8 @@ export interface AuthClient {
   attachmentUrl(path: string): Promise<string | null>;
   /** PANT-10: soft-deletes an attachment row. `attachment` is pull-only in sync, so this is a direct write that needs a network (SPEC §7). */
   deleteAttachment(id: string, deletedAt: string): Promise<Result<void>>;
+  /** PANT-13: `unit_conversion` has no id, so /sync cannot carry it. A direct upsert on its key; needs a network (SPEC §7). */
+  upsertUnitConversion(row: UnitConversion): Promise<Result<void>>;
 }
 
 type ErrorLike = { name?: string; code?: string; status?: number };
@@ -131,6 +133,10 @@ export function createSupabaseAuthClient(sb: SupabaseClient): AuthClient {
       if (error) return { ok: false, error: toWriteError(error) };
       // PostgREST reports zero matched rows as success; a row the policy hides must not read as removed.
       return rows.length > 0 ? { ok: true, value: undefined } : { ok: false, error: { code: 'unknown' } };
+    },
+    async upsertUnitConversion(row) {
+      const { error } = await sb.from('unit_conversion').upsert(row, { onConflict: 'household_id,from_unit,to_unit' });
+      return error ? { ok: false, error: toWriteError(error) } : { ok: true, value: undefined };
     },
   };
 }
