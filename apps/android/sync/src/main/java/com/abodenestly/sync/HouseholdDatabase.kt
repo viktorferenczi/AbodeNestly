@@ -445,6 +445,16 @@ interface PantryMovementDao {
 
     @Query("SELECT * FROM outbox_failed WHERE table_name = 'pantry_item' AND op = 'delta' AND row_id = :itemId ORDER BY seq")
     fun observeFailed(itemId: String): Flow<List<OutboxFailedEntity>>
+
+    /** PANT-11's Usage reads every item's movements at once. */
+    @Query("SELECT * FROM pantry_movement WHERE deleted_at IS NULL")
+    fun observeAllMovements(): Flow<List<PantryMovementEntity>>
+
+    @Query("SELECT * FROM outbox WHERE table_name = 'pantry_item' AND op = 'delta' ORDER BY seq")
+    fun observeAllQueued(): Flow<List<OutboxEntity>>
+
+    @Query("SELECT * FROM outbox_failed WHERE table_name = 'pantry_item' AND op = 'delta' ORDER BY seq")
+    fun observeAllFailed(): Flow<List<OutboxFailedEntity>>
 }
 
 @Dao

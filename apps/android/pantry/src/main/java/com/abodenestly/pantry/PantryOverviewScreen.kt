@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -110,6 +111,8 @@ fun PantryOverviewScreen(
     modifier: Modifier = Modifier,
     shoppingOn: Boolean = false,
     onOpenEatSoon: () -> Unit = {},
+    /** PANT-11: opens D5's Usage from the header. */
+    onOpenUsage: () -> Unit = {},
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
     people: PantryPeople = PantryPeople(),
@@ -118,7 +121,7 @@ fun PantryOverviewScreen(
     /** PANT-10: the item photo's API, loader and user; `null` leaves the photo out of the D2 sheet. */
     photos: PantryPhotoSetup? = null,
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner, onOpenUsage = onOpenUsage) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
         // D2's History (PANT-07) follows the open item's movements; a new item has none.
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
         val photo: (@Composable (PantryItemRecord) -> Unit)? =
@@ -148,6 +151,7 @@ internal fun PantryOverviewHost(
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
     scanner: ScannerSetup? = null,
+    onOpenUsage: () -> Unit = {},
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -168,7 +172,7 @@ internal fun PantryOverviewHost(
         ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
         adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
-        onOpenEatSoon = onOpenEatSoon,
+        onOpenEatSoon = onOpenEatSoon, onOpenUsage = onOpenUsage,
         searchText = searchText, onSearch = { viewModel.setSearch(it); onSearchChange(it) },
         onScan = if (scanner != null) ({ scanning = true }) else null,
     )
@@ -222,6 +226,7 @@ internal fun PantryOverviewContent(
     onMinus: (String) -> Unit = {},
     onPlus: (String) -> Unit = {},
     onOpenEatSoon: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
     searchText: String = "",
     onSearch: (String) -> Unit = {},
     onScan: (() -> Unit)? = null,
@@ -232,11 +237,16 @@ internal fun PantryOverviewContent(
             Row(Modifier.fillMaxWidth().padding(start = Tokens.ScreenPadding, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Pantry", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("pantry.title").semantics { heading() },
                 )
                 // Text rather than an icon: only the core icon set is a dependency, and it has none for this.
-                TextButton(onClick = onOpenEatSoon, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
-                    Text("Eat soon", color = tokens.accent)
+                // Tight padding and one line each, so two text buttons and three icons leave the title room on a 360 dp phone.
+                TextButton(onClick = onOpenEatSoon, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.eatsoon")) {
+                    Text("Eat soon", color = tokens.accent, maxLines = 1)
+                }
+                TextButton(onClick = onOpenUsage, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.usage")) {
+                    Text("Usage", color = tokens.accent, maxLines = 1)
                 }
                 if (onScan != null) {
                     IconButton(onClick = onScan, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.scan")) {

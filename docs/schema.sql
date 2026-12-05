@@ -742,7 +742,10 @@ create table unit_conversion (
   factor        numeric not null,
   updated_at    timestamptz not null default now(),
   sync_seq      bigint not null default nextval('sync_seq_global'),
-  primary key (household_id, from_unit, to_unit)
+  primary key (household_id, from_unit, to_unit),
+  constraint unit_conversion_units_not_blank check (btrim(from_unit) <> '' and btrim(to_unit) <> ''),
+  constraint unit_conversion_units_differ check (from_unit <> to_unit),
+  constraint unit_conversion_factor_positive check (factor > 0 and factor <> 'NaN')
 );
 call setup_scoped('unit_conversion');
 
