@@ -19,6 +19,8 @@ import { useDrainLookups } from '../core/barcode/useDrainLookups.ts';
 import { QuickAdd } from './QuickAdd.tsx';
 import { AddAllSheet } from './AddAllSheet.tsx';
 import { ShareSheet } from './ShareSheet.tsx';
+import { answerRestock, offersRestock, pantryBadge } from './PantryBadge.ts';
+import { RestockPrompt } from './RestockPrompt.tsx';
 import { recordShare } from './ShareSheet.ts';
 import { addAllToList, targetLists } from './Templates.ts';
 import styles from './ListDetail.module.css';
@@ -52,6 +54,8 @@ export function ListDetail() {
   const [picking, setPicking] = useState(false);
   const [addingAll, setAddingAll] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // SHOP-16: the pantry-sourced item that was just checked off and awaits Restock? Yes/No.
+  const [restocking, setRestocking] = useState<ListItem | null>(null);
   // SHOP-11: a plain message after Add all (no Undo); it clears itself.
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -153,6 +157,7 @@ export function ListDetail() {
         title={i.name}
         subtitle={i.note ?? undefined}
         caption={view.caption(i.name)}
+        chip={pantryBadge(i, modules)}
         trailing={formatQty(i.quantity, i.unit)}
         muted={muted}
         check={{
@@ -164,6 +169,7 @@ export function ListDetail() {
             else {
               stamp(`c${i.id}`);
               queue?.check(i);
+              if (offersRestock(i, modules)) setRestocking(i);
             }
           },
         }}
@@ -342,6 +348,16 @@ export function ListDetail() {
             setNotice(n === 0 ? 'Nothing to add: this template is empty' : `Added ${n} ${n === 1 ? 'item' : 'items'} to ${target.name}`);
             clearTimeout(noticeTimer.current);
             noticeTimer.current = setTimeout(() => setNotice(null), UNDO_MS);
+          }}
+        />
+      ) : null}
+      {restocking ? (
+        <RestockPrompt
+          name={restocking.name}
+          onAnswer={(answer) => {
+            // X2 (PANT-15) creates the restocked movement; until it lands Yes has nothing to hand off to.
+            answerRestock(answer, restocking, () => undefined);
+            setRestocking(null);
           }}
         />
       ) : null}
