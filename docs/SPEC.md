@@ -1612,19 +1612,24 @@ call setup_scoped('recipe_ingredient');
 
 -- Cross-module: pantry low stock -> shopping list (only if shopping module on)
 create or replace function pantry_low_stock_to_list() returns trigger
-language plpgsql as $$
-declare target_list uuid;
+language plpgsql security definer set search_path = public as $$
+declare
+  target_list uuid;
+  was_low boolean := false;
 begin
   if new.deleted_at is not null or not new.auto_add or new.low_threshold is null then return new; end if;
   if new.quantity > new.low_threshold then return new; end if;
-  if old is not null and old.quantity <= old.low_threshold then return new; end if; -- already low
+  if tg_op = 'UPDATE' then
+    was_low := old.low_threshold is not null and old.quantity <= old.low_threshold;
+  end if;
+  if was_low then return new; end if;                -- already low: no second line
   if not (select module_shopping from household where id = new.household_id) then return new; end if;
 
   select id into target_list from shopping_list
     where household_id = new.household_id and deleted_at is null and archived_at is null
       and not is_template
-    order by created_at limit 1;
-  if target_list is null then return new; end if;
+    order by created_at, id limit 1;
+  if target_list is null then return new; end if;    -- no eligible list: nothing happens
 
   insert into list_item(household_id, list_id, name, quantity, unit, source, pantry_item_id)
     values (new.household_id, target_list, new.name, greatest(new.low_threshold * 2 - new.quantity, 1),
