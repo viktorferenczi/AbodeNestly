@@ -124,7 +124,7 @@ extension HouseholdDatabase {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at
+                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source
                 FROM list_item WHERE household_id = ? AND list_id = ? AND deleted_at IS NULL
                 """,
                 arguments: [key, listId.uuidString.lowercased()]
@@ -176,7 +176,7 @@ extension HouseholdDatabase {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at FROM list_item
+                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source FROM list_item
                 WHERE household_id = ? AND (deleted_at IS NULL OR checked = 1)
                 """,
                 arguments: [key]
