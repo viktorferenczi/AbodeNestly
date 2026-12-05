@@ -664,7 +664,7 @@ open class DatabaseRegistry(
         fun toItemRecord(e: ListItemEntity) = ListItemRecord(
             id = e.id, listId = e.listId, name = e.name, nameKey = e.nameKey, checked = e.checked == true,
             deletedAt = e.deletedAt, createdAt = e.createdAt, quantity = e.quantity, unit = e.unit, note = e.note,
-            checkedAt = e.checkedAt, barcode = e.barcode,
+            checkedAt = e.checkedAt, barcode = e.barcode, source = e.source,
         )
 
         fun toEntity(a: Activity) = ActivityEntity(
