@@ -506,6 +506,7 @@ private struct ShoppingScreen: View {
 private struct PantryScreen: View {
     @State private var model: PantrySettingsModel
     @State private var items: PantryItemsModel
+    @State private var usage: PantryUsageModel
     @State private var path: [PantryRoute] = []
     @Environment(\.scenePhase) private var scenePhase
     /// The shopping module is on: the item sheet shows the auto-add switch (PANT-04).
@@ -518,6 +519,7 @@ private struct PantryScreen: View {
     enum PantryRoute: Hashable {
         case settings
         case eatSoon
+        case usage
     }
 
     init(householdId: UUID, userId: UUID?, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
@@ -531,6 +533,7 @@ private struct PantryScreen: View {
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         )
         _model = State(initialValue: settings)
+        _usage = State(initialValue: PantryUsageModel(householdId: householdId, database: environment.database))
         _items = State(initialValue: PantryItemsModel(
             householdId: householdId, database: environment.database, locations: settings,
             // A sync run that ended also resolves the lookups queued while offline (PANT-09).
@@ -564,7 +567,8 @@ private struct PantryScreen: View {
                     AnyView(PantryPhotoHost(
                         item: item, householdId: householdId, userId: userId, environment: environment
                     ))
-                }
+                },
+                onOpenUsage: { path.append(.usage) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
@@ -572,6 +576,8 @@ private struct PantryScreen: View {
                     PantrySettingsView(model: model, isOnline: environment.network.isOnline)
                 case .eatSoon:
                     EatSoonView(model: items, isOnline: environment.network.isOnline)
+                case .usage:
+                    UsageView(model: usage, isOnline: environment.network.isOnline)
                 }
             }
         }

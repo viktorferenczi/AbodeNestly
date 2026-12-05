@@ -13,6 +13,7 @@ public struct PantryOverviewView: View {
     private let shoppingOn: Bool
     private let onOpenSettings: () -> Void
     private let onOpenEatSoon: () -> Void
+    private let onOpenUsage: () -> Void
     private let makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
     private let photo: ((PantryItemRow) -> AnyView)?
     @SceneStorage("pantry.location") private var stored = ""
@@ -22,12 +23,13 @@ public struct PantryOverviewView: View {
     public init(
         model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void,
         onOpenEatSoon: @escaping () -> Void, makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)? = nil,
-        photo: ((PantryItemRow) -> AnyView)? = nil
+        photo: ((PantryItemRow) -> AnyView)? = nil, onOpenUsage: @escaping () -> Void = {}
     ) {
         self.model = model
         self.photo = photo
         self.makeScanner = makeScanner
         self.onOpenEatSoon = onOpenEatSoon
+        self.onOpenUsage = onOpenUsage
         self.isOnline = isOnline
         self.shoppingOn = shoppingOn
         self.onOpenSettings = onOpenSettings
@@ -37,7 +39,8 @@ public struct PantryOverviewView: View {
         PantryOverviewContent(
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
             onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
-            onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner, photo: photo
+            onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner, photo: photo,
+            onOpenUsage: onOpenUsage
         )
         .onAppear { if model.searchText.isEmpty { model.searchText = storedQuery } }
         .onChange(of: model.searchText) { _, text in storedQuery = text }
@@ -59,6 +62,8 @@ struct PantryOverviewContent: View {
     var makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
     /// PANT-10: the CORE-11 photo control the app supplies for the item sheet; without it the sheet has no photo area.
     var photo: ((PantryItemRow) -> AnyView)?
+    /// Opens D5 (PANT-11); last and defaulted like `onOpenEatSoon`.
+    var onOpenUsage: () -> Void = {}
     @State var scanner: BarcodeScannerModel? = nil
 
     var body: some View {
@@ -143,6 +148,11 @@ struct PantryOverviewContent: View {
                 Button(action: onOpenEatSoon) { Image(systemName: "clock.badge.exclamationmark") }
                     .accessibilityLabel("Eat soon")
                     .accessibilityIdentifier("pantry.eatsoon")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: onOpenUsage) { Image(systemName: "chart.bar") }
+                    .accessibilityLabel("Usage")
+                    .accessibilityIdentifier("pantry.usage")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onOpenSettings) { Image(systemName: "gearshape") }
