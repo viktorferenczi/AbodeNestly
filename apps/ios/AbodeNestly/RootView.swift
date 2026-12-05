@@ -462,10 +462,11 @@ private struct ShoppingScreen: View {
         case stores
     }
 
-    init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+    init(householdId: UUID, userId: UUID?, environment: AppEnvironment, pantryOn: Bool) {
         self.householdId = householdId
         self.userId = userId
         self.environment = environment
+        self.pantryOn = pantryOn
         let sync = environment.sync
         _model = State(initialValue: ListsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
