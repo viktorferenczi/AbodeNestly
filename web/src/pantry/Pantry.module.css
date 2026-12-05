@@ -277,3 +277,37 @@
   color: var(--color-text-2);
   cursor: not-allowed;
 }
+
+.usageRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.usageName {
+  font-size: var(--font-body);
+}
+
+.usageFigure {
+  font-size: var(--font-secondary);
+  white-space: nowrap;
+}
+
+/* Eight plain bars, no chart library. The height is a share of the row's busiest week. */
+.bars {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  height: 32px;
+}
+
+.bar {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
