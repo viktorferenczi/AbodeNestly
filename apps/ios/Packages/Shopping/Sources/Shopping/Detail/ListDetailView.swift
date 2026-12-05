@@ -68,6 +68,14 @@ public struct ListDetailView: View {
                 }
             }
         }
+        // SHOP-16: dismissing the dialog without a choice counts as No.
+        .confirmationDialog(
+            "Restock pantry?", isPresented: Binding(get: { model.restockPrompt != nil }, set: { if !$0 { model.answerRestock(yes: false) } }),
+            titleVisibility: .visible
+        ) {
+            Button("Yes") { model.answerRestock(yes: true) }
+            Button("No", role: .cancel) { model.answerRestock(yes: false) }
+        }
         .sheet(item: $model.editing) { state in
             ItemSheetView(
                 state: state, unitSuggestions: ItemSheetLogic.unitSuggestions(history: model.snapshot.history),
@@ -298,7 +306,7 @@ public struct ListDetailView: View {
                 let pending = model.isPendingCheck(item.id)
                 ItemRow(
                     item: item, idPrefix: "list.row", color: pending ? Tokens.text2 : Tokens.text, ticked: pending, strikethrough: pending,
-                    priceCaption: model.priceCaption(for: item), onOpen: { model.open(item) }, onToggle: { pending ? model.undoCheck(item.id) : model.check(item) }
+                    priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), onOpen: { model.open(item) }, onToggle: { pending ? model.undoCheck(item.id) : model.check(item) }
                 )
             }
             if !model.checked.isEmpty {
@@ -307,7 +315,7 @@ public struct ListDetailView: View {
                         ForEach(model.checked) { item in
                             ItemRow(
                                 item: item, idPrefix: "list.checked.row", color: Tokens.text2, ticked: true, strikethrough: false,
-                                priceCaption: model.priceCaption(for: item), onOpen: { model.open(item) }, onToggle: { Task { await model.uncheck(item) } }
+                                priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), onOpen: { model.open(item) }, onToggle: { Task { await model.uncheck(item) } }
                             )
                         }
                     } label: {
@@ -333,6 +341,8 @@ private struct ItemRow: View {
     let strikethrough: Bool
     /// The last price under the name, "€1.20 · Test Market" (SHOP-12); `nil` shows nothing.
     let priceCaption: String?
+    /// "from pantry" (SHOP-16); `nil` shows nothing.
+    let pantryBadge: String?
     let onOpen: () -> Void
     let onToggle: () -> Void
 
@@ -360,6 +370,15 @@ private struct ItemRow: View {
                                 .foregroundStyle(Tokens.text2)
                                 .lineLimit(1)
                                 .accessibilityIdentifier("\(idPrefix).\(item.name).note")
+                        }
+                        if let pantryBadge {
+                            Text(pantryBadge)
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Tokens.accent.opacity(0.15), in: Capsule())
+                                .foregroundStyle(Tokens.accent)
+                                .accessibilityIdentifier("\(idPrefix).\(item.name).pantry")
                         }
                         if let priceCaption {
                             Text(priceCaption)

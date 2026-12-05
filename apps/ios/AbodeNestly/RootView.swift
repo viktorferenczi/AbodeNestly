@@ -405,7 +405,9 @@ private struct MainTabs: View {
                 }
             }
         } else if tab == .shopping, let householdId = household?.id ?? session.currentHouseholdId {
-            ShoppingScreen(householdId: householdId, userId: session.userId, environment: environment)
+            ShoppingScreen(
+                householdId: householdId, userId: session.userId, environment: environment, pantryOn: household?.modulePantry == true
+            )
         } else if tab == .pantry, let householdId = household?.id ?? session.currentHouseholdId {
             PantryScreen(
                 householdId: householdId, userId: session.userId, shoppingOn: household?.moduleShopping == true,
@@ -447,6 +449,8 @@ private struct ShoppingScreen: View {
     let householdId: UUID
     let userId: UUID?
     let environment: AppEnvironment
+    /// SHOP-16: the pantry module is on, for the "from pantry" badge and the restock prompt.
+    let pantryOn: Bool
 
     struct ListRoute: Hashable {
         let id: UUID
@@ -458,10 +462,11 @@ private struct ShoppingScreen: View {
         case stores
     }
 
-    init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+    init(householdId: UUID, userId: UUID?, environment: AppEnvironment, pantryOn: Bool) {
         self.householdId = householdId
         self.userId = userId
         self.environment = environment
+        self.pantryOn = pantryOn
         let sync = environment.sync
         _model = State(initialValue: ListsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
@@ -489,7 +494,7 @@ private struct ShoppingScreen: View {
                 switch route {
                 case .list(let route):
                     ListDetailScreen(
-                        route: route, householdId: householdId, userId: userId, environment: environment,
+                        route: route, householdId: householdId, userId: userId, environment: environment, pantryOn: pantryOn,
                         onManageStores: { path.append(.stores) }
                     )
                 case .stores:
@@ -625,13 +630,15 @@ private struct ListDetailScreen: View {
     @State private var model: ListDetailModel
     let title: String
     let environment: AppEnvironment
+    let pantryOn: Bool
     let onManageStores: () -> Void
 
     init(
-        route: ShoppingScreen.ListRoute, householdId: UUID, userId: UUID?, environment: AppEnvironment,
+        route: ShoppingScreen.ListRoute, householdId: UUID, userId: UUID?, environment: AppEnvironment, pantryOn: Bool,
         onManageStores: @escaping () -> Void
     ) {
         self.onManageStores = onManageStores
+        self.pantryOn = pantryOn
         title = route.name
         self.environment = environment
         let sync = environment.sync
@@ -666,6 +673,8 @@ private struct ListDetailScreen: View {
                 model.makeVoice(recognizer: AppleSpeechRecognizer(), isOnline: { network.isOnline })
             }
         )
+        // The module flag can change while the screen is open (it is read live from the household).
+        .onChange(of: pantryOn, initial: true) { _, on in model.pantryOn = on }
     }
 }
 

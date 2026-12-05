@@ -25,6 +25,10 @@ public final class ListDetailModel {
     public private(set) var lists: [ListRecord] = []
     /// The household's live prices and its currency (SHOP-12), read from the local table so a price written offline shows at once.
     public private(set) var priceSnapshot = ItemPriceSnapshot()
+    /// The pantry module is on for this household (SHOP-16): shows the badge and asks "Restock pantry?". The screen keeps it current.
+    public var pantryOn = false
+    /// The pantry-sourced item just checked off, while "Restock pantry?" waits for Yes or No.
+    public private(set) var restockPrompt: ListItemRecord?
     /// A plain status line (no Undo) that clears by itself: the result of "Add all to list".
     public private(set) var status: String?
 
@@ -42,13 +46,16 @@ public final class ListDetailModel {
     @ObservationIgnored private let kick: @Sendable () async -> Void
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
+    /// Yes on "Restock pantry?" (X2 writes the `restocked` movement). No never calls it, so No writes nothing.
+    @ObservationIgnored private let onRestock: @MainActor (ListItemRecord) -> Void
 
     public init(
         householdId: UUID, listId: UUID, userId: UUID?, database: HouseholdDatabase,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = Lists.undoWindow,
-        statusWindow: Duration = Lists.undoWindow
+        statusWindow: Duration = Lists.undoWindow, onRestock: @escaping @MainActor (ListItemRecord) -> Void = { _ in }
     ) {
+        self.onRestock = onRestock
         self.undoWindow = undoWindow
         self.statusWindow = statusWindow
         self.householdId = householdId
@@ -364,7 +371,18 @@ public final class ListDetailModel {
     public func check(_ item: ListItemRecord) {
         guard !item.checked, !isPendingCheck(item.id) else { return }
         begin(.check(id: item.id, name: item.name))
+        if PantryBadge.offersRestock(item, pantryOn: pantryOn) { restockPrompt = item }
     }
+
+    /// SHOP-16: Yes hands the item to X2, No only closes the prompt. The check-off is not affected either way.
+    public func answerRestock(yes: Bool) {
+        guard let item = restockPrompt else { return }
+        restockPrompt = nil
+        if yes { onRestock(item) }
+    }
+
+    /// The "from pantry" chip text of a row, or `nil`.
+    public func pantryBadge(for item: ListItemRecord) -> String? { PantryBadge.badge(for: item, pantryOn: pantryOn) }
 
     /// Unchecking is its own undo: written at once, no toast.
     public func uncheck(_ item: ListItemRecord) async {
