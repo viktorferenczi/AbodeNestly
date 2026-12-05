@@ -281,6 +281,21 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-13: the server's `unit_conversion` columns. The table has no `id` (its key is household, from-unit, to-unit),
+        // so the app never queues it: pulls fill it and a save is a direct write. Cursor reset per the v6 rule.
+        migrator.registerMigration("v11") { db in
+            try db.create(table: "unit_conversion") { t in
+                t.column("household_id", .text).notNull()
+                t.column("from_unit", .text).notNull()
+                t.column("to_unit", .text).notNull()
+                t.column("factor", .double).notNull()
+                t.column("updated_at", .text)
+                t.column("sync_seq", .integer)
+                t.primaryKey(["household_id", "from_unit", "to_unit"])
+            }
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

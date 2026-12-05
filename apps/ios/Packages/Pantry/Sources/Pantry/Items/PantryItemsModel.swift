@@ -116,6 +116,9 @@ public final class PantryItemsModel {
     /// Every stored category, deleted ones included, for D2's picker and Suggest (PANT-08).
     public var categories: [CategoryRow] { locations.storedCategories }
 
+    /// PANT-13: the household's unit conversions, for D2's converted figure.
+    public var conversions: [UnitConversionRow] { locations.storedConversions }
+
     /// Both the items and the locations have been read.
     public var isReady: Bool { loaded && locations.loaded }
 

@@ -32,14 +32,17 @@ final class LocationsHarness {
     init(
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = .seconds(30),
         searchDebounce: Duration = .milliseconds(150),
-        seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }
+        seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in },
+        writeConversion: (@Sendable (String, String, Double) async -> Bool)? = nil
     ) async throws {
         let db = try await openSyncDatabase(household)
         self.db = db
         try await seed(db, household)
         seededOutbox = try await db.outboxForTesting().count
         let kicks = kicks
-        model = PantrySettingsModel(householdId: household, database: db, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId)
+        model = PantrySettingsModel(householdId: household, database: db, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId,
+            writeConversion: writeConversion
+        )
         let model = model
         items = PantryItemsModel(
             householdId: household, database: db, locations: model, kick: { await kicks.add() }, now: { fixedNow }, makeId: makeId,
