@@ -68,6 +68,33 @@ struct PantryBadgeTests {
         #expect(!out.contains { $0.table == "pantry_movement" })
     }
 
+    @Test("SHOP-16: dismissing the dialog without a choice counts as No")
+    func dismiss() async throws {
+        let h = try await harness()
+        h.model.check(try item(h, "Eggs"))
+        // The view maps a dismissed dialog to `answerRestock(yes: false)`.
+        h.model.answerRestock(yes: false)
+        #expect(h.model.restockPrompt == nil)
+        h.model.answerRestock(yes: false)
+        #expect(h.model.restockPrompt == nil)
+    }
+
+    @Test("SHOP-16: offline, the check-off is queued once the window ends, kicks sync and writes no pantry movement")
+    func offlineCheckOff() async throws {
+        let h = try await DetailHarness(seed: { db, list in
+            try await seedPantryItem(db, list: list, name: "Eggs", source: "pantry")
+        }, undoWindow: .milliseconds(50))
+        h.model.pantryOn = true
+        await h.settle { h.model.unchecked.count == 1 }
+        h.model.check(try #require(h.model.unchecked.first))
+        h.model.answerRestock(yes: false)
+        await h.settle { h.model.checked.count == 1 }
+        let out = try await h.db.outboxForTesting()
+        #expect(out.filter { $0.table == "list_item" }.count >= 1)
+        #expect(!out.contains { $0.table == "pantry_movement" })
+        #expect(await h.kickCount >= 1)
+    }
+
     @Test("SHOP-16: Yes hands the item to X2 once")
     func yes() async throws {
         var restocked: [String] = []
