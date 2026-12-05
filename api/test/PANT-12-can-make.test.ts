@@ -86,6 +86,15 @@ describe('recipesInStock', () => {
     expect(recipesInStock([pasta], [need('r1', 'salt')], [have('salt', '0.5', 'kg')])).toHaveLength(1);
   });
 
+  it('PANT-12: the same ingredient listed twice in a recipe needs the amounts added up', () => {
+    const twice = [need('r1', 'sugar', 100, 'g'), need('r1', 'sugar', 50, 'g')];
+    expect(recipesInStock([pasta], twice, [have('sugar', 100, 'g')])).toEqual([]);
+    expect(recipesInStock([pasta], twice, [have('sugar', 150, 'g')])).toHaveLength(1);
+    // A listing without an amount adds nothing; a different unit is its own ingredient.
+    expect(recipesInStock([pasta], [need('r1', 'sugar', 100, 'g'), need('r1', 'sugar')], [have('sugar', 100, 'g')])).toHaveLength(1);
+    expect(recipesInStock([pasta], [need('r1', 'sugar', 100, 'g'), need('r1', 'sugar', 2, 'tsp')], [have('sugar', 100, 'g')])).toHaveLength(1);
+  });
+
   it('PANT-12: a recipe with no ingredients cannot be made, and results sort by name', () => {
     const apple = recipe('r3', 'apple pie');
     const out = recipesInStock([soup, pasta, recipe('r4', 'Empty'), apple], [need('r1', 'a'), need('r2', 'a'), need('r3', 'a')], [have('a', 1)]);
@@ -108,11 +117,14 @@ describe('loadCanMake', () => {
   it('PANT-12: reads one household, only live rows, and combines them', async () => {
     const client = fakeClient(
       [{ enabled: true }],
-      [{ ...recipe('r1', 'Pasta') }],
+      [{ ...recipe('r1', 'Pasta'), sync_seq: '1' }],
       [need('r1', 'spaghetti', '500', 'g')],
       [have('spaghetti', '750', 'g')],
     );
-    await expect(loadCanMake(client, HOME)).resolves.toHaveLength(1);
+    const made = await loadCanMake(client, HOME);
+    expect(made).toHaveLength(1);
+    // bigint arrives from pg as text; the answer carries an integer.
+    expect(made[0]!.sync_seq).toBe(1);
     const [, recipes, ingredients, stock] = client.queries;
     for (const q of [recipes!, ingredients!, stock!]) expect(q.values).toEqual([HOME]);
     expect(recipes!.text).toContain('deleted_at is null');

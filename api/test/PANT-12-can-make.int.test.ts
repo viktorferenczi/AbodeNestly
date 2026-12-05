@@ -99,6 +99,7 @@ describe('GET /pantry/can-make (PANT-12-api)', () => {
     const recipes = (await res.json()) as Recipe[];
     expect(recipes.map((r) => r.name)).toEqual(['Pasta']);
     expect(recipes[0]).toMatchObject({ household_id: aliceHome, instructions: null, deleted_at: null });
+    expect(typeof recipes[0]!.sync_seq).toBe('number');
   });
 
   it('PANT-12: stock too small, an empty item, or a deleted item does not count; a deleted recipe is not listed', async () => {

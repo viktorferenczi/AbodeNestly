@@ -23,21 +23,32 @@ export function recipesInStock(recipes: RecipeRow[], ingredients: CanMakeIngredi
     list.push({ unit_key: s.unit_key, quantity });
     byName.set(s.name_key, list);
   }
-  const inStock = (i: CanMakeIngredient): boolean => {
-    const held = byName.get(i.name_key) ?? [];
+  // `needed` is null when the ingredient states no amount.
+  const inStock = (nameKey: string, unit: string | null, needed: number | null): boolean => {
+    const held = byName.get(nameKey) ?? [];
     if (held.length === 0) return false;
-    if (i.quantity === null) return true;
-    const needed = Number(i.quantity);
-    const sameUnit = held.filter((h) => h.unit_key === unitKey(i.unit));
+    if (needed === null) return true;
+    const sameUnit = held.filter((h) => h.unit_key === unitKey(unit));
     if (sameUnit.length === 0) return true;
     return sameUnit.reduce((sum, h) => sum + h.quantity, 0) >= needed;
+  };
+  // The same ingredient listed twice in one recipe (sugar for the dough and for the glaze) needs the amounts added up.
+  const makeable = (list: CanMakeIngredient[]): boolean => {
+    const totals = new Map<string, { name_key: string; unit: string | null; needed: number | null }>();
+    for (const i of list) {
+      const key = `${i.name_key}\u0000${unitKey(i.unit)}`;
+      const total = totals.get(key) ?? { name_key: i.name_key, unit: i.unit, needed: null };
+      if (i.quantity !== null) total.needed = (total.needed ?? 0) + Number(i.quantity);
+      totals.set(key, total);
+    }
+    return [...totals.values()].every((t) => inStock(t.name_key, t.unit, t.needed));
   };
   const needs = new Map<string, CanMakeIngredient[]>();
   for (const i of ingredients) needs.set(i.recipe_id, [...(needs.get(i.recipe_id) ?? []), i]);
   return recipes
     .filter((r) => {
       const list = needs.get(r.id) ?? [];
-      return list.length > 0 && list.every(inStock);
+      return list.length > 0 && makeable(list);
     })
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
 }
@@ -70,5 +81,7 @@ export async function loadCanMake(client: Queryable, householdId: string): Promi
       group by name_key, lower(btrim(coalesce(unit, '')))`,
     [householdId],
   );
-  return recipesInStock(recipes.rows as RecipeRow[], ingredients.rows as CanMakeIngredient[], stock.rows as CanMakeStock[]);
+  // `bigint` comes back from pg as a string; the contract says integer.
+  const rows = (recipes.rows as Array<RecipeRow & { sync_seq: string | number }>).map((r) => ({ ...r, sync_seq: Number(r.sync_seq) }));
+  return recipesInStock(rows, ingredients.rows as CanMakeIngredient[], stock.rows as CanMakeStock[]);
 }
