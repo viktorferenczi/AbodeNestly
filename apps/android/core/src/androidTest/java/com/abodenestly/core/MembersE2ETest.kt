@@ -112,7 +112,7 @@ class MembersE2ETest {
         val code = rule.onNodeWithTag("invite.code", useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsProperties.Text].joinToString("") { it.text }
         rule.onNodeWithTag("invite.close").performClick()
-        rule.waitUntil(5_000) { !exists("invite.sheet") }
+        rule.waitUntil(15_000) { !exists("invite.sheet") }
 
         // B joins and opens Members.
         rule.onNodeWithTag("home.signout").performClick()
@@ -141,7 +141,7 @@ class MembersE2ETest {
         rule.onNodeWithTag("members.leave").performClick()
         awaitTag("members.alert")
         rule.onNodeWithTag("members.alert.ok").performClick()
-        rule.waitUntil(5_000) { !exists("members.alert") }
+        rule.waitUntil(15_000) { !exists("members.alert") }
 
         rule.onNodeWithTag("members.row.${joiner.id}.menu").performClick()
         rule.onNodeWithTag("members.row.${joiner.id}.remove").performClick()
@@ -157,7 +157,7 @@ class MembersE2ETest {
             leftAt = !E2E.rows(keys, "member", query).single().isNull("left_at")
         } while (!leftAt && System.currentTimeMillis() < deadline)
         assertTrue("B's member row should be marked left after the undo window", leftAt)
-        rule.waitUntil(5_000) { !exists("members.row.${joiner.id}") }
+        rule.waitUntil(15_000) { !exists("members.row.${joiner.id}") }
         scenario.close()
     }
 

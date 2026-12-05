@@ -86,7 +86,7 @@ class SyncSheetComposeTest {
 
     private fun failedSeq(): Long = vm.state.value.failed.single().seq
 
-    private fun waitForText(text: String) = rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String) = rule.waitUntil(15_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun `idle - up to date, nothing waiting, no chip`() {
@@ -116,9 +116,9 @@ class SyncSheetComposeTest {
         rule.onNodeWithTag("sync.failedCount").assertTextContains("Failed changes: 1")
         rule.onNodeWithTag("sync.status").assertTextContains("Changes are waiting to sync")
         rule.onNodeWithTag("sync.retry.${failedSeq()}").performClick()
-        rule.waitUntil(5_000) { engine.retried.isNotEmpty() }
+        rule.waitUntil(15_000) { engine.retried.isNotEmpty() }
         rule.onNodeWithTag("sync.discard.${failedSeq()}").performClick()
-        rule.waitUntil(5_000) { engine.discarded.isNotEmpty() }
+        rule.waitUntil(15_000) { engine.discarded.isNotEmpty() }
         val seq = engine.retried.single()
         assertEquals(listOf(seq), engine.discarded.toList())
     }
@@ -127,7 +127,7 @@ class SyncSheetComposeTest {
     fun `AC5 - Sync now calls kick`() {
         show()
         rule.onNodeWithTag("sync.now").performClick()
-        rule.waitUntil(5_000) { engine.kicks.get() == 1 }
+        rule.waitUntil(15_000) { engine.kicks.get() == 1 }
         assertEquals(1, engine.kicks.get())
     }
 

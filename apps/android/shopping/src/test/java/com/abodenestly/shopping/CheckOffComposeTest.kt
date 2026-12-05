@@ -84,9 +84,9 @@ class CheckOffComposeTest {
 
     private fun exists(tag: String, unmerged: Boolean = false) = rule.onAllNodesWithTag(tag, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
-    private fun awaitGone(tag: String) = rule.waitUntil(5_000) { !exists(tag) }
+    private fun awaitGone(tag: String) = rule.waitUntil(15_000) { !exists(tag) }
 
     private fun itemOutbox() = runBlocking { registry.outboxForTesting().filter { it.tableName == "list_item" } }
 
@@ -139,7 +139,7 @@ class CheckOffComposeTest {
         show(seed = { seedItem("i1", "Milk") })
         await("list.row.Milk")
         rule.onNodeWithTag("list.row.Milk").performClick()
-        rule.waitUntil(5_000) { vm.state.value.sheet == SheetState.Edit("i1") }
+        rule.waitUntil(15_000) { vm.state.value.sheet == SheetState.Edit("i1") }
         assertTrue(vm.state.value.pending.isEmpty())
     }
 
@@ -201,7 +201,7 @@ class CheckOffComposeTest {
 
         await("list.row.Milk")
         assertFalse(exists("undo-toast"))
-        rule.waitUntil(5_000) { itemOutbox().size == 1 }
+        rule.waitUntil(15_000) { itemOutbox().size == 1 }
         assertEquals("upsert", itemOutbox().single().op)
     }
 

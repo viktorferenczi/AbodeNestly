@@ -134,6 +134,8 @@ class PantryItemComposeTest {
         await("pantry.add")
         rule.onNodeWithTag("pantry.add").performClick()
         await("itemsheet")
+        // The places arrive from Room on another thread, after the sheet is up: the first one is what a new item starts in.
+        await("itemsheet.location.l1")
     }
 
     // --- D1 ---

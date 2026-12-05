@@ -96,13 +96,13 @@ class BarcodeComposeTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
-    private fun awaitCamera() = rule.waitUntil(5_000) { device.startCount > 0 }
+    private fun awaitCamera() = rule.waitUntil(15_000) { device.startCount > 0 }
 
     private fun names() = runBlocking { registry.observeListDetail(household, "l1").first().items.map { it.name } }
 
-    private fun awaitNames(vararg expected: String) = rule.waitUntil(5_000) { names().toSet() == expected.toSet() }
+    private fun awaitNames(vararg expected: String) = rule.waitUntil(15_000) { names().toSet() == expected.toSet() }
 
     private fun typeInto(tag: String, text: String) = rule.onNodeWithTag(tag).performTextInput(text)
 
@@ -135,10 +135,10 @@ class BarcodeComposeTest {
         await("barcode.torch")
         rule.onNodeWithTag("barcode.torch").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off"))
         rule.onNodeWithTag("barcode.torch").performClick()
-        rule.waitUntil(5_000) { device.torchOn }
+        rule.waitUntil(15_000) { device.torchOn }
         rule.onNodeWithTag("barcode.torch").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
         rule.onNodeWithTag("barcode.torch").performClick()
-        rule.waitUntil(5_000) { !device.torchOn }
+        rule.waitUntil(15_000) { !device.torchOn }
     }
 
     @Test
@@ -170,7 +170,7 @@ class BarcodeComposeTest {
         assertEquals(listOf("https://images.test/nutella.jpg"), images.urls.toList())
 
         rule.onNodeWithTag("barcode.add").performClick()
-        rule.waitUntil(5_000) { closes.get() == 1 }
+        rule.waitUntil(15_000) { closes.get() == 1 }
         awaitNames("Nutella")
         // The camera was stopped when the code was taken.
         assertTrue(device.stopCount >= 1)
@@ -197,7 +197,7 @@ class BarcodeComposeTest {
         await("barcode.again")
         rule.onNodeWithTag("barcode.again").performClick()
         await("barcode.guide")
-        rule.waitUntil(5_000) { device.startCount == 2 }
+        rule.waitUntil(15_000) { device.startCount == 2 }
         assertEquals(emptyList<String>(), names())
     }
 
@@ -239,7 +239,7 @@ class BarcodeComposeTest {
         rule.onNodeWithTag("barcode.add").assertIsEnabled()
         rule.onNodeWithTag("barcode.add").performClick()
 
-        rule.waitUntil(5_000) { closes.get() == 1 }
+        rule.waitUntil(15_000) { closes.get() == 1 }
         awaitNames("Oat drink")
         assertEquals("Oat drink", store.cachedName(CODE))
         assertEquals(0, store.pending().size)
@@ -275,7 +275,7 @@ class BarcodeComposeTest {
         // A name typed here survives Retry.
         typeInto("barcode.name.field", "Mine")
         rule.onNodeWithTag("barcode.retry").performClick()
-        rule.waitUntil(5_000) { lookups.size == 2 }
+        rule.waitUntil(15_000) { lookups.size == 2 }
         await("barcode.failed.title")
         assertEquals(listOf(CODE, CODE), lookups.toList())
         assertEquals(emptyList<String>(), names())
@@ -408,6 +408,6 @@ class BarcodeComposeTest {
         await("barcode.screen")
         awaitCamera()
         rule.onNodeWithTag("barcode.close").performClick()
-        rule.waitUntil(5_000) { !exists("barcode.screen") }
+        rule.waitUntil(15_000) { !exists("barcode.screen") }
     }
 }

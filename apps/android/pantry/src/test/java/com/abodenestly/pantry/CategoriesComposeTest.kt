@@ -118,6 +118,8 @@ class CategoriesComposeTest {
     }
 
     private fun tap(tag: String) {
+        // The list fills from Room on another thread: a row that is not there yet is waited for, not a failed lookup.
+        await(tag)
         rule.onNodeWithTag(tag).performScrollTo()
         rule.onNodeWithTag(tag).performClick()
     }

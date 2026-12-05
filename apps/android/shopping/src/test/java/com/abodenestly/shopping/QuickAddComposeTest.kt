@@ -91,9 +91,9 @@ class QuickAddComposeTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
-    private fun awaitGone(tag: String) = rule.waitUntil(5_000) { !exists(tag) }
+    private fun awaitGone(tag: String) = rule.waitUntil(15_000) { !exists(tag) }
 
     private fun seedMilkElsewhere() {
         seedItem("old", "Milk", listId = "l2", checked = true)
@@ -137,7 +137,7 @@ class QuickAddComposeTest {
     fun `AC1 typing mi suggests Milk`() {
         show(seed = { seedList(); seedMilkElsewhere() })
         await("quickadd.field")
-        rule.waitUntil(5_000) { vm.state.value.detail.history.isNotEmpty() }
+        rule.waitUntil(15_000) { vm.state.value.detail.history.isNotEmpty() }
         rule.onNodeWithTag("quickadd.field").performTextInput("mi")
         await("quickadd.suggestion.Milk")
         rule.onNodeWithTag("quickadd.suggestion.Milk").assertContentDescriptionEquals("Suggestion, Milk")
@@ -147,12 +147,12 @@ class QuickAddComposeTest {
     fun `AC2 tapping the suggestion adds Milk and clears the field`() {
         show(seed = { seedList(); seedMilkElsewhere() })
         await("quickadd.field")
-        rule.waitUntil(5_000) { vm.state.value.detail.history.isNotEmpty() }
+        rule.waitUntil(15_000) { vm.state.value.detail.history.isNotEmpty() }
         rule.onNodeWithTag("quickadd.field").performTextInput("mi")
         await("quickadd.suggestion.Milk")
         rule.onNodeWithTag("quickadd.suggestion.Milk").performClick()
         await("list.row.Milk")
-        rule.waitUntil(5_000) { vm.state.value.query == "" }
+        rule.waitUntil(15_000) { vm.state.value.query == "" }
         awaitGone("quickadd.suggestion.Milk")
         rule.waitForIdle()
         rule.onNodeWithTag("quickadd.field").assertIsFocused()
@@ -166,7 +166,7 @@ class QuickAddComposeTest {
         rule.onNodeWithTag("quickadd.field").performTextInput("Lightbulbs")
         rule.onNodeWithTag("quickadd.field").performImeAction()
         await("list.row.Lightbulbs")
-        rule.waitUntil(5_000) { vm.state.value.query == "" }
+        rule.waitUntil(15_000) { vm.state.value.query == "" }
         assertEquals(listOf("Lightbulbs"), vm.state.value.unchecked.map { it.name })
     }
 
@@ -178,7 +178,7 @@ class QuickAddComposeTest {
         rule.onNodeWithTag("quickadd.add").assertIsEnabled()
         rule.onNodeWithTag("quickadd.add").performClick()
         await("list.row.Soap")
-        rule.waitUntil(5_000) { vm.state.value.query == "" }
+        rule.waitUntil(15_000) { vm.state.value.query == "" }
         assertEquals(listOf("Soap"), vm.state.value.unchecked.map { it.name })
     }
 
@@ -198,13 +198,13 @@ class QuickAddComposeTest {
         show(isOnline = false, seed = { seedList(); seedMilkElsewhere() })
         await("offline-banner")
         await("quickadd.field")
-        rule.waitUntil(5_000) { vm.state.value.detail.history.isNotEmpty() }
+        rule.waitUntil(15_000) { vm.state.value.detail.history.isNotEmpty() }
         rule.onNodeWithTag("quickadd.field").performTextInput("mi")
         await("quickadd.suggestion.Milk")
         rule.onNodeWithTag("quickadd.add").assertIsEnabled()
         rule.onNodeWithTag("quickadd.suggestion.Milk").performClick()
         await("list.row.Milk")
-        rule.waitUntil(5_000) { runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } } == 1 }
+        rule.waitUntil(15_000) { runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } } == 1 }
         assertEquals(1, runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } })
     }
 

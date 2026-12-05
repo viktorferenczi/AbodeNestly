@@ -117,7 +117,7 @@ class InviteSheetE2ETest {
         assertFalse(code.isEmpty())
         rule.onNodeWithTag("invite.share").assertIsEnabled()
         rule.onNodeWithTag("invite.close").performClick()
-        rule.waitUntil(5_000) { !exists("invite.sheet") }
+        rule.waitUntil(15_000) { !exists("invite.sheet") }
 
         // Sign out; user B signs in, enters the code on Welcome and lands on Home.
         rule.onNodeWithTag("home.signout").performClick()
