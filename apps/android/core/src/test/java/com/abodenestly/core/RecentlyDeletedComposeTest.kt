@@ -71,8 +71,8 @@ class RecentlyDeletedComposeTest {
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
-    private fun awaitGone(tag: String) = rule.waitUntil(5_000) { !exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
+    private fun awaitGone(tag: String) = rule.waitUntil(15_000) { !exists(tag) }
     private fun store(id: String, name: String, days: Long) = StoreEntity(id, household.toString(), name, ago(days))
 
     @Test

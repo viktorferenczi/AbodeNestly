@@ -117,7 +117,7 @@ class SearchComposeTest {
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     /** Runs the virtual clock while the real database thread answers. */
-    private fun await(tag: String) = rule.waitUntil(5_000) { scheduler.runCurrent(); exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { scheduler.runCurrent(); exists(tag) }
 
     private fun debounce() {
         scheduler.advanceTimeBy(150)

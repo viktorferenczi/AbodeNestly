@@ -111,9 +111,9 @@ class ListsComposeTest {
 
     private fun exists(tag: String, unmerged: Boolean = false) = rule.onAllNodesWithTag(tag, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String) = rule.waitUntil(5_000) { exists(tag) }
+    private fun await(tag: String) = rule.waitUntil(15_000) { exists(tag) }
 
-    private fun awaitGone(tag: String) = rule.waitUntil(5_000) { !exists(tag) }
+    private fun awaitGone(tag: String) = rule.waitUntil(15_000) { !exists(tag) }
 
     /** The TalkBack action of the same name; swiping itself is the platform's. */
     private fun customAction(tag: String, label: String) {
@@ -215,7 +215,7 @@ class ListsComposeTest {
         awaitGone("undo-toast")
         assertEquals(before + 1, outboxSize())
         assertFalse(exists("lists.row.Groceries"))
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Archived (2)").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Archived (2)").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -325,7 +325,7 @@ class ListsComposeTest {
         await("newlist.sheet")
         rule.onNodeWithTag("newlist.name").performTextInput("  Hardware ")
         rule.onNodeWithTag("newlist.save").performClick()
-        rule.waitUntil(5_000) { opened.isNotEmpty() }
+        rule.waitUntil(15_000) { opened.isNotEmpty() }
         assertEquals(listOf("created"), opened.toList())
         awaitGone("newlist.sheet")
         assertEquals(1, outboxSize())

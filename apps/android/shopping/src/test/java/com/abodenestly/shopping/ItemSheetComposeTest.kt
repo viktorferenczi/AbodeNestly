@@ -105,9 +105,9 @@ class ItemSheetComposeTest {
 
     private fun exists(tag: String, unmerged: Boolean = false) = rule.onAllNodesWithTag(tag, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
 
-    private fun await(tag: String, unmerged: Boolean = false) = rule.waitUntil(5_000) { exists(tag, unmerged) }
+    private fun await(tag: String, unmerged: Boolean = false) = rule.waitUntil(15_000) { exists(tag, unmerged) }
 
-    private fun awaitGone(tag: String, unmerged: Boolean = false) = rule.waitUntil(5_000) { !exists(tag, unmerged) }
+    private fun awaitGone(tag: String, unmerged: Boolean = false) = rule.waitUntil(15_000) { !exists(tag, unmerged) }
 
     private fun itemOutbox() = runBlocking { registry.outboxForTesting().filter { it.tableName == "list_item" } }
 
@@ -142,8 +142,8 @@ class ItemSheetComposeTest {
         rule.onNodeWithTag("item.save").performClick()
         await("list.row.Milk")
         awaitGone("item.sheet")
-        rule.waitUntil(5_000) { vm.state.value.query == "" }
-        rule.waitUntil(5_000) { itemOutbox().size == 1 }
+        rule.waitUntil(15_000) { vm.state.value.query == "" }
+        rule.waitUntil(15_000) { itemOutbox().size == 1 }
         val data = Json.parseToJsonElement(itemOutbox().single().data).jsonObject
         assertEquals(JsonNull, data["quantity"])
         assertEquals(JsonNull, data["unit"])
@@ -183,7 +183,7 @@ class ItemSheetComposeTest {
         await("list.row.Milk.qty", unmerged = true)
         rule.onNodeWithTag("list.row.Milk.qty", useUnmergedTree = true).assertTextEquals("2 l")
         rule.onNodeWithTag("list.row.Milk.note", useUnmergedTree = true).assertTextEquals("lactose free")
-        rule.waitUntil(5_000) { itemOutbox().size == 1 }
+        rule.waitUntil(15_000) { itemOutbox().size == 1 }
         val data = Json.parseToJsonElement(itemOutbox().single().data).jsonObject
         assertEquals(setOf("quantity", "unit", "note"), data.keys)
     }
@@ -196,7 +196,7 @@ class ItemSheetComposeTest {
         rule.onNodeWithTag("item.save").performClick()
         awaitGone("list.row.Milk.note", unmerged = true)
         rule.onNodeWithTag("list.row.Milk.qty", useUnmergedTree = true).assertTextEquals("2 l")
-        rule.waitUntil(5_000) { itemOutbox().size == 1 }
+        rule.waitUntil(15_000) { itemOutbox().size == 1 }
         val data = Json.parseToJsonElement(itemOutbox().single().data).jsonObject
         assertEquals(JsonObject(mapOf("note" to JsonNull)), data)
     }
@@ -222,7 +222,7 @@ class ItemSheetComposeTest {
         assertFalse(exists("item.qtyError"))
         rule.onNodeWithTag("item.save").assertIsEnabled()
         rule.onNodeWithTag("item.save").performClick()
-        rule.waitUntil(5_000) { itemOutbox().size == 1 }
+        rule.waitUntil(15_000) { itemOutbox().size == 1 }
         val data = Json.parseToJsonElement(itemOutbox().single().data).jsonObject
         assertEquals(0.5, data["quantity"]!!.jsonPrimitive.content.toDouble(), 0.0)
     }

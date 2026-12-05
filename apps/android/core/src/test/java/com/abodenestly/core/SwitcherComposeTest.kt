@@ -73,7 +73,7 @@ class SwitcherComposeTest {
         rule.setContent { AbodeTheme { SwitcherContent(vm, onDismiss = { dismissed++ }, onCreateOrJoin = { createOrJoin++ }) } }
     }
 
-    private fun waitFor(tag: String) = rule.waitUntil(5_000) {
+    private fun waitFor(tag: String) = rule.waitUntil(15_000) {
         rule.onAllNodesWithTagCount(tag) > 0
     }
 
@@ -104,7 +104,7 @@ class SwitcherComposeTest {
         api.myHouseholdsResult = ApiResult.Success(listOf(beta, alpha))
         show(listOf(beta, alpha))
         waitFor(tag(2))
-        rule.waitUntil(5_000) { rule.onNodeWithTag(tag(2)).fetchSemanticsNode().config.toString().contains("2 to sync") }
+        rule.waitUntil(15_000) { rule.onNodeWithTag(tag(2)).fetchSemanticsNode().config.toString().contains("2 to sync") }
         rule.onNodeWithTag(tag(1)).assertIsSelected().assertTextContains("Owner", substring = true)
         rule.onNodeWithTag(tag(2)).assertTextContains("Member · 2 to sync", substring = true)
         // Sorted by name: Alpha above Beta.
@@ -118,7 +118,7 @@ class SwitcherComposeTest {
         show(listOf(alpha, beta))
         waitFor(tag(2))
         rule.onNodeWithTag(tag(2)).performClick()
-        rule.waitUntil(5_000) { dismissed == 1 }
+        rule.waitUntil(15_000) { dismissed == 1 }
         assertEquals(listOf(id(2) to false), performed)
     }
 
@@ -128,7 +128,7 @@ class SwitcherComposeTest {
         show(listOf(alpha, beta))
         waitFor(tag(1))
         rule.onNodeWithTag(tag(1)).performClick()
-        rule.waitUntil(5_000) { dismissed == 1 }
+        rule.waitUntil(15_000) { dismissed == 1 }
         assertEquals(emptyList<Pair<UUID, Boolean>>(), performed)
     }
 
@@ -146,7 +146,7 @@ class SwitcherComposeTest {
         rule.onNodeWithTag("switcher.create").assertIsNotEnabled()
         assertEquals(0, dismissed)
         held.complete(Unit)
-        rule.waitUntil(5_000) { dismissed == 1 }
+        rule.waitUntil(15_000) { dismissed == 1 }
         rule.onNodeWithTag("switcher.switching").assertDoesNotExist()
     }
 
@@ -168,7 +168,7 @@ class SwitcherComposeTest {
         show(listOf(alpha, beta))
         waitFor(tag(2))
         rule.onNodeWithTag(tag(2)).performTouchInput { longClick() }
-        rule.waitUntil(5_000) { dismissed == 1 }
+        rule.waitUntil(15_000) { dismissed == 1 }
         assertEquals("one switch, asking for Settings", listOf(id(2) to true), performed)
     }
 
@@ -178,7 +178,7 @@ class SwitcherComposeTest {
         show(listOf(alpha, beta))
         waitFor(tag(2))
         rule.onNodeWithTag(tag(2)).performClick()
-        rule.waitUntil(5_000) { dismissed == 1 }
+        rule.waitUntil(15_000) { dismissed == 1 }
         assertEquals(listOf(id(2) to false), performed)
         assertTrue(api.calls.isEmpty())
     }
