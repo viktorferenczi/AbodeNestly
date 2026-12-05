@@ -365,6 +365,21 @@ data class CategoryEntity(
     @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
+/**
+ * The server's `unit_conversion` columns (PANT-13; SPEC §8): "1 [fromUnit] = [factor] [toUnit]". The table has no `id` (its key is
+ * household, from-unit, to-unit), so it is pulled but never queued: a save is a direct write (SPEC §7). Local only: v11 adds it,
+ * with no server change. Twin: iOS v11.
+ */
+@Entity(tableName = "unit_conversion", primaryKeys = ["household_id", "from_unit", "to_unit"])
+data class UnitConversionEntity(
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "from_unit") val fromUnit: String,
+    @ColumnInfo(name = "to_unit") val toUnit: String,
+    val factor: Double,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
 @Dao
 interface MetaDao {
     @Query("SELECT value FROM meta WHERE `key` = :key")
@@ -615,6 +630,14 @@ interface SearchDao {
     /** Every category of the household, soft-deleted ones too: D2 keeps naming a category that was deleted elsewhere (PANT-08). */
     @Query("SELECT * FROM category WHERE household_id = :householdId")
     fun categories(householdId: String): Flow<List<CategoryEntity>>
+
+    /** Every unit conversion of the household (PANT-13). */
+    @Query("SELECT * FROM unit_conversion WHERE household_id = :householdId")
+    fun unitConversions(householdId: String): Flow<List<UnitConversionEntity>>
+
+    /** A conversion the server has just accepted (PANT-13), or as a pull would bring it; the same pair is replaced. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUnitConversion(row: UnitConversionEntity)
 
     /** One row by id, deleted or not (SHOP-10's queued lookups check the name before renaming). */
     @Query("SELECT * FROM list_item WHERE household_id = :householdId AND id = :id")
@@ -915,15 +938,32 @@ val MIGRATION_9_10_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v11 (PANT-13): adds the pulled `unit_conversion` table (D4's Unit conversions, D2's converted figure) and resets the pull cursor
+ * (same rule as v6), so the conversions already on the server are pulled. It has no `id` and is never queued. Local only: no server
+ * change. Twin: iOS v11.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_10_11_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/11.json.
+val MIGRATION_10_11_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `unit_conversion` (`household_id` TEXT NOT NULL, `from_unit` TEXT NOT NULL, `to_unit` TEXT NOT NULL, `factor` REAL NOT NULL, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`household_id`, `from_unit`, `to_unit`))",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
         ListItemEntity::class, PantryItemEntity::class, RecipeEntity::class, AssetEntity::class, MaintTaskEntity::class, StoreEntity::class, LocationEntity::class, ContractorEntity::class,
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
-        ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class,
+        ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

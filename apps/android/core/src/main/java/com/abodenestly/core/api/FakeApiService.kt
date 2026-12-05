@@ -24,6 +24,7 @@ class FakeApiService : ApiService, SyncTransport {
         data class FetchLiveInvite(val householdId: UUID) : Call
         data class RetireInvite(val id: UUID) : Call
         data class DeleteAttachment(val id: UUID) : Call
+        data class UpsertUnitConversion(val householdId: UUID, val fromUnit: String, val toUnit: String, val factor: Double) : Call
         data class FetchMembers(val householdId: UUID) : Call
         data class RemoveMember(val householdId: UUID, val userId: UUID) : Call
         data class MakeOwner(val householdId: UUID, val userId: UUID) : Call
@@ -54,6 +55,7 @@ class FakeApiService : ApiService, SyncTransport {
     @Volatile var liveInviteResult: ApiResult<Invite?> = ApiResult.Success(null)
     @Volatile var retireResult: ApiResult<Unit> = ApiResult.Success(Unit)
     @Volatile var deleteAttachmentResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    @Volatile var upsertUnitConversionResult: ApiResult<Unit> = ApiResult.Success(Unit)
     @Volatile var membersResult: ApiResult<List<MemberRow>> = ApiResult.Success(emptyList())
     @Volatile var removeResult: ApiResult<Unit> = ApiResult.Success(Unit)
     @Volatile var makeOwnerResult: ApiResult<Unit> = ApiResult.Success(Unit)
@@ -124,6 +126,11 @@ class FakeApiService : ApiService, SyncTransport {
     override suspend fun deleteAttachment(id: UUID): ApiResult<Unit> {
         recorded += Call.DeleteAttachment(id)
         return deleteAttachmentResult
+    }
+
+    override suspend fun upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double): ApiResult<Unit> {
+        recorded += Call.UpsertUnitConversion(householdId, fromUnit, toUnit, factor)
+        return upsertUnitConversionResult
     }
 
     override suspend fun fetchMembers(householdId: UUID): ApiResult<List<MemberRow>> {

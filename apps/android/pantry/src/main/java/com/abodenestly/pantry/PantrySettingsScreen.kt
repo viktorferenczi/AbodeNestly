@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abodenestly.sync.CategoryRecord
+import com.abodenestly.sync.UnitConversionRecord
 import com.abodenestly.ui.ListRow
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.OfflineBanner
@@ -54,6 +55,14 @@ internal typealias CategorySheetSlot = @Composable (
     onClose: () -> Unit,
 ) -> Unit
 
+/** The conversion sheet as [PantrySettingsHost] mounts it (PANT-13); tests mount the sheet's body inline instead of a popup. */
+internal typealias UnitSheetSlot = @Composable (
+    editing: UnitConversionRecord?,
+    online: Boolean,
+    onSave: suspend (String, String, Double) -> Boolean,
+    onClose: () -> Unit,
+) -> Unit
+
 /** What the saved sheet flag holds for a new location; any other non-empty value is the id of the location being renamed. */
 private const val NEW_LOCATION = "new"
 
@@ -63,6 +72,7 @@ fun PantrySettingsScreen(viewModel: PantryViewModel, onBack: () -> Unit, modifie
     PantrySettingsHost(
         viewModel, onBack, modifier,
         categorySheet = { categories, editing, onSave, onDelete, onClose -> CategorySheet(categories, editing, onSave, onDelete, onClose) },
+        unitSheet = { editing, online, onSave, onClose -> UnitSheet(editing, online, onSave, onClose) },
     ) { rows, editing, onSave, onClose -> LocationSheet(rows, editing, onSave, onClose) }
 }
 
@@ -72,6 +82,7 @@ internal fun PantrySettingsHost(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     categorySheet: CategorySheetSlot = { categories, editing, onSave, onDelete, onClose -> CategorySheet(categories, editing, onSave, onDelete, onClose) },
+    unitSheet: UnitSheetSlot = { editing, online, onSave, onClose -> UnitSheet(editing, online, onSave, onClose) },
     sheet: LocationSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -79,10 +90,26 @@ internal fun PantrySettingsHost(
     var open by rememberSaveable { mutableStateOf("") }
     // The same flag for categories (PANT-08): "" is closed, NEW_LOCATION adds, anything else edits that id.
     var openCategory by rememberSaveable { mutableStateOf("") }
+    // And for unit conversions (PANT-13): "" is closed, NEW_LOCATION adds, anything else changes the factor of that "from\u0000to" pair.
+    var openUnit by rememberSaveable { mutableStateOf("") }
     PantrySettingsContent(
         ui, onBack, onNew = { open = NEW_LOCATION }, onEdit = { open = it.id }, modifier = modifier,
         onNewCategory = { openCategory = NEW_LOCATION }, onEditCategory = { openCategory = it.id },
+        onNewUnit = { openUnit = NEW_LOCATION }, onEditUnit = { openUnit = unitKeyOf(it) },
     )
+    val editingUnit = ui.unitConversions.firstOrNull { unitKeyOf(it) == openUnit }
+    if (openUnit == NEW_LOCATION || editingUnit != null) {
+        unitSheet(
+            editingUnit,
+            ui.online,
+            { from, to, factor ->
+                val saved = viewModel.saveConversion(from, to, factor)
+                if (saved) openUnit = ""
+                saved
+            },
+            { openUnit = "" },
+        )
+    }
     val editingCategory = ui.categories.firstOrNull { it.id == openCategory && !it.isDeleted }
     // A pull that deletes the category being edited closes its sheet, so Save cannot patch a dead row. Not before the first read: an empty list is not "gone".
     LaunchedEffect(openCategory, editingCategory, ui.loaded) {
@@ -135,9 +162,12 @@ internal fun PantrySettingsContent(
     modifier: Modifier = Modifier,
     onNewCategory: () -> Unit = {},
     onEditCategory: (CategoryRecord) -> Unit = {},
+    onNewUnit: () -> Unit = {},
+    onEditUnit: (UnitConversionRecord) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
     val categoryRows = Categories.rows(ui.categories)
+    val unitRows = Units.rows(ui.unitConversions)
     Column(modifier.fillMaxSize().background(tokens.bg).testTag("pantrysettings.screen")) {
         TextButton(
             onClick = onBack,
@@ -190,6 +220,26 @@ internal fun PantrySettingsContent(
                         )
                     }
                 }
+                item(key = "units.heading") {
+                    Row(Modifier.fillMaxWidth().padding(start = Tokens.ScreenPadding, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Unit conversions", style = MaterialTheme.typography.titleMedium, color = tokens.text,
+                            modifier = Modifier.weight(1f).testTag("pantrysettings.units").semantics { heading() },
+                        )
+                        IconButton(onClick = onNewUnit, modifier = Modifier.sizeIn(minWidth = Tokens.MinTouchTarget, minHeight = Tokens.MinTouchTarget).testTag("pantrysettings.newUnit")) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add conversion", tint = tokens.accent)
+                        }
+                    }
+                }
+                items(unitRows, key = { "unit.${unitKeyOf(it)}" }) { row -> UnitListRow(row, onEditUnit) }
+                if (Units.isDefaultsOnly(ui.unitConversions)) {
+                    item(key = "units.caption") {
+                        Text(
+                            Units.DEFAULTS_CAPTION, style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
+                            modifier = Modifier.padding(horizontal = Tokens.ScreenPadding, vertical = 12.dp).testTag("pantrysettings.unitsCaption"),
+                        )
+                    }
+                }
             }
         }
     }
@@ -233,5 +283,18 @@ private fun CategoryListRow(row: CategoryRecord, onEdit: (CategoryRecord) -> Uni
         },
         onClick = { onEdit(row) },
         modifier = Modifier.testTag("pantrysettings.category.${row.name}"),
+    )
+}
+
+/** The key of a conversion: its two units, as the server keys it. */
+private fun unitKeyOf(row: UnitConversionRecord): String = "${row.fromUnit}\u0000${row.toUnit}"
+
+/** One conversion: "1 kg = 1000 g". A tap opens the sheet to change its factor. */
+@Composable
+private fun UnitListRow(row: UnitConversionRecord, onEdit: (UnitConversionRecord) -> Unit) {
+    ListRow(
+        title = Units.label(row),
+        onClick = { onEdit(row) },
+        modifier = Modifier.testTag("pantrysettings.unit.${row.fromUnit}.${row.toUnit}"),
     )
 }

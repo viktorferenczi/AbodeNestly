@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.abodenestly.core.api.ApiService
 import com.abodenestly.core.members.MembersCache
 import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.DatabaseRegistry
@@ -42,11 +43,13 @@ fun PantryTab(
     scanner: ScannerSetup? = null,
     /** PANT-10: the item photo's API, loader and user; `null` leaves the photo out of the D2 sheet. */
     photos: PantryPhotoSetup? = null,
+    /** PANT-13: writes a unit conversion straight to the server; `null` makes the conversion sheet's Save fail. */
+    api: ApiService? = null,
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
     val pantry: PantryViewModel = viewModel(key = "pantry.locations.$householdId") {
-        PantryViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+        PantryViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline, api = api)
     }
     // The household switch awaits this before it opens the next household's file, so a delete waiting out its undo window
     // is written to this household and not dropped. The ON_STOP and dispose flush in the overview stays as the fallback.

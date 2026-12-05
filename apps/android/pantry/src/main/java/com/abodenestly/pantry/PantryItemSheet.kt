@@ -55,8 +55,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.abodenestly.sync.CategoryRecord
+import com.abodenestly.sync.UnitConversionRecord
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.ui.LocalTokens
 import com.abodenestly.ui.QuantityStepper
@@ -84,10 +86,11 @@ internal fun PantryItemSheet(
     history: HistoryState? = null,
     categories: List<CategoryRecord> = emptyList(),
     photo: (@Composable (PantryItemRecord) -> Unit)? = null,
+    conversions: List<UnitConversionRecord> = emptyList(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, containerColor = LocalTokens.current.bg) {
-        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history, categories, photo)
+        PantryItemSheetContent(sheet, places, today, onSave, onDelete, onClose, shoppingOn, history, categories, photo, conversions)
     }
 }
 
@@ -118,6 +121,8 @@ internal fun PantryItemSheetContent(
     history: HistoryState? = null,
     categories: List<CategoryRecord> = emptyList(),
     photo: (@Composable (PantryItemRecord) -> Unit)? = null,
+    /** PANT-13: the household's conversions; a matching one shows the quantity in the other unit beside the stored one. */
+    conversions: List<UnitConversionRecord> = emptyList(),
 ) {
     val tokens = LocalTokens.current
     val editing = (sheet as? ItemSheetState.Edit)?.item
@@ -230,6 +235,14 @@ internal fun PantryItemSheetContent(
             Text(
                 PantryItems.quantityLabel(editing?.quantity ?: 1.0, unit), color = tokens.text2,
                 modifier = Modifier.testTag("itemsheet.quantity"),
+            )
+        }
+        // PANT-13 AC3: the same amount in the household's other units, judged on the unit as typed.
+        Units.convertedFigures(editing?.quantity ?: 1.0, unit.trim().ifEmpty { null }, conversions).forEach { figure ->
+            Text(
+                Units.figureLabel(figure), color = tokens.text2,
+                modifier = Modifier.fillMaxWidth().testTag("itemsheet.converted.${figure.unit}"),
+                textAlign = TextAlign.End,
             )
         }
         OutlinedTextField(
