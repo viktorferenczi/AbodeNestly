@@ -158,6 +158,20 @@ export type SignAttachmentResponse = {
   storage_path: string;
 };
 
+// ---------- recipes (PANT-12) ----------
+export interface Recipe extends Synced {
+  name: string;
+  instructions: string | null;
+}
+
+export interface RecipeIngredient extends Synced {
+  recipe_id: UUID;
+  name: string;
+  readonly name_key: string;
+  quantity: number | null;
+  unit: string | null;
+}
+
 // ---------- pantry usage (PANT-11) ----------
 /** `GET /pantry/usage` row (SPEC §8): average weekly use of one item name, from `used` movements. */
 export interface UsageStat {

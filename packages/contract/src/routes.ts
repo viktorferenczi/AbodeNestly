@@ -238,6 +238,34 @@ export const routes: Route[] = [
   },
   {
     method: 'get',
+    path: '/pantry/can-make',
+    summary: 'Recipes whose ingredients are all in stock',
+    public: false,
+    query: [{ name: 'household_id', schema: uuid, required: true }],
+    response: {
+      status: 200,
+      schemaName: 'CanMakeResponse',
+      schema: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            household_id: { type: 'string', format: 'uuid' },
+            name: { type: 'string' },
+            instructions: { type: ['string', 'null'] },
+            created_at: { type: 'string', format: 'date-time' },
+            updated_at: { type: 'string', format: 'date-time' },
+            deleted_at: { type: ['string', 'null'], format: 'date-time' },
+            sync_seq: { type: 'integer' },
+          },
+          required: ['id', 'household_id', 'name', 'instructions', 'created_at', 'updated_at', 'deleted_at', 'sync_seq'],
+        },
+      },
+    },
+  },
+  {
+    method: 'get',
     path: '/pantry/usage',
     summary: 'Average weekly consumption per pantry item',
     public: false,

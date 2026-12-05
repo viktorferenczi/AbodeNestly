@@ -28,8 +28,8 @@ api/
   templates/[id]/apply.ts
   export/maintenance.pdf.ts
   reports/maintenance-costs.ts
-  pantry/usage.ts
   pantry/can-make.ts
+  pantry/usage.ts
   devices/index.ts
   devices/[token].ts
   internal/cron/deliver-notifications.ts
