@@ -9,6 +9,8 @@ import type {
   NotificationPref,
   PantryItem,
   PantryMovement,
+  Recipe,
+  RecipeIngredient,
   ShoppingList,
   Store,
   SyncRejection,
@@ -57,7 +59,8 @@ export class HouseholdDb extends Dexie {
   list_item!: Table<ListItem, string>;
   pantry_item!: Table<PantryItem, string>;
   pantry_movement!: Table<PantryMovement, string>;
-  recipe!: Table<NamedRow, string>;
+  recipe!: Table<Recipe, string>;
+  recipe_ingredient!: Table<RecipeIngredient, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;
   store!: Table<Store, string>;
@@ -134,6 +137,11 @@ export class HouseholdDb extends Dexie {
     // the screen writes it directly (SPEC §7). Keyed by the server's PK; the cursor resets like version 6.
     this.version(10)
       .stores({ unit_conversion: '[household_id+from_unit+to_unit], household_id' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // PANT-12: a recipe's ingredients. Pushable and pulled, so the cursor resets like version 6. `recipe` itself has
+    // existed since version 3 (search) and now holds the whole row.
+    this.version(11)
+      .stores({ recipe_ingredient: 'id, household_id, recipe_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }
