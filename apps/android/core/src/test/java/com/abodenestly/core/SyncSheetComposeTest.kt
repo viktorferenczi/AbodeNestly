@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -144,6 +146,8 @@ class SyncSheetComposeTest {
         online.value = false
         show(queued = 1)
         waitForText("Offline")
+        // The pending count is read from the database a moment after the chip shows.
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("sync.pending").and(hasText("Pending changes: 1", substring = true))).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("sync.status").assertTextContains("Offline — changes will sync when you're back online")
         rule.onNodeWithTag("sync.pending").assertTextContains("Pending changes: 1")
     }
