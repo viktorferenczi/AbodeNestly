@@ -1,4 +1,4 @@
-import type { Profile } from '@abodenestly/contract';
+import type { Profile, UnitConversion } from '@abodenestly/contract';
 import type { AuthClient, AuthError, AuthSession, OAuthProvider, Result } from './authClient.ts';
 import type { Membership } from './landing.ts';
 
@@ -20,6 +20,9 @@ export class FakeAuthClient implements AuthClient {
   /** PANT-10: the ids passed to `deleteAttachment`, and the failure to answer with (null: success). */
   deleteAttachmentCalls: Array<{ id: string; deletedAt: string }> = [];
   deleteAttachmentError: AuthError | null = null;
+  /** PANT-13: the rows passed to `upsertUnitConversion`, and the failure to answer with (null: success). */
+  upsertUnitConversionCalls: UnitConversion[] = [];
+  upsertUnitConversionError: AuthError | null = null;
   updateError: AuthError | null = null;
   uploadError: AuthError | null = null;
   /** Set to a pending promise to hold `uploadAvatar` in flight; resolve it to let the upload finish. */
@@ -93,6 +96,12 @@ export class FakeAuthClient implements AuthClient {
   deleteAttachment(id: string, deletedAt: string): Promise<Result<void>> {
     this.deleteAttachmentCalls.push({ id, deletedAt });
     if (this.deleteAttachmentError) return Promise.resolve({ ok: false, error: this.deleteAttachmentError });
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+
+  upsertUnitConversion(row: UnitConversion): Promise<Result<void>> {
+    this.upsertUnitConversionCalls.push(row);
+    if (this.upsertUnitConversionError) return Promise.resolve({ ok: false, error: this.upsertUnitConversionError });
     return Promise.resolve({ ok: true, value: undefined });
   }
 }
