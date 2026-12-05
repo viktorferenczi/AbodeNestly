@@ -7,7 +7,6 @@ import com.abodenestly.sync.LocationRecord
 import com.abodenestly.sync.PantryHistorySource
 import com.abodenestly.sync.PantryItemRecord
 import com.abodenestly.sync.UnitConversionRecord
-import com.abodenestly.sync.putUnitConversion
 import com.abodenestly.core.api.ApiResult
 import com.abodenestly.core.api.ApiService
 import com.abodenestly.sync.UsageMovement
