@@ -189,4 +189,14 @@ describe('PANT-13: unit conversions (D4) and the converted figure (D2)', () => {
     expect(await screen.findByRole('button', { name: '1 kg = 999.5 g' })).toBeTruthy();
     expect(auth.upsertUnitConversionCalls).toEqual([{ ...KG_G, factor: 999.5 }]);
   });
+
+  it('changing a saved factor to 0 shows the message at once and ties it to the field', async () => {
+    await seed([KG_G]);
+    await renderAt('/pantry/settings');
+    fireEvent.click(await screen.findByRole('button', { name: '1 kg = 1000 g' }));
+    fireEvent.change(await screen.findByLabelText('Equals'), { target: { value: '0' } });
+    const message = await screen.findByText('Enter a number above 0');
+    expect(screen.getByLabelText('Equals').getAttribute('aria-describedby')).toBe(message.id);
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

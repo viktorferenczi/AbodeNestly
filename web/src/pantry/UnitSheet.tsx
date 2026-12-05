@@ -73,11 +73,23 @@ export function UnitSheet({ editing, online, onSave, onClose }: Props) {
             autoComplete="off"
             placeholder="kg"
             readOnly={editing != null}
+            aria-describedby={message && (problem === 'from' || problem === 'same') ? errorId : undefined}
           />
         </label>
         <label className={styles.field}>
           Equals
-          <input value={factor} onChange={(e) => setFactor(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="1000" />
+          <input
+            value={factor}
+            onChange={(e) => {
+              setFactor(e.target.value);
+              setDirty(true);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="1000"
+            aria-invalid={problem === 'factor' && dirty}
+            aria-describedby={message && problem === 'factor' ? errorId : undefined}
+          />
         </label>
         <label className={styles.field}>
           To unit
@@ -90,6 +102,7 @@ export function UnitSheet({ editing, online, onSave, onClose }: Props) {
             autoComplete="off"
             placeholder="g"
             readOnly={editing != null}
+            aria-describedby={message && (problem === 'to' || problem === 'same') ? errorId : undefined}
           />
         </label>
         {message ? (
