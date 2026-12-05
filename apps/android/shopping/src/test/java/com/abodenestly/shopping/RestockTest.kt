@@ -77,14 +77,14 @@ class RestockTest {
     private fun quantity() = runBlocking { registry.pantryQuantityForTesting(household, "p1") }
 
     @Test
-    fun `PANT-15: the delta is the list quantity, or 1 when it is empty`() {
+    fun `PANT-15 the delta is the list quantity, or 1 when it is empty`() {
         assertEquals(2.0, restockDelta(2.0), 0.0)
         assertEquals(1.0, restockDelta(null), 0.0)
         assertEquals(1.0, restockDelta(0.0), 0.0)
     }
 
     @Test
-    fun `PANT-15: AC1 Yes queues a restocked delta of the list quantity, moves the local quantity and kicks sync`() {
+    fun `PANT-15 AC1 Yes queues a restocked delta of the list quantity, moves the local quantity and kicks sync`() {
         val vm = viewModel(quantity = 2.0)
         vm.onEvent(ListDetailEvent.Check("i1"))
         vm.onEvent(ListDetailEvent.RestockAnswer(true))
@@ -96,7 +96,7 @@ class RestockTest {
     }
 
     @Test
-    fun `PANT-15: AC2 and AC4 an empty quantity restocks 1, offline`() {
+    fun `PANT-15 AC2 and AC4 an empty quantity restocks 1, offline`() {
         val vm = viewModel(quantity = null)
         vm.onEvent(ListDetailEvent.Check("i1"))
         vm.onEvent(ListDetailEvent.RestockAnswer(true))
@@ -105,7 +105,7 @@ class RestockTest {
     }
 
     @Test
-    fun `PANT-15: AC3 No queues no movement`() {
+    fun `PANT-15 AC3 No queues no movement`() {
         val vm = viewModel(quantity = 2.0)
         vm.onEvent(ListDetailEvent.Check("i1"))
         vm.onEvent(ListDetailEvent.RestockAnswer(false))
@@ -116,7 +116,7 @@ class RestockTest {
     }
 
     @Test
-    fun `PANT-15: a deleted pantry item is not restocked`() {
+    fun `PANT-15 a deleted pantry item is not restocked`() {
         val vm = viewModel(quantity = 2.0, deleted = true)
         vm.onEvent(ListDetailEvent.Check("i1"))
         vm.onEvent(ListDetailEvent.RestockAnswer(true))
