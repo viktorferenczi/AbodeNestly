@@ -67,14 +67,14 @@ struct UnitsLogicTests {
             ConvertedFigure(quantity: 2000, unit: "g"), ConvertedFigure(quantity: 4.4, unit: "lb"),
         ])
         #expect(Units.convertedFigures(quantity: 500, unit: "G", rows: rows) == [
-            ConvertedFigure(quantity: 0.5, unit: "kg"), ConvertedFigure(quantity: 31.25, unit: "oz"),
+            ConvertedFigure(quantity: 31.25, unit: "oz"), ConvertedFigure(quantity: 0.5, unit: "kg"),
         ])
         #expect(Units.convertedFigures(quantity: 1, unit: "bunch", rows: rows).isEmpty)
         #expect(Units.convertedFigures(quantity: 1, unit: nil, rows: rows).isEmpty)
         #expect(Units.convertedFigures(quantity: 1, unit: "  ", rows: rows).isEmpty)
-        // The first row wins when two rows reach the same unit.
+        // Rows are read by from-unit, so "g > kg" comes before "kg > g" and wins when two rows reach the same unit.
         let twice = Units.convertedFigures(quantity: 1, unit: "kg", rows: [conv("kg", "g", 1000), conv("g", "kg", 0.5)])
-        #expect(twice == [ConvertedFigure(quantity: 1000, unit: "g")])
+        #expect(twice == [ConvertedFigure(quantity: 2, unit: "g")])
         #expect(Units.figureLabel(ConvertedFigure(quantity: 1.23456, unit: "kg"), locale: Locale(identifier: "en_US")) == "= 1.235 kg")
     }
 }
