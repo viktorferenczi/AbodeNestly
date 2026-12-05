@@ -110,7 +110,8 @@ jobs:
         # (AttachmentPicker, LowStock, Barcode) and passes on the same code. A second pass re-runs only the test tasks
         # that failed (the rest are up to date), so a real failure still fails the job twice.
         run: |
-          ./gradlew checkModuleGraph lintDevDebug testDevDebugUnitTest --continue || {
+          ./gradlew checkModuleGraph lintDevDebug
+          ./gradlew testDevDebugUnitTest --continue || {
             echo "::warning::Android tests failed once; re-running the failed test tasks"
             ./gradlew testDevDebugUnitTest --continue
           }
