@@ -25,6 +25,8 @@ data class ListItemRecord(
     val barcode: String? = null,
     /** SHOP-16: `manual`, `pantry`, `maintenance`, `template` or `recipe`; null for a row stored without one. */
     val source: String? = null,
+    /** The pantry item a `pantry`-sourced line came from (PANT-15); null otherwise. */
+    val pantryItemId: String? = null,
 )
 
 /**

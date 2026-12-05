@@ -12,6 +12,7 @@ import com.abodenestly.sync.ListItemRecord
 import com.abodenestly.sync.ListRecord
 import com.abodenestly.sync.patch
 import com.abodenestly.sync.remove
+import com.abodenestly.sync.restock
 import com.abodenestly.sync.setShareToken
 import com.abodenestly.sync.writeItem
 import java.time.Instant
@@ -205,8 +206,6 @@ class ListDetailViewModel(
     private val now: () -> Instant = Instant::now,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    /** SHOP-16: Yes on "Restock pantry?" (X2 writes the `restocked` movement). No never calls it, so No writes nothing. */
-    private val onRestock: (ListItemRecord) -> Unit = {},
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(ListDetailUiState(online = isOnline.value, listId = listId))
     val state: StateFlow<ListDetailUiState> = mutableState.asStateFlow()
@@ -675,11 +674,25 @@ class ListDetailViewModel(
     /** SHOP-16: set from the household's module flag; it can change while the screen is open. */
     fun setPantryOn(on: Boolean) = mutableState.update { it.copy(pantryOn = on) }
 
-    /** SHOP-16: Yes hands the item to X2, No only closes the prompt. The check-off is not affected either way. */
+    /**
+     * SHOP-16 / PANT-15: Yes queues one `restocked` movement of the list quantity (1 when empty) against the line's pantry item,
+     * applied to the local quantity at once, then kicks sync. No only closes the prompt and writes nothing. The check-off is not affected either way.
+     */
     private fun answerRestock(yes: Boolean) {
         val item = mutableState.value.restock ?: return
         mutableState.update { it.copy(restock = null) }
-        if (yes) onRestock(item)
+        val pantryItemId = item.pantryItemId
+        if (!yes || pantryItemId == null) return
+        scope.launch {
+            val written = try {
+                database.restock(householdId, pantryItemId, item.quantity, now())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (written) kick()
+        }
     }
 
     /** Unchecking is its own undo: written at once, no toast. */

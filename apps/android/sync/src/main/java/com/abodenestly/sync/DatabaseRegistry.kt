@@ -614,6 +614,13 @@ open class DatabaseRegistry(
     /** Test seam: the queued mutations in insertion order. */
     suspend fun outboxForTesting(): List<OutboxEntity> = withOpen { it.outbox().all() }
 
+    /** Test seam: the stored quantity of a pantry row, or null when there is no such row. */
+    suspend fun pantryQuantityForTesting(id: UUID, pantryItemId: String): Double? = withOpenFor(id) { db ->
+        db.openHelper.readableDatabase.query("SELECT quantity FROM pantry_item WHERE id = ?", arrayOf(pantryItemId)).use { c ->
+            if (!c.moveToFirst() || c.isNull(0)) null else c.getDouble(0)
+        }
+    }
+
     /** Test seam: queues one mutation so pending counts have something to count. */
     suspend fun enqueueForTesting(table: String = "shopping_list", rowId: UUID = UUID.randomUUID()) = withOpen {
         it.outbox().insert(
@@ -664,7 +671,7 @@ open class DatabaseRegistry(
         fun toItemRecord(e: ListItemEntity) = ListItemRecord(
             id = e.id, listId = e.listId, name = e.name, nameKey = e.nameKey, checked = e.checked == true,
             deletedAt = e.deletedAt, createdAt = e.createdAt, quantity = e.quantity, unit = e.unit, note = e.note,
-            checkedAt = e.checkedAt, barcode = e.barcode, source = e.source,
+            checkedAt = e.checkedAt, barcode = e.barcode, source = e.source, pantryItemId = e.pantryItemId,
         )
 
         fun toEntity(a: Activity) = ActivityEntity(

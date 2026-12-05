@@ -185,6 +185,23 @@ suspend fun DatabaseRegistry.delta(householdId: UUID, pantryItemId: String, delt
     }
 }
 
+/** PANT-15: the delta of a restock is the list quantity, or 1 when it has none (web `restockDelta`). */
+fun restockDelta(quantity: Double?): Double = if (quantity != null && quantity > 0) quantity else 1.0
+
+/**
+ * PANT-15: Yes on "Restock pantry?". Queues one `restocked` delta against the live pantry item the list line came from and moves
+ * the local quantity in the same transaction, offline too. False (and nothing written) when there is no live item. Twin: iOS `HouseholdDatabase.restock`.
+ */
+suspend fun DatabaseRegistry.restock(householdId: UUID, pantryItemId: String, quantity: Double?, now: Instant = Instant.now()): Boolean =
+    withOpenFor(householdId) { db ->
+        db.runInTransaction(Callable {
+            val raw = db.openHelper.writableDatabase
+            val live = raw.query("SELECT 1 FROM pantry_item WHERE id = ? AND deleted_at IS NULL", arrayOf(pantryItemId)).use { it.moveToFirst() }
+            if (live) applyDelta(raw, pantryItemId, restockDelta(quantity), "restocked", now)
+            live
+        })
+    }
+
 /** The body of [delta], for a caller that has its own transaction (a read that decides the delta, or a delete). */
 internal fun applyDelta(raw: SupportSQLiteDatabase, pantryItemId: String, delta: Double, reason: String, now: Instant) {
     val rounded = round3(delta)
