@@ -43,15 +43,18 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
     start.current = e.clientX;
     latest.current = 0;
     dragged.current = false;
-    // Keeps pointerup coming to the row when the finger drifts off it.
-    e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e: PointerEvent) => {
     if (start.current == null) return;
     const raw = e.clientX - start.current;
     // Only a direction that has a handler follows the finger.
     const delta = raw < 0 ? (onSwipeLeft ? raw : 0) : onSwipeRight ? raw : 0;
-    if (Math.abs(delta) > 4) dragged.current = true;
+    if (Math.abs(delta) > 4 && !dragged.current) {
+      dragged.current = true;
+      // Capture only once it is a drag: capturing on pointerdown retargets the click to the row,
+      // so a plain mouse click never reached the open button.
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
     latest.current = delta;
     setDx(delta);
   };
