@@ -46,16 +46,13 @@ public final class ListDetailModel {
     @ObservationIgnored private let kick: @Sendable () async -> Void
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
-    /// Yes on "Restock pantry?" (X2 writes the `restocked` movement). No never calls it, so No writes nothing.
-    @ObservationIgnored private let onRestock: @MainActor (ListItemRecord) -> Void
 
     public init(
         householdId: UUID, listId: UUID, userId: UUID?, database: HouseholdDatabase,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = Lists.undoWindow,
-        statusWindow: Duration = Lists.undoWindow, onRestock: @escaping @MainActor (ListItemRecord) -> Void = { _ in }
+        statusWindow: Duration = Lists.undoWindow
     ) {
-        self.onRestock = onRestock
         self.undoWindow = undoWindow
         self.statusWindow = statusWindow
         self.householdId = householdId
@@ -374,11 +371,14 @@ public final class ListDetailModel {
         if PantryBadge.offersRestock(item, pantryOn: pantryOn) { restockPrompt = item }
     }
 
-    /// SHOP-16: Yes hands the item to X2, No only closes the prompt. The check-off is not affected either way.
-    public func answerRestock(yes: Bool) {
+    /// SHOP-16 / PANT-15: Yes queues one `restocked` movement of the list quantity (1 when empty) against the line's pantry
+    /// item, applied to the local quantity at once, then kicks sync. No only closes the prompt and writes nothing.
+    /// The check-off is not affected either way.
+    public func answerRestock(yes: Bool) async {
         guard let item = restockPrompt else { return }
         restockPrompt = nil
-        if yes { onRestock(item) }
+        guard yes, let pantryItemId = item.pantryItemId else { return }
+        if (try? await database.restock(pantryItemId: pantryItemId, quantity: item.quantity)) == true { await kick() }
     }
 
     /// The "from pantry" chip text of a row, or `nil`.

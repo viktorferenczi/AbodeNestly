@@ -62,7 +62,7 @@ struct PantryBadgeTests {
     func no() async throws {
         let h = try await harness()
         h.model.check(try item(h, "Eggs"))
-        h.model.answerRestock(yes: false)
+        await h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
         let out = try await h.db.outboxForTesting()
         #expect(!out.contains { $0.table == "pantry_movement" })
@@ -73,9 +73,9 @@ struct PantryBadgeTests {
         let h = try await harness()
         h.model.check(try item(h, "Eggs"))
         // The view maps a dismissed dialog to `answerRestock(yes: false)`.
-        h.model.answerRestock(yes: false)
+        await h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
-        h.model.answerRestock(yes: false)
+        await h.model.answerRestock(yes: false)
         #expect(h.model.restockPrompt == nil)
     }
 
@@ -87,33 +87,11 @@ struct PantryBadgeTests {
         h.model.pantryOn = true
         await h.settle { h.model.unchecked.count == 1 }
         h.model.check(try #require(h.model.unchecked.first))
-        h.model.answerRestock(yes: false)
+        await h.model.answerRestock(yes: false)
         await h.settle { h.model.checked.count == 1 }
         let out = try await h.db.outboxForTesting()
         #expect(out.filter { $0.table == "list_item" }.count >= 1)
         #expect(!out.contains { $0.table == "pantry_movement" })
         #expect(await h.kickCount >= 1)
-    }
-
-    @Test("SHOP-16: Yes hands the item to X2 once")
-    func yes() async throws {
-        var restocked: [String] = []
-        let household = UUID()
-        let db = try await openSyncDatabase(household)
-        let list = UUID()
-        try await seedList(db, id: list, name: "Groceries")
-        try await seedPantryItem(db, list: list, name: "Eggs", source: "pantry")
-        let model = ListDetailModel(
-            householdId: household, listId: list, userId: nil, database: db, kick: {}, undoWindow: .seconds(30),
-            onRestock: { restocked.append($0.name) }
-        )
-        model.pantryOn = true
-        let follower = Task { await model.start() }
-        defer { follower.cancel() }
-        for _ in 0..<2000 where model.unchecked.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-        model.check(try #require(model.unchecked.first))
-        model.answerRestock(yes: true)
-        model.answerRestock(yes: true)
-        #expect(restocked == ["Eggs"])
     }
 }
