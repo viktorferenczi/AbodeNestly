@@ -23,6 +23,8 @@ data class ListItemRecord(
     val checkedAt: String? = null,
     /** SHOP-11: copied with the item when a template is added to a list. */
     val barcode: String? = null,
+    /** SHOP-16: `manual`, `pantry`, `maintenance`, `template` or `recipe`; null for a row stored without one. */
+    val source: String? = null,
 )
 
 /**

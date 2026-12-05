@@ -66,7 +66,14 @@ data class ListDetailUiState(
     val status: String? = null,
     /** SHOP-13: the C8 share sheet is open. */
     val shareOpen: Boolean = false,
+    /** SHOP-16: the pantry module is on, so pantry-sourced rows get the badge and the prompt. */
+    val pantryOn: Boolean = false,
+    /** SHOP-16: the pantry-sourced item just checked off, while "Restock pantry?" waits for Yes or No. */
+    val restock: ListItemRecord? = null,
 ) {
+    /** SHOP-16: the "from pantry" chip text of a row, or null. */
+    fun pantryBadge(item: ListItemRecord): String? = PantryBadge.badge(item, pantryOn)
+
     val isGone: Boolean get() = loaded && detail.list == null
 
     /** The list's store when it points to a live store: what the chip shows and the picker starts on. */
@@ -147,6 +154,9 @@ sealed interface ListDetailEvent {
     /** The checkbox on an unchecked row: the check-off is written when its undo window ends. */
     data class Check(val itemId: String) : ListDetailEvent
 
+    /** SHOP-16: the answer to "Restock pantry?". Closing the dialog is No. */
+    data class RestockAnswer(val yes: Boolean) : ListDetailEvent
+
     /** The checkbox on a checked row: written at once, no toast. */
     data class Uncheck(val itemId: String) : ListDetailEvent
 
@@ -195,6 +205,8 @@ class ListDetailViewModel(
     private val now: () -> Instant = Instant::now,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** SHOP-16: Yes on "Restock pantry?" (X2 writes the `restocked` movement). No never calls it, so No writes nothing. */
+    private val onRestock: (ListItemRecord) -> Unit = {},
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(ListDetailUiState(online = isOnline.value, listId = listId))
     val state: StateFlow<ListDetailUiState> = mutableState.asStateFlow()
@@ -259,6 +271,7 @@ class ListDetailViewModel(
             is ListDetailEvent.Delete -> delete(event.itemId)
             is ListDetailEvent.Undo -> undo(event.actionId)
             is ListDetailEvent.Check -> check(event.itemId)
+            is ListDetailEvent.RestockAnswer -> answerRestock(event.yes)
             is ListDetailEvent.Uncheck -> uncheck(event.itemId)
             ListDetailEvent.ClearChecked -> clearChecked()
             ListDetailEvent.OpenPicker -> openPicker()
@@ -656,6 +669,17 @@ class ListDetailViewModel(
         val item = s.liveItem(itemId) ?: return
         if (item.checked || itemId in s.pendingCheckIds) return
         begin(PendingAction.Check(item.id, item.name))
+        if (PantryBadge.offersRestock(item, s.pantryOn)) mutableState.update { it.copy(restock = item) }
+    }
+
+    /** SHOP-16: set from the household's module flag; it can change while the screen is open. */
+    fun setPantryOn(on: Boolean) = mutableState.update { it.copy(pantryOn = on) }
+
+    /** SHOP-16: Yes hands the item to X2, No only closes the prompt. The check-off is not affected either way. */
+    private fun answerRestock(yes: Boolean) {
+        val item = mutableState.value.restock ?: return
+        mutableState.update { it.copy(restock = null) }
+        if (yes) onRestock(item)
     }
 
     /** Unchecking is its own undo: written at once, no toast. */

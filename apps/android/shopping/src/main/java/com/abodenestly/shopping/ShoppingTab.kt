@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +38,8 @@ fun ShoppingTab(
     share: ShareSetup? = null,
     /** SHOP-14: the microphone and recognizer; `null` hides the quick-add bar's mic button. */
     voice: VoiceSetup? = null,
+    /** SHOP-16: the pantry module is on, for the "from pantry" badge and the restock prompt. */
+    pantryOn: Boolean = false,
 ) {
     // Keyed by household: the overview follows that household's database, and a switch starts a fresh model.
     val lists: ListsViewModel = viewModel(key = "shopping.lists.$householdId") {
@@ -61,6 +64,7 @@ fun ShoppingTab(
             val detail: ListDetailViewModel = viewModel(key = "shopping.list.$householdId.$id") {
                 ListDetailViewModel(householdId, id, userId, database, kick = { sync.kick() }, isOnline = isOnline)
             }
+            LaunchedEffect(pantryOn) { detail.setPantryOn(pantryOn) }
             ListDetailScreen(detail, onBack = { openListId = null }, onManageStores = { storesOpen = true }, scanner = scanner, share = share, voice = voice)
         }
     }
