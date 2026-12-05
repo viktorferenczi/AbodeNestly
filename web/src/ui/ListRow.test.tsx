@@ -54,6 +54,17 @@ describe('ListRow', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('a mouse press and release on the open button still clicks it (no early pointer capture)', () => {
+    render(<ul><ListRow title="Groceries" onOpen={() => undefined} onSwipeLeft={() => undefined} /></ul>);
+    const surface = screen.getByRole('button', { name: /Groceries/ }).parentElement!;
+    const capture = vi.fn();
+    surface.setPointerCapture = capture;
+    fireEvent.pointerDown(surface, { clientX: 100, pointerId: 1 });
+    expect(capture).not.toHaveBeenCalled();
+    fireEvent.pointerMove(surface, { clientX: 50, pointerId: 1 });
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the action buttons it is given', () => {
     const onClick = vi.fn();
     render(<ul><ListRow title="Groceries" onOpen={() => undefined} actions={<button type="button" aria-label="Archive Groceries" onClick={onClick}>Archive</button>} /></ul>);
