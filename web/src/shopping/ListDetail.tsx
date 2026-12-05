@@ -65,6 +65,11 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  const showNotice = (text: string) => {
+    setNotice(text);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), UNDO_MS);
+  };
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const queue = useMemo(() => (db ? createCheckOffQueue({ db, deps, userId, onChange: rerender }) : null), [db, deps, userId]);
 
@@ -360,7 +365,7 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
         <RestockPrompt
           name={restocking.name}
           onAnswer={(answer) => {
-            answerRestock(answer, restocking, (item) => void onRestock?.(db, deps, item).catch(() => undefined));
+            answerRestock(answer, restocking, (item) => void onRestock?.(db, deps, item).catch(() => showNotice("Couldn't restock the pantry")));
             setRestocking(null);
           }}
         />
