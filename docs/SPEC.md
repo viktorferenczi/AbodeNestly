@@ -1662,7 +1662,9 @@ create table house (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint house_name_not_blank check (btrim(name) <> ''),
+  constraint house_build_year_range check (build_year is null or build_year between 1000 and 9999)
 );
 call setup_scoped('house');
 
