@@ -512,6 +512,7 @@ private struct PantryScreen: View {
     @State private var model: PantrySettingsModel
     @State private var items: PantryItemsModel
     @State private var usage: PantryUsageModel
+    @State private var recipes: RecipesModel
     @State private var path: [PantryRoute] = []
     @Environment(\.scenePhase) private var scenePhase
     /// The shopping module is on: the item sheet shows the auto-add switch (PANT-04).
@@ -525,6 +526,8 @@ private struct PantryScreen: View {
         case settings
         case eatSoon
         case usage
+        case recipes
+        case recipe(UUID)
     }
 
     init(householdId: UUID, userId: UUID?, shoppingOn: Bool, environment: AppEnvironment, flushes: PendingFlushes) {
@@ -547,6 +550,10 @@ private struct PantryScreen: View {
         )
         _model = State(initialValue: settings)
         _usage = State(initialValue: PantryUsageModel(householdId: householdId, database: environment.database))
+        _recipes = State(initialValue: RecipesModel(
+            householdId: householdId, database: environment.database, userId: userId, shoppingOn: shoppingOn,
+            kick: { await sync.kick() }
+        ))
         _items = State(initialValue: PantryItemsModel(
             householdId: householdId, database: environment.database, locations: settings,
             // A sync run that ended also resolves the lookups queued while offline (PANT-09).
@@ -581,7 +588,7 @@ private struct PantryScreen: View {
                         item: item, householdId: householdId, userId: userId, environment: environment
                     ))
                 },
-                onOpenUsage: { path.append(.usage) }
+                onOpenUsage: { path.append(.usage) }, onOpenRecipes: { path.append(.recipes) }
             )
             .navigationDestination(for: PantryRoute.self) { route in
                 switch route {
@@ -591,11 +598,19 @@ private struct PantryScreen: View {
                     EatSoonView(model: items, isOnline: environment.network.isOnline)
                 case .usage:
                     UsageView(model: usage, isOnline: environment.network.isOnline)
+                case .recipes:
+                    RecipesView(model: recipes, isOnline: environment.network.isOnline, onOpen: { path.append(.recipe($0)) })
+                case .recipe(let id):
+                    RecipeDetailView(
+                        model: recipes, recipeId: id, isOnline: environment.network.isOnline,
+                        onClose: { path.removeAll { $0 == .recipe(id) } }
+                    )
                 }
             }
         }
         // A delete still inside its undo window is written when the person leaves the tab or the app, not dropped.
         // A household switch awaits `flushes` first; this stays as the fallback for every other way out.
+        .onChange(of: shoppingOn, initial: true) { _, on in recipes.shoppingOn = on }
         .onAppear { [items] in flushes.pantry = { await items.flush() } }
         .onDisappear { Task { await items.flush() } }
         .onChange(of: scenePhase) { _, phase in

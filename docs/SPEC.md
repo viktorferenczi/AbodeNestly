@@ -1404,25 +1404,27 @@ call setup_scoped('store_item_order');
 
 -- Learn when an item is checked: position = rank of check among list's checks
 create or replace function learn_store_order() returns trigger
-language plpgsql as $$
+language plpgsql security definer set search_path = public as $$
 declare sid uuid; pos int;
 begin
-  if new.checked and not coalesce(old.checked,false) then
-    select store_id into sid from shopping_list where id = new.list_id;
-    if sid is null then return new; end if;
-    select count(*) into pos from list_item
-      where list_id = new.list_id and checked and deleted_at is null and id <> new.id;
-    insert into store_item_order(household_id, store_id, name_key, mean_position)
-      values (new.household_id, sid, new.name_key, pos)
-    on conflict (store_id, name_key) do update
-      set mean_position = (store_item_order.mean_position * store_item_order.samples + pos)
-                          / (store_item_order.samples + 1),
-          samples = store_item_order.samples + 1;
-  end if;
+  if new.deleted_at is not null then return new; end if;
+  select store_id into sid from shopping_list where id = new.list_id;
+  if sid is null then return new; end if;
+  select count(*) into pos from list_item
+    where list_id = new.list_id and checked and deleted_at is null and id <> new.id;
+  insert into store_item_order(household_id, store_id, name_key, mean_position)
+    values (new.household_id, sid, new.name_key, pos)
+  on conflict (store_id, name_key) do update
+    set mean_position = (store_item_order.mean_position * store_item_order.samples + pos)
+                        / (store_item_order.samples + 1),
+        samples = store_item_order.samples + 1,
+        updated_at = now();
   return new;
 end $$;
+revoke execute on function learn_store_order() from public, anon, authenticated;
 create trigger list_item_learn after update on list_item
-  for each row execute function learn_store_order();
+  for each row when (new.checked and not old.checked)
+  execute function learn_store_order();
 
 create table item_price (
   id            uuid primary key default gen_random_uuid(),
@@ -1662,7 +1664,9 @@ create table house (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint house_name_not_blank check (btrim(name) <> ''),
+  constraint house_build_year_range check (build_year is null or build_year between 1000 and 9999)
 );
 call setup_scoped('house');
 

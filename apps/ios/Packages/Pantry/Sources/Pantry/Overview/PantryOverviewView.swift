@@ -14,6 +14,7 @@ public struct PantryOverviewView: View {
     private let onOpenSettings: () -> Void
     private let onOpenEatSoon: () -> Void
     private let onOpenUsage: () -> Void
+    private let onOpenRecipes: () -> Void
     private let makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)?
     private let photo: ((PantryItemRow) -> AnyView)?
     @SceneStorage("pantry.location") private var stored = ""
@@ -23,13 +24,15 @@ public struct PantryOverviewView: View {
     public init(
         model: PantryItemsModel, isOnline: Bool, shoppingOn: Bool, onOpenSettings: @escaping () -> Void,
         onOpenEatSoon: @escaping () -> Void, makeScanner: (@MainActor (_ selected: UUID?) -> BarcodeScannerModel)? = nil,
-        photo: ((PantryItemRow) -> AnyView)? = nil, onOpenUsage: @escaping () -> Void = {}
+        photo: ((PantryItemRow) -> AnyView)? = nil, onOpenUsage: @escaping () -> Void = {},
+        onOpenRecipes: @escaping () -> Void = {}
     ) {
         self.model = model
         self.photo = photo
         self.makeScanner = makeScanner
         self.onOpenEatSoon = onOpenEatSoon
         self.onOpenUsage = onOpenUsage
+        self.onOpenRecipes = onOpenRecipes
         self.isOnline = isOnline
         self.shoppingOn = shoppingOn
         self.onOpenSettings = onOpenSettings
@@ -40,7 +43,7 @@ public struct PantryOverviewView: View {
             model: model, isOnline: isOnline, selected: Locations.selection(stored, in: model.locationRows),
             onSelect: { stored = $0?.uuidString ?? "" }, onOpenSettings: onOpenSettings, shoppingOn: shoppingOn,
             onOpenEatSoon: onOpenEatSoon, makeScanner: makeScanner, photo: photo,
-            onOpenUsage: onOpenUsage
+            onOpenUsage: onOpenUsage, onOpenRecipes: onOpenRecipes
         )
         .onAppear { if model.searchText.isEmpty { model.searchText = storedQuery } }
         .onChange(of: model.searchText) { _, text in storedQuery = text }
@@ -64,6 +67,8 @@ struct PantryOverviewContent: View {
     var photo: ((PantryItemRow) -> AnyView)?
     /// Opens D5 (PANT-11); last and defaulted like `onOpenEatSoon`.
     var onOpenUsage: () -> Void = {}
+    /// Opens D6 (PANT-12); last and defaulted like `onOpenUsage`.
+    var onOpenRecipes: () -> Void = {}
     @State var scanner: BarcodeScannerModel? = nil
 
     var body: some View {
@@ -148,6 +153,11 @@ struct PantryOverviewContent: View {
                 Button(action: onOpenEatSoon) { Image(systemName: "clock.badge.exclamationmark") }
                     .accessibilityLabel("Eat soon")
                     .accessibilityIdentifier("pantry.eatsoon")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: onOpenRecipes) { Image(systemName: "fork.knife") }
+                    .accessibilityLabel("Recipes")
+                    .accessibilityIdentifier("pantry.recipes")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onOpenUsage) { Image(systemName: "chart.bar") }

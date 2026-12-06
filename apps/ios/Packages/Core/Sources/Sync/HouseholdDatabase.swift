@@ -807,6 +807,14 @@ public actor HouseholdDatabase {
         }
     }
 
+    /// The stored quantity of a pantry row, for tests: proves a local write landed beside its outbox entry.
+    func pantryQuantityForTesting(id: UUID) throws -> Double? {
+        let pool = try requirePool()
+        return try pool.read { db in
+            try Double.fetchOne(db, sql: "SELECT quantity FROM pantry_item WHERE id = ?", arguments: [id.uuidString.lowercased()])
+        }
+    }
+
     func requirePool() throws -> DatabasePool {
         guard let pool else { throw HouseholdDatabaseError.notOpen }
         return pool

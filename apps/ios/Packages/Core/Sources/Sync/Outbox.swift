@@ -5,8 +5,8 @@ import GRDB
 /// Which tables the sync loop sends and which columns it never sends.
 public enum SyncTables {
     /// Tables the server accepts mutations for (api/_lib/sync/tables.ts). Rows queued for other tables wait, unsent and
-    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08.
-    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item"]
+    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08, `recipe` and `recipe_ingredient` with PANT-12.
+    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item", "recipe", "recipe_ingredient"]
 
     /// Every table SPEC §6.2 names; the closed set a write may target (table names go into SQL text).
     static let known: Set<String> = [
@@ -228,6 +228,28 @@ extension HouseholdDatabase {
         let rowId = pantryItemId.uuidString.lowercased()
         try pool.write { db in
             try Self.applyDelta(db, rowId: rowId, delta: delta, reason: reason, now: now)
+        }
+    }
+
+    /// PANT-15: the delta of a restock is the list quantity, or 1 when it has none (web `restockDelta`).
+    public static func restockDelta(_ quantity: Double?) -> Double {
+        if let quantity, quantity > 0 { return quantity }
+        return 1
+    }
+
+    /// PANT-15: Yes on "Restock pantry?". Queues one `restocked` delta against the live pantry item the list line came from
+    /// and moves the local quantity in the same write, offline too. `false` (and nothing written) when there is no live item.
+    @discardableResult
+    public func restock(pantryItemId: UUID, quantity: Double?, now: Date = Date()) throws -> Bool {
+        let pool = try requirePool()
+        guard handle?.householdId != nil else { throw HouseholdDatabaseError.notOpen }
+        let rowId = pantryItemId.uuidString.lowercased()
+        let delta = Self.restockDelta(quantity)
+        return try pool.write { db in
+            let live = try Int.fetchOne(db, sql: "SELECT 1 FROM pantry_item WHERE id = ? AND deleted_at IS NULL", arguments: [rowId]) != nil
+            guard live else { return false }
+            try Self.applyDelta(db, rowId: rowId, delta: delta, reason: "restocked", now: now)
+            return true
         }
     }
 
