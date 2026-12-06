@@ -36,6 +36,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** What the network does: refuses (as `HttpApiService` reports an `IOException`) or accepts everything. */
 private class RecipesTransport : SyncTransport {
     @Volatile var offline = true
+
+    /** What the first pulls bring, as the server hands the recipes over before the network goes. */
+    @Volatile var pulled: Map<String, List<kotlinx.serialization.json.JsonObject>> = emptyMap()
     val pushes = CopyOnWriteArrayList<SyncPushBody>()
 
     override suspend fun push(body: SyncPushBody): SyncResult<SyncPushResult> {
@@ -44,7 +47,7 @@ private class RecipesTransport : SyncTransport {
     }
 
     override suspend fun pull(householdId: String, since: Long, limit: Int): SyncResult<SyncPullPage> =
-        if (offline) SyncResult.Failure(SyncFailure.Network) else SyncResult.Success(SyncPullPage(cursor = since))
+        if (offline) SyncResult.Failure(SyncFailure.Network) else SyncResult.Success(SyncPullPage(cursor = since + 1, changes = if (since == 0L) pulled else emptyMap()))
 
     override suspend fun refreshSession() = Unit
 }
@@ -99,23 +102,21 @@ class RecipesOfflineTest {
         seedItem(registry, hid, "p2", "Eggs", quantity = 6.0)
         seedItem(registry, hid, "p3", "Salt", quantity = 1.0)
         registry.insertList(ShoppingList(uuid(7), household, "Groceries"))
-        registry.applyPull(
-            household,
-            SyncPullPage(
-                cursor = 1,
-                changes = mapOf(
-                    "recipe" to listOf(pulledRecipe("r1", "Pancakes"), pulledRecipe("r2", "Brine")),
-                    "recipe_ingredient" to listOf(
-                        pulledIngredient("i1", "r1", "Flour", 500.0, "g", "2026-12-01T08:00:00.000Z"),
-                        pulledIngredient("i2", "r1", "Eggs", 2.0, null, "2026-12-01T08:00:00.001Z"),
-                        pulledIngredient("i3", "r2", "Salt", null, null, "2026-12-01T08:00:00.000Z"),
-                        pulledIngredient("i4", "r2", "Water", null, null, "2026-12-01T08:00:00.001Z"),
-                    ),
-                ),
-            ),
-        )
         val transport = RecipesTransport()
         val engine = LiveSyncEngine(transport, registry, isOnline = { true }, scope = scope)
+        transport.pulled = mapOf(
+            "recipe" to listOf(pulledRecipe("r1", "Pancakes"), pulledRecipe("r2", "Brine")),
+            "recipe_ingredient" to listOf(
+                pulledIngredient("i1", "r1", "Flour", 500.0, "g", "2026-12-01T08:00:00.000Z"),
+                pulledIngredient("i2", "r1", "Eggs", 2.0, null, "2026-12-01T08:00:00.001Z"),
+                pulledIngredient("i3", "r2", "Salt", null, null, "2026-12-01T08:00:00.000Z"),
+                pulledIngredient("i4", "r2", "Water", null, null, "2026-12-01T08:00:00.001Z"),
+            ),
+        )
+        // The first sync brings the recipes; then the network goes.
+        transport.offline = false
+        engine.run()
+        transport.offline = true
         var n = 0
         val vm = RecipesViewModel(
             household, registry, kick = { engine.run() }, isOnline = MutableStateFlow(false), userId = "u1",
