@@ -135,7 +135,34 @@ data class RecipeEntity(
     @ColumnInfo(name = "household_id") val householdId: String,
     val name: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    // The server's other columns (PANT-12); v12 adds them. Null on a row stored before the column existed.
+    val instructions: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
+
+/**
+ * The server's `recipe_ingredient` columns (PANT-12; SPEC §8): one ingredient of a recipe. `quantity` is null for "some". Pulled and
+ * pushed; v12 adds it. `name_key` is the server's, or the client's own until the next pull. Twin: iOS v12.
+ */
+@Entity(tableName = "recipe_ingredient", indices = [Index(value = ["household_id", "recipe_id"])])
+data class RecipeIngredientEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "recipe_id") val recipeId: String,
+    val name: String,
+    @ColumnInfo(name = "name_key") val nameKey: String? = null,
+    val quantity: Double? = null,
+    val unit: String? = null,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
+/** The list "Add missing to list" writes to (PANT-12): id and name of the oldest live list that is neither archived nor a template. */
+data class RecipeListRow(val id: String, val name: String)
 
 @Entity(tableName = "asset", indices = [Index(value = ["household_id"])])
 data class AssetEntity(
@@ -631,6 +658,17 @@ interface SearchDao {
     @Query("SELECT * FROM category WHERE household_id = :householdId")
     fun categories(householdId: String): Flow<List<CategoryEntity>>
 
+    /** The household's live recipe ingredients, in the order they were written (PANT-12). */
+    @Query("SELECT * FROM recipe_ingredient WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY created_at, id")
+    fun recipeIngredients(householdId: String): Flow<List<RecipeIngredientEntity>>
+
+    /** The list Add missing writes to (PANT-12, D7): the oldest live list that is neither archived nor a template. */
+    @Query(
+        "SELECT id, name FROM shopping_list WHERE household_id = :householdId AND deleted_at IS NULL AND archived_at IS NULL " +
+            "AND COALESCE(is_template, 0) = 0 ORDER BY COALESCE(created_at, ''), id LIMIT 1",
+    )
+    fun recipeTargetList(householdId: String): Flow<RecipeListRow?>
+
     /** Every unit conversion of the household (PANT-13). */
     @Query("SELECT * FROM unit_conversion WHERE household_id = :householdId")
     fun unitConversions(householdId: String): Flow<List<UnitConversionEntity>>
@@ -955,6 +993,28 @@ val MIGRATION_10_11_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v12 (PANT-12): adds the server's `recipe` columns (the v3 table only had the name) and `recipe_ingredient`, both pulled and
+ * pushed, and resets the pull cursor (same rule as v6), so the recipes already on the server are pulled again. Local only: no
+ * server change. Twin: iOS v12.
+ */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_11_12_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/12.json.
+val MIGRATION_11_12_SQL = listOf(
+    "ALTER TABLE `recipe` ADD COLUMN `instructions` TEXT",
+    "ALTER TABLE `recipe` ADD COLUMN `created_at` TEXT",
+    "ALTER TABLE `recipe` ADD COLUMN `updated_at` TEXT",
+    "ALTER TABLE `recipe` ADD COLUMN `sync_seq` INTEGER",
+    "CREATE TABLE IF NOT EXISTS `recipe_ingredient` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `recipe_id` TEXT NOT NULL, `name` TEXT NOT NULL, `name_key` TEXT, `quantity` REAL, `unit` TEXT, `deleted_at` TEXT, `created_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_recipe_ingredient_household_id_recipe_id` ON `recipe_ingredient` (`household_id`, `recipe_id`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -962,8 +1022,9 @@ val MIGRATION_10_11_SQL = listOf(
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
+        RecipeIngredientEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {
