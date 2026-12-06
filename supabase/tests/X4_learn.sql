@@ -1,7 +1,7 @@
 -- X4-db: the list_item_learn trigger (SPEC §9 X4). SHOP-06_order.sql tests the table; this tests what writes it.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(18);
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000c1', 'c1@example.com', 'authenticated', 'authenticated');
@@ -44,13 +44,22 @@ select results_eq($$select mean_position, samples from public.store_item_order
   where store_id = current_setting('test.store')::uuid and name_key = 'milk'$$,
   $$values (0.5::numeric, 2)$$, 'X4: AC1 the running mean moves and samples increases');
 
+-- A soft-deleted row teaches nothing
+select lives_ok($$insert into public.list_item (id, household_id, list_id, name)
+  values ('00000000-0000-0000-0000-00000000c004', current_setting('test.home')::uuid, current_setting('test.groceries')::uuid, 'cheese')$$,
+  'X4: a line that is about to be deleted');
+select lives_ok($$update public.list_item set deleted_at = now(), checked = true
+  where id = '00000000-0000-0000-0000-00000000c004'$$, 'X4: it is checked and deleted in one write');
+select is((select count(*)::int from public.store_item_order where name_key = 'cheese'), 0,
+  'X4: a soft-deleted line teaches no order');
+
 -- AC2: a list without a store writes nothing
-reset role;
-insert into public.shopping_list (id, household_id, name)
-  values (current_setting('test.plain')::uuid, current_setting('test.home')::uuid, 'Plain');
-insert into public.list_item (id, household_id, list_id, name)
-  values ('00000000-0000-0000-0000-00000000c003', current_setting('test.home')::uuid, current_setting('test.plain')::uuid, 'eggs');
-update public.list_item set checked = true where id = '00000000-0000-0000-0000-00000000c003';
+select lives_ok($$insert into public.shopping_list (id, household_id, name)
+  values (current_setting('test.plain')::uuid, current_setting('test.home')::uuid, 'Plain')$$, 'X4: a list without a store');
+select lives_ok($$insert into public.list_item (id, household_id, list_id, name)
+  values ('00000000-0000-0000-0000-00000000c003', current_setting('test.home')::uuid, current_setting('test.plain')::uuid, 'eggs')$$,
+  'X4: AC2 a line on it');
+select lives_ok($$update public.list_item set checked = true where id = '00000000-0000-0000-0000-00000000c003'$$, 'X4: AC2 eggs checked');
 select is((select count(*)::int from public.store_item_order where name_key = 'eggs'), 0,
   'X4: AC2 no store, no order row');
 
