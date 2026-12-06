@@ -12,7 +12,7 @@ import { Landing } from '../core/auth/Landing.tsx';
 import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, Stores } from '../shopping/index.ts';
-import { EatSoon, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
+import { EatSoon, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -51,7 +51,7 @@ export function createAppRouter() {
                 { path: '/shopping', element: <Lists /> },
                 { path: '/shopping/stores', element: <Stores /> },
                 { path: '/shopping/stores/:id', element: <Placeholder /> },
-                { path: '/shopping/:listId', element: <ListDetail /> },
+                { path: '/shopping/:listId', element: <ListDetail onRestock={restockFromListItem} /> },
               ],
             },
             {
