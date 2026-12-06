@@ -5,6 +5,7 @@ import type {
   SyncPushRequest,
   CreateInviteRequest,
   SignAttachmentRequest,
+  ConsumablesToListRequest,
   UpdateModulesRequest,
 } from './types.ts';
 
@@ -28,6 +29,10 @@ export function isCreateInviteRequest(v: unknown): v is CreateInviteRequest {
 }
 
 const absentOrBoolean = (v: unknown): boolean => v === undefined || typeof v === 'boolean';
+
+export function isConsumablesToListRequest(v: unknown): v is ConsumablesToListRequest {
+  return isRecord(v) && isUuidString(v.list_id);
+}
 
 export function isUpdateModulesRequest(v: unknown): v is UpdateModulesRequest {
   return (
