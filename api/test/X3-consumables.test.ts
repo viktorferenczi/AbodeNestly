@@ -66,9 +66,12 @@ describe('sendConsumablesToList', () => {
   });
 
   it('X3: AC2: the insert skips a consumable with an unchecked line of the same name_key and task', async () => {
-    const client = fakeClient([{ household_id: HOME, enabled: true }], [{ id: LIST }], []);
+    const client = fakeClient([{ household_id: HOME, enabled: true }], [{ id: LIST }], [], []);
     await expect(sendConsumablesToList(client, 'user-1', TASK, LIST)).resolves.toEqual([]);
-    const { text, values } = client.queries[2]!;
+    // Concurrent calls for the same task and list are serialised by an advisory lock taken before the insert.
+    expect(client.queries[2]!.text).toContain('pg_advisory_xact_lock');
+    expect(client.queries[2]!.values).toEqual([TASK, LIST]);
+    const { text, values } = client.queries[3]!;
     expect(values).toEqual([HOME, LIST, TASK, 'user-1']);
     expect(text).toContain("'maintenance'");
     expect(text).toContain('not exists');

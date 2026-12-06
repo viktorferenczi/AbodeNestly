@@ -44,6 +44,11 @@ export async function sendConsumablesToList(
   );
   if (!list.rows[0]) throw new ApiError(404, 'not_found', 'List not found');
 
+  // The not-exists check below cannot see a line another transaction has not committed yet, so two calls for the
+  // same task and list would both insert. A transaction-scoped advisory lock on the pair makes the second one wait
+  // for the first to commit, and then its check sees the lines. (list_item has no unique index for maintenance lines.)
+  await client.query('select pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))', [taskId, listId]);
+
   const { rows } = await client.query(
     `insert into list_item (household_id, list_id, name, quantity, unit, source, maint_task_id, created_by)
      select $1::uuid, $2::uuid, c.name, c.quantity, c.unit, 'maintenance', $3::uuid, $4::uuid

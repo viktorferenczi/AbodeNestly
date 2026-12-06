@@ -117,6 +117,17 @@ describe('POST /tasks/{id}/consumables-to-list (X3-api)', () => {
     expect(open.rows[0].n).toBe(1);
   });
 
+  it('X3: two concurrent calls for the same task and list add each consumable once', async () => {
+    const task = await seedTask(aliceHome, 'Race', [
+      ['Sandpaper', 3, null],
+      ['Gloves', 1, null],
+    ]);
+    const results = await Promise.all(Array.from({ length: 4 }, () => send(alice.token, task, aliceList)));
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    const stored = await admin.query('select count(*)::int as n from list_item where maint_task_id = $1 and not checked', [task]);
+    expect(stored.rows[0].n).toBe(2);
+  });
+
   it('X3: AC3: shopping off is module_disabled and no line is inserted', async () => {
     const carol = await signUp();
     const home = await createHousehold(carol, 'Carol home');
