@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -193,7 +194,7 @@ fun RecipeDetailScreen(viewModel: RecipesViewModel, recipeId: String, shoppingOn
     LaunchedEffect(recipeId) { viewModel.clearNotice() }
     val summary = ui.summary(recipeId)
     RecipeDetailContent(
-        summary, ui.loaded, shoppingOn, ui.target, ui.notice, ui.online, onBack,
+        summary, ui.loaded, shoppingOn, ui.target, ui.notice, ui.online, onBack, noticeCount = ui.noticeCount,
         onEdit = { editing = true }, onAddMissing = { if (summary != null) scope.launch { viewModel.addMissing(summary) } },
         modifier = modifier,
     )
@@ -232,6 +233,7 @@ internal fun RecipeDetailContent(
     onAddMissing: () -> Unit,
     modifier: Modifier = Modifier,
     locale: Locale = Locale.getDefault(),
+    noticeCount: Int = 0,
 ) {
     val tokens = LocalTokens.current
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("recipe.screen")) {
@@ -303,10 +305,13 @@ internal fun RecipeDetailContent(
                                     )
                                 }
                                 if (notice != null) {
-                                    Text(
-                                        notice, style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
-                                        modifier = Modifier.testTag("recipe.notice").semantics { liveRegion = LiveRegionMode.Polite },
-                                    )
+                                    // A fresh node per notice, so TalkBack announces the same text again after a repeat tap.
+                                    key(noticeCount) {
+                                        Text(
+                                            notice, style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
+                                            modifier = Modifier.testTag("recipe.notice").semantics { liveRegion = LiveRegionMode.Polite },
+                                        )
+                                    }
                                 }
                             }
                         }

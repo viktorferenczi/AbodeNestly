@@ -40,6 +40,8 @@ data class RecipesUiState(
     val summaries: List<RecipeSummary> = emptyList(),
     val target: RecipeTargetList? = null,
     val notice: String? = null,
+    /** Counts every notice set, so a repeat of the same text is a new event for TalkBack. */
+    val noticeCount: Int = 0,
     val writeFailed: Boolean = false,
 ) {
     fun summary(id: String): RecipeSummary? = summaries.firstOrNull { it.id == id }
@@ -70,6 +72,7 @@ class RecipesViewModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val noticeFlow = MutableStateFlow<String?>(null)
+    private val noticeCountFlow = MutableStateFlow(0)
     private val failedFlow = MutableStateFlow(false)
     private val filterFlow = MutableStateFlow(RecipeFilter.All)
 
@@ -105,7 +108,7 @@ class RecipesViewModel(
         Source(r, i, s, c, t.first, t.second)
     }
 
-    val state: StateFlow<RecipesUiState> = combine(source, isOnline, noticeFlow, failedFlow) { read, online, notice, failed ->
+    val state: StateFlow<RecipesUiState> = combine(source, isOnline, noticeFlow, noticeCountFlow, failedFlow) { read, online, notice, count, failed ->
         val loaded = read.recipes != null && read.ingredients != null && read.items != null && read.targetRead
         RecipesUiState(
             loaded = loaded,
@@ -113,6 +116,7 @@ class RecipesViewModel(
             summaries = if (loaded) PantryRecipes.summaries(read.recipes.orEmpty(), read.ingredients.orEmpty(), read.items.orEmpty(), read.conversions) else emptyList(),
             target = read.target,
             notice = notice,
+            noticeCount = count,
             writeFailed = failed,
         )
     }.stateIn(scope, SharingStarted.Eagerly, RecipesUiState(online = isOnline.value))
@@ -164,6 +168,7 @@ class RecipesViewModel(
         if (lines.isEmpty()) return 0
         return try {
             val count = database.addRecipeItems(householdId, list.id, lines, userId, lines.map { newId() }, now())
+            noticeCountFlow.update { it + 1 }
             noticeFlow.value = PantryRecipes.addedMessage(count, list.name)
             kick()
             count

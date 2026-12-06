@@ -357,6 +357,8 @@ class RecipesTest {
 
         // A repeat adds the lines again (no dedupe, like web), and the notice clears with the next screen.
         assertEquals(2, vm.addMissing(summary))
+        // The same text again is a new event, so TalkBack announces it again.
+        assertEquals(2, vm.state.value.noticeCount)
         vm.clearNotice()
         assertNull(vm.state.value.notice)
     }
