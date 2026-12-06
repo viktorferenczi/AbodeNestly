@@ -887,7 +887,8 @@ create table maint_task (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint maint_task_title_not_blank check (btrim(title) <> '')
 );
 call setup_scoped('maint_task');
 create index maint_task_due_idx on maint_task(household_id, next_due) where deleted_at is null;
