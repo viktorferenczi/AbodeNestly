@@ -906,7 +906,8 @@ create table task_consumable (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint task_consumable_name_not_blank check (btrim(name) <> '')
 );
 call setup_scoped('task_consumable');
 
