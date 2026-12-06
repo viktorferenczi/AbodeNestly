@@ -296,6 +296,31 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-12: the server's `recipe` columns (the v3 table only had the name) and `recipe_ingredient`. Both are pushed and
+        // pulled, so the cursor is reset per the v6 rule or rows below the old cursor never arrive.
+        migrator.registerMigration("v12") { db in
+            for (name, type) in [
+                ("instructions", "TEXT"), ("name_key", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT"), ("sync_seq", "INTEGER"),
+            ] {
+                try db.execute(sql: "ALTER TABLE recipe ADD COLUMN \(name) \(type)")
+            }
+            try db.create(table: "recipe_ingredient") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("recipe_id", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("name_key", .text)
+                t.column("quantity", .double)
+                t.column("unit", .text)
+                t.column("deleted_at", .text)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX recipe_ingredient_recipe_idx ON recipe_ingredient (household_id, recipe_id)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }
