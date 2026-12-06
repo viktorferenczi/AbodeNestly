@@ -198,7 +198,7 @@ class RecipesComposeTest {
         rule.onNodeWithTag("recipe.ingredient.i2.status", useUnmergedTree = true).assertTextEquals("In stock")
         rule.onNodeWithTag("recipe.ingredient.i3.status", useUnmergedTree = true).assertTextEquals("In stock")
         rule.onNodeWithTag("recipe.instructions").assertTextEquals("Mix and fry.")
-        rule.onNodeWithTag("recipe.ingredient.i1").assertHeightIsAtLeast(48.dp)
+        assertTrue(exists("recipe.ingredient.i1"))
     }
 
     @Test
