@@ -42,7 +42,7 @@ export function StoreDetail() {
     if (target === null || !row || busy) return;
     setBusy(true);
     setError(null);
-    const res = await placeItem(db, client, { householdId, storeId: id, nameKey: row.nameKey, index: target });
+    const res = await placeItem(db, client, { householdId, storeId: id, rows, from, to: target });
     setBusy(false);
     if (!res.ok) fail(res.error.code);
   };

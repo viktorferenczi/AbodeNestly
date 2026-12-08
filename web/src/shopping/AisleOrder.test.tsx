@@ -133,23 +133,33 @@ describe('SHOP-06: store detail (C5)', () => {
     expect(names()).toEqual(['Eggs', 'Milk']);
   });
 
-  it('AC4 moving an item down writes mean_position = its new index with samples 5', async () => {
+  it('AC4 moving an item down writes a position between its new neighbours with samples 5', async () => {
     await seed([order('eggs', 0), order('milk', 1), order('bread', 2)]);
     const { auth } = await renderAt('/shopping/stores/s1');
     fireEvent.click(await screen.findByRole('button', { name: 'Move Eggs down' }));
     await waitFor(() => expect(auth.upsertStoreItemOrderCalls).toHaveLength(1));
-    expect(auth.upsertStoreItemOrderCalls[0]).toEqual({ household_id: 'h1', store_id: 's1', name_key: 'eggs', mean_position: 1, samples: 5 });
-    await waitFor(async () => expect((await storedOrders()).find((o) => o.name_key === 'eggs')).toMatchObject({ mean_position: 1, samples: 5 }));
+    expect(auth.upsertStoreItemOrderCalls[0]).toEqual({ household_id: 'h1', store_id: 's1', name_key: 'eggs', mean_position: 1.5, samples: 5 });
+    await waitFor(async () => expect((await storedOrders()).find((o) => o.name_key === 'eggs')).toMatchObject({ mean_position: 1.5, samples: 5 }));
+    await waitFor(() => expect(names()).toEqual(['Milk', 'Eggs', 'Bread']));
   });
 
-  it('AC4 dropping a dragged row on another sets the dropped row\'s index', async () => {
+  it('AC4 dropping a dragged row on another puts it in front of the first stop', async () => {
     await seed([order('eggs', 0), order('milk', 1), order('bread', 2)]);
     const { auth } = await renderAt('/shopping/stores/s1');
     const rows = within(await screen.findByRole('list', { name: 'Aisle order' })).getAllByRole('listitem');
     fireEvent.dragStart(rows[2]!);
     fireEvent.drop(rows[0]!);
     await waitFor(() => expect(auth.upsertStoreItemOrderCalls).toHaveLength(1));
-    expect(auth.upsertStoreItemOrderCalls[0]).toMatchObject({ name_key: 'bread', mean_position: 0, samples: 5 });
+    expect(auth.upsertStoreItemOrderCalls[0]).toMatchObject({ name_key: 'bread', mean_position: -1, samples: 5 });
+  });
+
+  it('AC4 a move works when positions have gaps (10, 20, 30)', async () => {
+    await seed([order('eggs', 10), order('milk', 20), order('bread', 30)]);
+    const { auth } = await renderAt('/shopping/stores/s1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Eggs down' }));
+    await waitFor(() => expect(auth.upsertStoreItemOrderCalls).toHaveLength(1));
+    expect(auth.upsertStoreItemOrderCalls[0]).toMatchObject({ name_key: 'eggs', mean_position: 25 });
+    await waitFor(() => expect(names()).toEqual(['Milk', 'Eggs', 'Bread']));
   });
 
   it('the first row cannot move up and the last cannot move down', async () => {

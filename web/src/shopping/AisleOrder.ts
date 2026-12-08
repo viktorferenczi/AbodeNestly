@@ -55,15 +55,36 @@ export function nameLookup(items: readonly { name: string; created_at: string }[
 export type OrderWriter = Pick<AuthClient, 'upsertStoreItemOrder' | 'deleteStoreItemOrders'>;
 
 /**
- * C5 drag (AC4): the dropped row's mean_position becomes its new index and its samples 5. `store_item_order` has no id,
- * so /sync cannot carry it: this writes straight to the server (SPEC §7) and, once that succeeds, to the local table so
- * the screen updates at once. A failure (offline) writes nothing locally.
+ * The writes that make the row at `from` land at `to` (AC4). Positions are means, not ranks, so setting the row to its
+ * index is not enough: with ties or gaps (`0,1,2` or `10,20,30`) it can stay where it was. The row takes the midpoint
+ * of its new neighbours (one write); when the neighbours leave no room (a tie) every row whose position is not its
+ * index is renumbered.
  */
-export async function placeItem(db: HouseholdDb, client: OrderWriter, input: { householdId: string; storeId: string; nameKey: string; index: number }): Promise<Result<void>> {
-  const row = { household_id: input.householdId, store_id: input.storeId, name_key: input.nameKey, mean_position: input.index, samples: DRAG_SAMPLES };
-  const res = await client.upsertStoreItemOrder(row);
-  if (res.ok) await db.store_item_order.put(row);
-  return res;
+export function planMove(rows: readonly AisleRowModel[], from: number, to: number): { nameKey: string; position: number }[] {
+  const moved = rows[from];
+  if (!moved) return [];
+  const order = rows.filter((_, i) => i !== from);
+  order.splice(to, 0, moved);
+  const prev = order[to - 1]?.meanPosition;
+  const next = order[to + 1]?.meanPosition;
+  const position = prev !== undefined && next !== undefined ? (prev + next) / 2 : prev !== undefined ? prev + 1 : next !== undefined ? next - 1 : 0;
+  if ((prev === undefined || position > prev) && (next === undefined || position < next)) return [{ nameKey: moved.nameKey, position }];
+  return order.flatMap((r, i) => (r.meanPosition === i ? [] : [{ nameKey: r.nameKey, position: i }]));
+}
+
+/**
+ * C5 drag (AC4): writes the plan of the move, each row with samples 5. `store_item_order` has no id, so /sync cannot
+ * carry it: this writes straight to the server (SPEC §7) and, once a write succeeds, to the local table so the screen
+ * updates at once. A failure (offline) stops there and writes nothing more.
+ */
+export async function placeItem(db: HouseholdDb, client: OrderWriter, input: { householdId: string; storeId: string; rows: readonly AisleRowModel[]; from: number; to: number }): Promise<Result<void>> {
+  for (const w of planMove(input.rows, input.from, input.to)) {
+    const row = { household_id: input.householdId, store_id: input.storeId, name_key: w.nameKey, mean_position: w.position, samples: DRAG_SAMPLES };
+    const res = await client.upsertStoreItemOrder(row);
+    if (!res.ok) return res;
+    await db.store_item_order.put(row);
+  }
+  return { ok: true, value: undefined };
 }
 
 /** C5 "Reset learning" (AC5): deletes every order row of the store, on the server first and then locally. */

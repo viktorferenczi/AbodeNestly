@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aisleRows, DRAG_SAMPLES, moveTarget, nameLookup, sortByAisle } from './AisleOrder.ts';
+import { aisleRows, DRAG_SAMPLES, moveTarget, nameLookup, planMove, sortByAisle } from './AisleOrder.ts';
 
 const item = (name: string, created_at: string) => ({ name, created_at });
 const order = (store_id: string, name_key: string, mean_position: number, samples = 1) => ({ store_id, name_key, mean_position, samples });
@@ -71,5 +71,42 @@ describe('SHOP-06: drag target', () => {
     expect(moveTarget(1, 1, 3)).toBeNull();
     expect(moveTarget(1, 3, 3)).toBeNull();
     expect(moveTarget(-1, 0, 3)).toBeNull();
+  });
+});
+
+describe('SHOP-06: planMove', () => {
+  const rows = (...p: number[]) => p.map((meanPosition, i) => ({ nameKey: `k${i}`, name: `K${i}`, meanPosition, samples: 1 }));
+  const landed = (r: ReturnType<typeof rows>, from: number, to: number) => {
+    const plan = new Map(planMove(r, from, to).map((w) => [w.nameKey, w.position]));
+    return r
+      .map((x) => ({ k: x.nameKey, p: plan.get(x.nameKey) ?? x.meanPosition }))
+      .sort((a, b) => a.p - b.p || a.k.localeCompare(b.k))
+      .map((x) => x.k);
+  };
+
+  it('puts the row between its new neighbours with one write', () => {
+    expect(planMove(rows(0, 1, 2), 0, 1)).toEqual([{ nameKey: 'k0', position: 1.5 }]);
+    expect(planMove(rows(10, 20, 30), 0, 2)).toEqual([{ nameKey: 'k0', position: 31 }]);
+    expect(planMove(rows(10, 20, 30), 2, 0)).toEqual([{ nameKey: 'k2', position: 9 }]);
+  });
+
+  it('lands at the target index for every move over positions with gaps, ties and fractions', () => {
+    for (const r of [rows(0, 1, 2, 3), rows(10, 20, 30, 40), rows(1, 1, 1, 1), rows(0, 0.5, 0.75, 3)]) {
+      for (let from = 0; from < r.length; from++) {
+        for (let to = 0; to < r.length; to++) {
+          if (from === to) continue;
+          const expected = r.map((x) => x.nameKey).filter((k) => k !== `k${from}`);
+          expected.splice(to, 0, `k${from}`);
+          expect(landed(r, from, to)).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it('renumbers the rows whose position is not their index when the neighbours tie', () => {
+    expect(planMove(rows(1, 1, 1), 0, 1)).toEqual([
+      { nameKey: 'k1', position: 0 },
+      { nameKey: 'k2', position: 2 },
+    ]);
   });
 });
