@@ -1,3 +1,4 @@
+import Foundation
 import Sync
 
 /// SHOP-17: a line sent from a maintenance task says which job it is for, "for: Boiler service". The title comes from the
