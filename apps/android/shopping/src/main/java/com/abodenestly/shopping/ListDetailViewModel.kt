@@ -5,11 +5,13 @@ import com.abodenestly.scanner.Barcode
 import com.abodenestly.scanner.BarcodeScannerModel
 import com.abodenestly.scanner.BarcodeStore
 import com.abodenestly.scanner.ScannerDevice
+import com.abodenestly.sync.AisleOrder
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.ItemChange
 import com.abodenestly.sync.ListDetail
 import com.abodenestly.sync.ListItemRecord
 import com.abodenestly.sync.ListRecord
+import com.abodenestly.sync.StoreOrderRecord
 import com.abodenestly.sync.patch
 import com.abodenestly.sync.remove
 import com.abodenestly.sync.restock
@@ -71,6 +73,8 @@ data class ListDetailUiState(
     val pantryOn: Boolean = false,
     /** SHOP-16: the pantry-sourced item just checked off, while "Restock pantry?" waits for Yes or No. */
     val restock: ListItemRecord? = null,
+    /** SHOP-06: the household's learned aisle positions, read from the local table so the order works offline. */
+    val orders: List<StoreOrderRecord> = emptyList(),
 ) {
     /** SHOP-16: the "from pantry" chip text of a row, or null. */
     fun pantryBadge(item: ListItemRecord): String? = PantryBadge.badge(item, pantryOn)
@@ -112,9 +116,12 @@ data class ListDetailUiState(
             return detail.items.filter { it.id !in gone }
         }
 
-    /** Oldest first, so a new item lands at the bottom; the id breaks ties so the order never flickers. */
+    /**
+     * In the order the household walks the list's store (SHOP-06): learned items by position, the rest after them oldest first.
+     * A list without a store is plain oldest first, so a new item lands at the bottom; the id breaks ties so the order never flickers.
+     */
     val unchecked: List<ListItemRecord>
-        get() = visible.filter { !it.checked }.sortedWith(compareBy<ListItemRecord>({ it.createdAt ?: "" }, { it.id }))
+        get() = AisleOrder.sort(visible.filter { !it.checked }, orders, currentStoreId)
 
     /** Newest check-off first. */
     val checked: List<ListItemRecord>
@@ -233,6 +240,9 @@ class ListDetailViewModel(
     private val committing = java.util.concurrent.ConcurrentHashMap.newKeySet<PendingAction>()
 
     init {
+        scope.launch {
+            database.storeOrderRows(householdId).collect { rows -> mutableState.update { it.copy(orders = rows) } }
+        }
         scope.launch {
             database.observeListDetail(householdId, listId).collect { detail ->
                 mutableState.update { s ->

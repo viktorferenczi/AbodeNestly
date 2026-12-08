@@ -550,6 +550,42 @@ open class DatabaseRegistry(
     }
 
     /**
+     * Every learned aisle position of the household (SHOP-06), re-emitted when one changes. Follows the open database like
+     * [unitConversionRows]; nothing is emitted while [id] is not the open household.
+     */
+    fun storeOrderRows(id: UUID): Flow<List<StoreOrderRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else db.search().storeItemOrders(id.toString()).map { rows -> rows.mapNotNull(::toOrderRecord) }.catch { }
+    }
+
+    private fun toOrderRecord(e: StoreItemOrderEntity): StoreOrderRecord? =
+        e.meanPosition?.let { StoreOrderRecord(e.storeId, e.nameKey, it, e.samples ?: 1) }
+
+    /** One store's learned positions as they are now (SHOP-06), for planning a move. Throws [DatabaseNotOpenException] for another household. */
+    suspend fun storeOrdersOf(householdId: UUID, storeId: String): List<StoreOrderRecord> = withOpenFor(householdId) { db ->
+        db.search().storeItemOrdersOf(storeId).mapNotNull(::toOrderRecord)
+    }
+
+    /** The household's item names, for showing a learned `name_key` as typed (SHOP-06). */
+    suspend fun itemNames(householdId: UUID): List<ItemNameRow> = withOpenFor(householdId) { db -> db.search().itemNames(householdId.toString()) }
+
+    /**
+     * Stores a position the server has just accepted so the screen updates at once (SHOP-06). Nothing is queued: the table has no
+     * `id`, so `/sync` cannot carry it (SPEC §7) and the next pull brings the server's copy. Throws [DatabaseNotOpenException] for another household.
+     */
+    suspend fun putStoreOrder(householdId: UUID, row: StoreOrderRecord) = withOpenFor(householdId) { db ->
+        db.search().upsertStoreItemOrder(
+            StoreItemOrderEntity(row.storeId, row.nameKey, householdId.toString(), row.meanPosition, row.samples),
+        )
+    }
+
+    /** Drops every learned position of one store after the server has deleted them (SHOP-06). */
+    suspend fun deleteStoreOrders(householdId: UUID, storeId: String) = withOpenFor(householdId) { db ->
+        db.search().deleteStoreItemOrders(storeId)
+    }
+
+    /**
      * The household's live pantry items (PANT-02), re-emitted when one changes. Follows the open database like
      * [locationRows]; nothing is emitted while [id] is not the open household.
      */

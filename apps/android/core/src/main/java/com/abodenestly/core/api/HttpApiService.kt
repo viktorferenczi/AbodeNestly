@@ -125,6 +125,25 @@ class HttpApiService(
         if (deleted) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
     }
 
+    override suspend fun upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int): ApiResult<Unit> = guarded {
+        val body = buildJsonObject {
+            put("household_id", householdId.toString())
+            put("store_id", storeId.toString())
+            put("name_key", nameKey)
+            put("mean_position", meanPosition)
+            put("samples", samples)
+        }.toString()
+        val headers = restHeaders() + ("Prefer" to "resolution=merge-duplicates,return=minimal")
+        val reply = perform(restUrl("store_item_order", "on_conflict" to "store_id,name_key"), "POST", headers, body)
+        if (reply.status in 200..299) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
+    }
+
+    override suspend fun deleteStoreItemOrders(storeId: UUID): ApiResult<Unit> = guarded {
+        val headers = restHeaders() + ("Prefer" to "return=minimal")
+        val reply = perform(restUrl("store_item_order", "store_id" to "eq.$storeId"), "DELETE", headers)
+        if (reply.status in 200..299) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
+    }
+
     override suspend fun upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double): ApiResult<Unit> = guarded {
         val body = buildJsonObject {
             put("household_id", householdId.toString())

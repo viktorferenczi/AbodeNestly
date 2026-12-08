@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.abodenestly.core.api.ApiService
 import com.abodenestly.scanner.ScannerSetup
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncEngine
@@ -40,6 +41,8 @@ fun ShoppingTab(
     voice: VoiceSetup? = null,
     /** SHOP-16: the pantry module is on, for the "from pantry" badge and the restock prompt. */
     pantryOn: Boolean = false,
+    /** SHOP-06: the direct writes behind C5 (`store_item_order` has no id, so `/sync` cannot carry them); `null` makes a move or reset fail as offline. */
+    api: ApiService? = null,
 ) {
     // Keyed by household: the overview follows that household's database, and a switch starts a fresh model.
     val lists: ListsViewModel = viewModel(key = "shopping.lists.$householdId") {
@@ -48,14 +51,24 @@ fun ShoppingTab(
     var openListId by rememberSaveable(householdId) { mutableStateOf<String?>(null) }
     // Stores sits above Lists and the open list (SHOP-05): back returns to where it was opened.
     var storesOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    // C5 sits above Stores (SHOP-06): the store's id and name, or null.
+    var openStoreId by rememberSaveable(householdId) { mutableStateOf<String?>(null) }
+    var openStoreName by rememberSaveable(householdId) { mutableStateOf("") }
     Box(modifier.fillMaxSize().testTag("tab.shopping.content")) {
         val id = openListId
-        if (storesOpen) {
+        val storeId = openStoreId
+        if (storesOpen && storeId != null) {
+            BackHandler { openStoreId = null }
+            val detail: StoreDetailViewModel = viewModel(key = "shopping.store.$householdId.$storeId") {
+                StoreDetailViewModel(householdId, storeId, database, api, isOnline = isOnline)
+            }
+            StoreDetailScreen(detail, openStoreName, onBack = { openStoreId = null })
+        } else if (storesOpen) {
             BackHandler { storesOpen = false }
             val stores: StoresViewModel = viewModel(key = "shopping.stores.$householdId") {
                 StoresViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
             }
-            StoresScreen(stores, onBack = { storesOpen = false })
+            StoresScreen(stores, onBack = { storesOpen = false }, onOpen = { row -> openStoreName = row.name; openStoreId = row.id })
         } else if (id == null) {
             ListsScreen(lists, onOpen = { openListId = it }, onOpenStores = { storesOpen = true })
         } else {
