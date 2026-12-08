@@ -24,6 +24,47 @@ private func item(_ name: String, created: String) -> ListItemRecord {
 struct AisleOrderLogicTests {
     private let store = UUID()
 
+    private func rows(_ positions: [Double]) -> [StoreOrderRow] {
+        positions.enumerated().map { StoreOrderRow(storeId: store, nameKey: "k\($0.offset)", meanPosition: $0.element, samples: 1) }
+    }
+
+    /// The keys in walking order once the plan's writes are applied.
+    private func landed(_ input: [StoreOrderRow], from: Int, to: Int) -> [String] {
+        var position = Dictionary(uniqueKeysWithValues: input.map { ($0.nameKey, $0.meanPosition) })
+        for write in AisleOrder.planMove(input, from: from, to: to) { position[write.nameKey] = write.position }
+        return input.map(\.nameKey).sorted { (position[$0]!, $0) < (position[$1]!, $1) }
+    }
+
+    @Test("SHOP-06: planMove puts the row between its new neighbours with one write")
+    func midpoint() {
+        let down = AisleOrder.planMove(rows([0, 1, 2]), from: 0, to: 1)
+        #expect(down.count == 1 && down[0].nameKey == "k0" && down[0].position == 1.5)
+        let end = AisleOrder.planMove(rows([10, 20, 30]), from: 0, to: 2)
+        #expect(end.count == 1 && end[0].position == 31)
+        let front = AisleOrder.planMove(rows([10, 20, 30]), from: 2, to: 0)
+        #expect(front.count == 1 && front[0].position == 9)
+    }
+
+    @Test("SHOP-06: planMove lands at the target index over gaps, ties and fractions")
+    func landsAtTarget() {
+        for positions in [[0, 1, 2, 3], [10, 20, 30, 40], [1, 1, 1, 1], [0, 0.5, 0.75, 3]] as [[Double]] {
+            let input = rows(positions)
+            for from in input.indices {
+                for to in input.indices where to != from {
+                    var expected = input.map(\.nameKey).filter { $0 != "k\(from)" }
+                    expected.insert("k\(from)", at: to)
+                    #expect(landed(input, from: from, to: to) == expected)
+                }
+            }
+        }
+    }
+
+    @Test("SHOP-06: planMove renumbers the rows whose position is not their index when the neighbours tie")
+    func tie() {
+        let plan = AisleOrder.planMove(rows([1, 1, 1]), from: 0, to: 1)
+        #expect(plan.map(\.nameKey) == ["k1", "k2"] && plan.map(\.position) == [0, 2])
+    }
+
     @Test("SHOP-06: AC1 learned items sort by ascending position")
     func learnedFirst() {
         let milk = item("Milk", created: "2026-11-01T10:00:00.000Z"), eggs = item("Eggs", created: "2026-11-01T10:01:00.000Z")
@@ -139,10 +180,10 @@ struct StoreDetailModelTests {
             return true
         })
         #expect(await model.move(from: 2, to: 0))
-        #expect(await calls.items == ["bread:0.0:5"])
+        #expect(await calls.items == ["bread:-1.0:5"])
         var local: [StoreOrderRow] = []
         for await rows in await db.observeStoreItemOrders(householdId: household) { local = rows; break }
-        #expect(local.first { $0.storeId == store && $0.nameKey == "bread" }?.meanPosition == 0)
+        #expect(local.first { $0.storeId == store && $0.nameKey == "bread" }?.meanPosition == -1)
     }
 
     @Test("SHOP-06: a refused write changes nothing locally and shows the failure")

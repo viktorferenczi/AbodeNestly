@@ -62,6 +62,30 @@ public enum AisleOrder {
     public static func moveTarget(from: Int, to: Int, count: Int) -> Int? {
         from == to || from < 0 || to < 0 || from >= count || to >= count ? nil : to
     }
+
+    /// The writes that make the row at `from` land at `to`. Positions are means, not ranks, so setting the row to its
+    /// index is not enough: with ties or gaps (0,1,2 or 10,20,30) it can stay where it was. The row takes the midpoint
+    /// of its new neighbours (one write); when they tie, every row whose position is not its index is renumbered.
+    public static func planMove(_ rows: [StoreOrderRow], from: Int, to: Int) -> [(nameKey: String, position: Double)] {
+        guard rows.indices.contains(from) else { return [] }
+        var order = rows
+        let moved = order.remove(at: from)
+        order.insert(moved, at: min(max(to, 0), order.count))
+        let at = min(max(to, 0), order.count - 1)
+        let prev = at > 0 ? order[at - 1].meanPosition : nil
+        let next = at + 1 < order.count ? order[at + 1].meanPosition : nil
+        let position: Double
+        switch (prev, next) {
+        case let (p?, n?): position = (p + n) / 2
+        case let (p?, nil): position = p + 1
+        case let (nil, n?): position = n - 1
+        case (nil, nil): position = 0
+        }
+        if (prev.map { position > $0 } ?? true) && (next.map { position < $0 } ?? true) { return [(moved.nameKey, position)] }
+        return order.enumerated().compactMap { index, row in
+            row.meanPosition == Double(index) ? nil : (row.nameKey, Double(index))
+        }
+    }
 }
 
 extension HouseholdDatabase {
@@ -130,6 +154,23 @@ extension HouseholdDatabase {
         }) ?? []
         return rows.compactMap { row -> ListItemRecord? in
             UUID(uuidString: row["id"]).map { ListItemRecord(id: $0, name: row["name"], createdAt: row["created_at"]) }
+        }
+    }
+}
+
+extension HouseholdDatabase {
+    /// One store's learned rows as they are now, for planning a move. A closed household reads as nothing.
+    public func currentStoreOrders(householdId: UUID, storeId: UUID) async -> [StoreOrderRow] {
+        guard let pool, handle?.householdId == householdId else { return [] }
+        let rows = (try? await pool.read { db in
+            try Row.fetchAll(
+                db, sql: "SELECT name_key, mean_position, samples FROM store_item_order WHERE store_id = ? AND mean_position IS NOT NULL",
+                arguments: [storeId.uuidString.lowercased()]
+            )
+        }) ?? []
+        return rows.map { row in
+            let samples: Int? = row["samples"]
+            return StoreOrderRow(storeId: storeId, nameKey: row["name_key"], meanPosition: row["mean_position"], samples: samples ?? 1)
         }
     }
 }
