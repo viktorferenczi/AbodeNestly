@@ -124,14 +124,6 @@ class TaskBadgeE2ETest {
         assertEquals("a manual line has no task badge", 0, manualBadge)
     }
 
-    private fun awaitGone(tag: String, millis: Long = 15_000, unmerged: Boolean = false) {
-        try {
-            rule.waitUntil(millis) { rule.onAllNodes(hasTestTag(tag), useUnmergedTree = unmerged).fetchSemanticsNodes().isEmpty() }
-        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            throw AssertionError("'$tag' still there after $millis ms. UI:\n" + rule.onRoot(useUnmergedTree = true).printToString(), e)
-        }
-    }
-
     private fun awaitTag(tag: String, millis: Long = 15_000, unmerged: Boolean = false) {
         try {
             rule.waitUntil(millis) { rule.onAllNodes(hasTestTag(tag), useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty() }

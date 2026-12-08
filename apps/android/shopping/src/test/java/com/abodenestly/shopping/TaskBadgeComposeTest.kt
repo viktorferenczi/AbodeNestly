@@ -1,6 +1,7 @@
 package com.abodenestly.shopping
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -92,6 +93,18 @@ class TaskBadgeComposeTest {
         rule.onNodeWithTag("list.row.Filter.task", useUnmergedTree = true).assertTextEquals("for: Boiler service")
         await("list.row.Bread")
         assertFalse(exists("list.row.Bread.task"))
+    }
+
+    @Test
+    fun `SHOP-17 AC2 a renamed task shows its new title`() {
+        show()
+        await("list.row.Filter.task")
+        runBlocking { registry.withSearchDao { it.upsertMaintTask(MaintTaskEntity("t1", hid, "Boiler check")) } }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithTag("list.row.Filter.task", useUnmergedTree = true).fetchSemanticsNodes()
+                .any { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "for: Boiler check" } == true }
+        }
+        rule.onNodeWithTag("list.row.Filter.task", useUnmergedTree = true).assertTextEquals("for: Boiler check")
     }
 
     @Test
