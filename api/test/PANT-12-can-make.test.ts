@@ -95,6 +95,12 @@ describe('recipesInStock', () => {
     expect(recipesInStock([pasta], [need('r1', 'sugar', 100, 'g'), need('r1', 'sugar', 2, 'tsp')], [have('sugar', 100, 'g')])).toHaveLength(1);
   });
 
+  it('PANT-12: amounts are compared at three decimals, so float noise does not make a recipe short', () => {
+    const twice = [need('r1', 'flour', 0.7, 'kg'), need('r1', 'flour', 0.1, 'kg')];
+    expect(recipesInStock([pasta], twice, [have('flour', 0.8, 'kg')])).toHaveLength(1);
+    expect(recipesInStock([pasta], twice, [have('flour', 0.799, 'kg')])).toEqual([]);
+  });
+
   it('PANT-12: a recipe with no ingredients cannot be made, and results sort by name', () => {
     const apple = recipe('r3', 'apple pie');
     const out = recipesInStock([soup, pasta, recipe('r4', 'Empty'), apple], [need('r1', 'a'), need('r2', 'a'), need('r3', 'a')], [have('a', 1)]);

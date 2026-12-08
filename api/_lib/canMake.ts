@@ -30,7 +30,9 @@ export function recipesInStock(recipes: RecipeRow[], ingredients: CanMakeIngredi
     if (needed === null) return true;
     const sameUnit = held.filter((h) => h.unit_key === unitKey(unit));
     if (sameUnit.length === 0) return true;
-    return sameUnit.reduce((sum, h) => sum + h.quantity, 0) >= needed;
+    // Three decimals, like the quantities stored, so 0.7 + 0.1 still covers 0.8 (the web and device twins do the same).
+    const short = Math.round((needed - sameUnit.reduce((sum, h) => sum + h.quantity, 0)) * 1000) / 1000;
+    return short <= 0;
   };
   // The same ingredient listed twice in one recipe (sugar for the dough and for the glaze) needs the amounts added up.
   const makeable = (list: CanMakeIngredient[]): boolean => {
