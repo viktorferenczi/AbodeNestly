@@ -84,8 +84,11 @@ public struct StoreDetailView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: "Move up") { Task { await model.move(from: index, to: index - 1) } }
-                .accessibilityAction(named: "Move down") { Task { await model.move(from: index, to: index + 1) } }
+                // Only the moves that exist: the first stop cannot go up, the last cannot go down.
+                .accessibilityActions {
+                    if index > 0 { Button("Move up") { Task { await model.move(from: index, to: index - 1) } } }
+                    if index + 1 < model.rows.count { Button("Move down") { Task { await model.move(from: index, to: index + 1) } } }
+                }
                 .accessibilityIdentifier("storeDetail.row")
             }
             .onMove { source, destination in
