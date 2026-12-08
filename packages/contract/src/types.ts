@@ -109,6 +109,9 @@ export interface Invite extends Synced {
 /** `POST /households/{id}/invites` body. Ranges are checked by the API (`validation`). */
 export type CreateInviteRequest = { role?: Role; expires_in_days?: number; max_uses?: number };
 
+/** `POST /tasks/{id}/consumables-to-list` body (X3): the list the task's consumables are put on. */
+export type ConsumablesToListRequest = { list_id: UUID };
+
 /** `PATCH /households/{id}/modules` body. Partial; the API requires at least one flag (`validation`). */
 export type UpdateModulesRequest = { shopping?: boolean; pantry?: boolean; maintenance?: boolean };
 
