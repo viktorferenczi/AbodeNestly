@@ -25,6 +25,8 @@ public final class ListDetailModel {
     public private(set) var lists: [ListRecord] = []
     /// The household's live prices and its currency (SHOP-12), read from the local table so a price written offline shows at once.
     public private(set) var priceSnapshot = ItemPriceSnapshot()
+    /// The household's learned aisle positions (SHOP-06), read from the local table so the order works offline.
+    public private(set) var storeOrders: [StoreOrderRow] = []
     /// The pantry module is on for this household (SHOP-16): shows the badge and asks "Restock pantry?". The screen keeps it current.
     public var pantryOn = false
     /// The pantry-sourced item just checked off, while "Restock pantry?" waits for Yes or No.
@@ -75,9 +77,12 @@ public final class ListDetailModel {
     public var canShare: Bool { loaded && snapshot.list != nil }
     public var suggestions: [Suggestion] { QuickAdd.suggest(history: snapshot.history, query: query, listId: listId) }
 
-    /// Oldest first, so a new item lands at the bottom; the id breaks ties so the order never flickers.
+    /// In the order the household walks the list's store (SHOP-06): learned items by position, the rest after them oldest
+    /// first. A list without a store is plain oldest first, so a new item lands at the bottom; the id breaks ties.
     public var unchecked: [ListItemRecord] {
-        snapshot.items.filter { !$0.checked && !isHidden($0) }.sorted { ($0.createdAt ?? "", $0.id.uuidString) < ($1.createdAt ?? "", $1.id.uuidString) }
+        AisleOrder.sort(
+            snapshot.items.filter { !$0.checked && !isHidden($0) }, orders: storeOrders, storeId: snapshot.list?.storeId
+        )
     }
 
     /// Newest check-off first.
@@ -102,9 +107,11 @@ public final class ListDetailModel {
     public func start() async {
         let watcher = Task { await self.followLists() }
         let priceWatcher = Task { await self.followPrices() }
+        let orderWatcher = Task { await self.followOrders() }
         defer {
             watcher.cancel()
             priceWatcher.cancel()
+            orderWatcher.cancel()
         }
         for await snapshot in await database.observeListDetail(householdId: householdId, listId: listId) {
             self.snapshot = snapshot
@@ -119,6 +126,12 @@ public final class ListDetailModel {
     private func followLists() async {
         for await snapshot in await database.observeShoppingLists(householdId: householdId) {
             lists = snapshot.lists
+        }
+    }
+
+    private func followOrders() async {
+        for await rows in await database.observeStoreItemOrders(householdId: householdId) {
+            storeOrders = rows
         }
     }
 

@@ -237,7 +237,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Interactions: tap → C5; swipe delete with undo.
 - Offline: full.
 - Web (SHOP-05-web): the Shell bar owns the h1, so the screen shows a back link "Shopping" and an h2 "Stores" with the "+" beside it. Reached from a "Stores" link next to "+" on Shopping and from "Manage stores" in the store picker. Rows show the name and "learned N items" only when N > 0. A row tap does nothing until SHOP-06-web adds C5. Swipe left or the Delete button soft-deletes after the 5 s undo; lists keep their `store_id`, and Recently deleted restores the store. Duplicate names (case-insensitive) and empty names are blocked inline.
-- iOS (SHOP-05-ios): same rules as web. Pushed on the Shopping stack from a storefront button next to "+" on Shopping and from "Manage stores"; "Stores" is the inline navigation title with a "+" in the bar. Row tap does nothing until SHOP-06-ios. Swipe-left Delete with a 5 s undo, also written on leaving the screen or backgrounding the app.
+- iOS (SHOP-05-ios): same rules as web. Pushed on the Shopping stack from a storefront button next to "+" on Shopping and from "Manage stores"; "Stores" is the inline navigation title with a "+" in the bar. A row tap opens C5 (since SHOP-06-ios). Swipe-left Delete with a 5 s undo, also written on leaving the screen or backgrounding the app.
 - Android (SHOP-05-android): same rules as web. The global `TopBar` stays above, so the screen has a Back button and a "Stores" heading with the "+" beside it. Opened from a "Stores" text button beside "+" on Shopping (the store icon is not in the dependencies) and from "Manage stores"; Back returns to Shopping or to the open list. Row tap does nothing until SHOP-06-android. Swipe-left, the Delete button and the TalkBack action "Delete" soft-delete after a 5 s `UndoToast`; the delete is written when the window ends or on leaving the screen or the app, not on rotation. The "New store" sheet is a `ModalBottomSheet`.
 
 ### C5. Store detail (aisle order)
@@ -246,6 +246,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `no-data` · `populated`.
 - Interactions: drag → sets `mean_position` directly with `samples` reset to 5; reset → delete rows.
 - Offline: full.
+- iOS (SHOP-06-ios): same rules as web. Pushed on the Shopping stack from a Stores row; the store name is the inline title and "Reset learning" sits in the bar (a confirmation dialog first). The learned names show in an always-editing `List`, so the system drag handles work; VoiceOver gets the actions "Move up" and "Move down". The list screen sorts its unchecked rows with `AisleOrder.sort` (name matched by `NameKey`). _Deviation:_ `store_item_order` has no id, so /sync cannot carry it (SPEC §7, like `unit_conversion`): a move or reset is a direct Supabase REST write (`upsertStoreItemOrder`, `deleteStoreItemOrders`) that changes the local table only after it succeeds; offline the screen says moving needs a connection and changes nothing. Reading, and the sort on the list, work offline.
 
 ### C6. Voice add
 - Route: sheet from mic · Purpose: SHOP-14.

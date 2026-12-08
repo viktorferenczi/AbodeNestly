@@ -460,6 +460,7 @@ private struct ShoppingScreen: View {
     enum ShoppingRoute: Hashable {
         case list(ListRoute)
         case stores
+        case store(ListRoute)
     }
 
     init(householdId: UUID, userId: UUID?, environment: AppEnvironment, pantryOn: Bool) {
@@ -498,10 +499,47 @@ private struct ShoppingScreen: View {
                         onManageStores: { path.append(.stores) }
                     )
                 case .stores:
-                    StoresView(model: stores, isOnline: environment.network.isOnline)
+                    StoresView(
+                        model: stores, isOnline: environment.network.isOnline,
+                        onOpen: { row in path.append(.store(ListRoute(id: row.id, name: row.name))) }
+                    )
+                case .store(let route):
+                    StoreDetailScreen(route: route, householdId: householdId, environment: environment)
                 }
             }
         }
+    }
+}
+
+/// C5 for one store (SHOP-06). Owns its model so a re-render of the stack never resets it. A change is a direct write:
+/// `store_item_order` has no `id`, so `/sync` cannot carry it (SPEC §7).
+private struct StoreDetailScreen: View {
+    @State private var model: StoreDetailModel
+    let route: ShoppingScreen.ListRoute
+    let environment: AppEnvironment
+
+    init(route: ShoppingScreen.ListRoute, householdId: UUID, environment: AppEnvironment) {
+        self.route = route
+        self.environment = environment
+        let auth = environment.auth
+        let storeId = route.id
+        _model = State(initialValue: StoreDetailModel(
+            householdId: householdId, storeId: storeId, database: environment.database,
+            place: { nameKey, position, samples in
+                if case .success = await auth.upsertStoreItemOrder(
+                    householdId: householdId, storeId: storeId, nameKey: nameKey, meanPosition: position, samples: samples
+                ) { return true }
+                return false
+            },
+            forget: {
+                if case .success = await auth.deleteStoreItemOrders(storeId: storeId) { return true }
+                return false
+            }
+        ))
+    }
+
+    var body: some View {
+        StoreDetailView(model: model, name: route.name, isOnline: environment.network.isOnline)
     }
 }
 

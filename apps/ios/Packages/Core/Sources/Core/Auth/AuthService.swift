@@ -53,4 +53,10 @@ public protocol AuthService: Sendable {
     /// PANT-13: stores one unit conversion (a direct write: `unit_conversion` has no `id`, so `/sync` cannot carry it).
     /// An existing pair gets the new factor.
     func upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double) async -> Result<Void, AuthError>
+    /// SHOP-06: sets one item's learned aisle position in a store (a direct write: `store_item_order` has no `id`, so `/sync`
+    /// cannot carry it). An existing item gets the new position.
+    func upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int) async -> Result<Void, AuthError>
+    /// SHOP-06: forgets everything learned for a store.
+    func deleteStoreItemOrders(storeId: UUID) async -> Result<Void, AuthError>
 }
+

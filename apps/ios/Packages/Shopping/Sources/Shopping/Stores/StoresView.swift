@@ -3,17 +3,18 @@ import Sync
 import UI
 
 /// DESIGN C4. States: empty ("No stores yet"), populated (name, "learned N items"), offline (a note; the screen works
-/// the same). Swipe left deletes with a 5 s undo; "+" opens the new-store sheet. A row tap does nothing until
-/// SHOP-06-ios adds the aisle-order screen.
+/// the same). Swipe left deletes with a 5 s undo; "+" opens the new-store sheet; a row tap opens the aisle order (C5).
 public struct StoresView: View {
     @Bindable private var model: StoresModel
     private let isOnline: Bool
+    private let onOpen: (StoreRow) -> Void
     @State private var showSheet = false
     @Environment(\.scenePhase) private var scenePhase
 
-    public init(model: StoresModel, isOnline: Bool) {
+    public init(model: StoresModel, isOnline: Bool, onOpen: @escaping (StoreRow) -> Void = { _ in }) {
         self.model = model
         self.isOnline = isOnline
+        self.onOpen = onOpen
     }
 
     public var body: some View {
@@ -105,6 +106,8 @@ public struct StoresView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { onOpen(row) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button("Delete", role: .destructive) { model.delete(row) }
                         .accessibilityIdentifier("stores.delete")
