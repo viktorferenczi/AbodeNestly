@@ -69,12 +69,18 @@ internal typealias StoreSheetSlot = @Composable (
  * where it was opened. Leaving the screen or the app writes the deletes still inside their undo window.
  */
 @Composable
-fun StoresScreen(viewModel: StoresViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    StoresScreenHost(viewModel, onBack, modifier) { stores, onSave, onClose -> StoreSheet(stores, onSave, onClose) }
+fun StoresScreen(viewModel: StoresViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, onOpen: (StoreRow) -> Unit = {}) {
+    StoresScreenHost(viewModel, onBack, modifier, onOpen) { stores, onSave, onClose -> StoreSheet(stores, onSave, onClose) }
 }
 
 @Composable
-internal fun StoresScreenHost(viewModel: StoresViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, sheet: StoreSheetSlot) {
+internal fun StoresScreenHost(
+    viewModel: StoresViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (StoreRow) -> Unit = {},
+    sheet: StoreSheetSlot,
+) {
     val ui by viewModel.state.collectAsState()
     var showSheet by rememberSaveable { mutableStateOf(false) }
     // A configuration change (rotation, font scale) is not leaving: the same view model keeps its timers, so the undo
@@ -84,7 +90,7 @@ internal fun StoresScreenHost(viewModel: StoresViewModel, onBack: () -> Unit, mo
         if (activity?.isChangingConfigurations != true) viewModel.onEvent(StoresEvent.Flush)
     }
     DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.onEvent(StoresEvent.Flush) } }
-    StoresContent(ui, viewModel::onEvent, onBack, onNew = { showSheet = true }, modifier = modifier)
+    StoresContent(ui, viewModel::onEvent, onBack, onNew = { showSheet = true }, modifier = modifier, onOpen = onOpen)
     if (showSheet) {
         sheet(
             ui.records,
@@ -100,7 +106,14 @@ internal fun StoresScreenHost(viewModel: StoresViewModel, onBack: () -> Unit, mo
 
 /** DESIGN C4 states: `empty`, `populated`, `offline`. Pure of the view model, so component tests drive it with plain state. */
 @Composable
-internal fun StoresContent(ui: StoresUiState, onEvent: (StoresEvent) -> Unit, onBack: () -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StoresContent(
+    ui: StoresUiState,
+    onEvent: (StoresEvent) -> Unit,
+    onBack: () -> Unit,
+    onNew: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (StoreRow) -> Unit = {},
+) {
     val tokens = LocalTokens.current
     val rows = ui.rows
     Box(modifier.fillMaxSize().background(tokens.bg).testTag("stores.screen")) {
@@ -136,7 +149,7 @@ internal fun StoresContent(ui: StoresUiState, onEvent: (StoresEvent) -> Unit, on
                     )
                 } else {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("stores.list"), contentPadding = PaddingValues(bottom = 96.dp)) {
-                        items(rows, key = { it.id }) { row -> SwipeableStoreRow(row, onEvent) }
+                        items(rows, key = { it.id }) { row -> SwipeableStoreRow(row, onEvent, onOpen) }
                     }
                 }
             }
@@ -152,12 +165,12 @@ internal fun StoresContent(ui: StoresUiState, onEvent: (StoresEvent) -> Unit, on
 
 /**
  * One store row. Swipe left deletes; it is also a Delete button and a TalkBack custom action, so it is reachable without
- * swiping. The write waits for the undo window (the view model's), so a swipe only hides the row. A tap on the row does
- * nothing until SHOP-06-android adds the aisle order (C5).
+ * swiping. The write waits for the undo window (the view model's), so a swipe only hides the row. A tap on the row opens the aisle
+ * order (C5).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeableStoreRow(row: StoreRow, onEvent: (StoresEvent) -> Unit) {
+private fun SwipeableStoreRow(row: StoreRow, onEvent: (StoresEvent) -> Unit, onOpen: (StoreRow) -> Unit) {
     val tokens = LocalTokens.current
     val send by rememberUpdatedState(onEvent)
     val current by rememberUpdatedState(row)
@@ -190,6 +203,7 @@ private fun SwipeableStoreRow(row: StoreRow, onEvent: (StoresEvent) -> Unit) {
                         Text(text, style = MaterialTheme.typography.bodyMedium, color = tokens.text2, modifier = Modifier.testTag("stores.row.${row.name}.learned"))
                     }
                 },
+                onClick = { onOpen(row) },
                 modifier = Modifier.weight(1f).testTag("stores.row.${row.name}").semantics {
                     customActions = listOf(CustomAccessibilityAction("Delete") { send(StoresEvent.Delete(row)); true })
                 },
