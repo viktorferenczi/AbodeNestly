@@ -460,7 +460,7 @@ private fun Tabs(
             }
         } else if (selected == AppTab.Shopping && members != null) {
             // SHOP-01/02: the module owns its screens and its tag (`tab.shopping.content`). Module off: the tab is absent, so this never composes.
-            ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup(), pantryOn = (household?.let(HomeModules::of) ?: cachedModules)?.pantry == true)
+            ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup(), pantryOn = (household?.let(HomeModules::of) ?: cachedModules)?.pantry == true, api = api)
         } else if (selected == AppTab.Pantry && members != null) {
             // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
             PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product), photos = remember(api, attachments, meId) { PantryPhotoSetup(api, attachments, meId) }, api = api)

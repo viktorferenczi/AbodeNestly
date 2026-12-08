@@ -123,6 +123,15 @@ interface ApiService {
      */
     suspend fun upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double): ApiResult<Unit>
 
+    /**
+     * SHOP-06: sets one item's learned aisle position in a store (a direct write: `store_item_order` has no `id`, so `/sync`
+     * cannot carry it, SPEC §7). An existing item gets the new position. Never throws: offline or any other failure is an [ApiResult.Failure].
+     */
+    suspend fun upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int): ApiResult<Unit>
+
+    /** SHOP-06: forgets everything learned for a store ("Reset learning"). Never throws. */
+    suspend fun deleteStoreItemOrders(storeId: UUID): ApiResult<Unit>
+
     /** `GET /products/{barcode}` (SHOP-10). Never throws: a missing network is [ProductLookupResult.Offline]. */
     suspend fun product(barcode: String): ProductLookupResult
 

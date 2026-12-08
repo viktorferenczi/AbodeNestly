@@ -974,7 +974,7 @@ begin
          'Eat soon', p.name || ' expires ' || to_char(p.expires_at, 'DD Mon'),
          jsonb_build_object('pantry_item_id', p.id)
   from pantry_item p
-  join household h on h.id = p.household_id and h.module_pantry
+  join household h on h.id = p.household_id and h.module_pantry and h.deleted_at is null
   join member m on m.household_id = p.household_id and m.left_at is null
   left join notification_pref np on np.user_id = m.user_id and np.household_id = p.household_id and np.type = 'eat_soon'
   where p.deleted_at is null and p.expires_at between current_date and current_date + 3
@@ -1004,6 +1004,7 @@ begin
   where a.deleted_at is null and a.warranty_until = current_date + 30;
 end $$;
 
+revoke execute on function enqueue_daily_notifications() from public, anon, authenticated, service_role;
 select cron.schedule('daily-notifications', '0 7 * * *', $$select enqueue_daily_notifications()$$);
 
 -- Purge soft-deleted rows after 30 days (restore window)

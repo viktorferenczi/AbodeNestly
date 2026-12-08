@@ -673,6 +673,22 @@ interface SearchDao {
     @Query("SELECT * FROM unit_conversion WHERE household_id = :householdId")
     fun unitConversions(householdId: String): Flow<List<UnitConversionEntity>>
 
+    /** Every learned aisle position of the household (SHOP-06). */
+    @Query("SELECT * FROM store_item_order WHERE household_id = :householdId AND mean_position IS NOT NULL")
+    fun storeItemOrders(householdId: String): Flow<List<StoreItemOrderEntity>>
+
+    /** One store's learned positions as they are now, for planning a move (SHOP-06). */
+    @Query("SELECT * FROM store_item_order WHERE store_id = :storeId AND mean_position IS NOT NULL")
+    suspend fun storeItemOrdersOf(storeId: String): List<StoreItemOrderEntity>
+
+    /** Forgets every learned position of one store, after the server has (SHOP-06 "Reset learning"). */
+    @Query("DELETE FROM store_item_order WHERE store_id = :storeId")
+    suspend fun deleteStoreItemOrders(storeId: String)
+
+    /** The names and creation stamps of the household's items, for C5. */
+    @Query("SELECT name, created_at FROM list_item WHERE household_id = :householdId")
+    suspend fun itemNames(householdId: String): List<ItemNameRow>
+
     /** A conversion the server has just accepted (PANT-13), or as a pull would bring it; the same pair is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertUnitConversion(row: UnitConversionEntity)
