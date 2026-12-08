@@ -1,4 +1,4 @@
-import type { Profile, UnitConversion } from '@abodenestly/contract';
+import type { Profile, StoreItemOrder, UnitConversion } from '@abodenestly/contract';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Membership } from './landing.ts';
 
@@ -32,6 +32,10 @@ export interface AuthClient {
   deleteAttachment(id: string, deletedAt: string): Promise<Result<void>>;
   /** PANT-13: `unit_conversion` has no id, so /sync cannot carry it. A direct upsert on its key; needs a network (SPEC §7). */
   upsertUnitConversion(row: UnitConversion): Promise<Result<void>>;
+  /** SHOP-06: `store_item_order` has no id, so /sync cannot carry it. A direct upsert on its key; needs a network (SPEC §7). */
+  upsertStoreItemOrder(row: Pick<StoreItemOrder, 'household_id' | 'store_id' | 'name_key' | 'mean_position' | 'samples'>): Promise<Result<void>>;
+  /** SHOP-06: "Reset learning" deletes every order row of one store. Direct write; needs a network. */
+  deleteStoreItemOrders(storeId: string): Promise<Result<void>>;
 }
 
 type ErrorLike = { name?: string; code?: string; status?: number };
@@ -136,6 +140,14 @@ export function createSupabaseAuthClient(sb: SupabaseClient): AuthClient {
     },
     async upsertUnitConversion(row) {
       const { error } = await sb.from('unit_conversion').upsert(row, { onConflict: 'household_id,from_unit,to_unit' });
+      return error ? { ok: false, error: toWriteError(error) } : { ok: true, value: undefined };
+    },
+    async upsertStoreItemOrder(row) {
+      const { error } = await sb.from('store_item_order').upsert(row, { onConflict: 'store_id,name_key' });
+      return error ? { ok: false, error: toWriteError(error) } : { ok: true, value: undefined };
+    },
+    async deleteStoreItemOrders(storeId) {
+      const { error } = await sb.from('store_item_order').delete().eq('store_id', storeId);
       return error ? { ok: false, error: toWriteError(error) } : { ok: true, value: undefined };
     },
   };
