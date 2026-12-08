@@ -637,8 +637,8 @@ open class DatabaseRegistry(
         else {
             val hid = householdId.toString()
             val dao = db.shoppingLists()
-            val prices = combine(dao.observePrices(hid), dao.observeCurrency(hid)) { rows, currency -> rows to currency }
-            combine(dao.observeList(hid, listId), dao.observeItems(hid, listId), dao.observeHistory(hid), dao.observeStores(hid), prices) { list, items, history, stores, (priceRows, currency) ->
+            val prices = combine(dao.observePrices(hid), dao.observeCurrency(hid), dao.observeTaskTitles(hid)) { rows, currency, tasks -> Triple(rows, currency, tasks) }
+            combine(dao.observeList(hid, listId), dao.observeItems(hid, listId), dao.observeHistory(hid), dao.observeStores(hid), prices) { list, items, history, stores, (priceRows, currency, tasks) ->
                 val live = list?.takeIf { it.deletedAt == null }
                 ListDetail(
                     list = live?.let(::toRecord),
@@ -648,6 +648,7 @@ open class DatabaseRegistry(
                     history = history.map(::toItemRecord),
                     prices = priceRows.mapNotNull(::toPriceRecord),
                     currency = currency?.takeIf { it.isNotBlank() } ?: DEFAULT_CURRENCY,
+                    taskTitles = tasks.associate { it.id to it.title },
                 )
             }
                 // The database may close under the collector during a switch.
@@ -729,7 +730,7 @@ open class DatabaseRegistry(
         fun toItemRecord(e: ListItemEntity) = ListItemRecord(
             id = e.id, listId = e.listId, name = e.name, nameKey = e.nameKey, checked = e.checked == true,
             deletedAt = e.deletedAt, createdAt = e.createdAt, quantity = e.quantity, unit = e.unit, note = e.note,
-            checkedAt = e.checkedAt, barcode = e.barcode, source = e.source, pantryItemId = e.pantryItemId,
+            checkedAt = e.checkedAt, barcode = e.barcode, source = e.source, pantryItemId = e.pantryItemId, maintTaskId = e.maintTaskId,
         )
 
         fun toEntity(a: Activity) = ActivityEntity(

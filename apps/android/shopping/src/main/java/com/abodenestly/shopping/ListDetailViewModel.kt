@@ -79,6 +79,9 @@ data class ListDetailUiState(
     /** SHOP-16: the "from pantry" chip text of a row, or null. */
     fun pantryBadge(item: ListItemRecord): String? = PantryBadge.badge(item, pantryOn)
 
+    /** SHOP-17: the "for: <task>" chip text of a row, or null. It ignores the module switches. */
+    fun taskBadge(item: ListItemRecord): String? = TaskBadge.badge(item, detail.taskTitles)
+
     val isGone: Boolean get() = loaded && detail.list == null
 
     /** The list's store when it points to a live store: what the chip shows and the picker starts on. */

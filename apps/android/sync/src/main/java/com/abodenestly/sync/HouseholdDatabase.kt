@@ -549,6 +549,10 @@ interface ShoppingListDao {
     @Query("SELECT * FROM item_price WHERE household_id = :householdId AND deleted_at IS NULL")
     fun observePrices(householdId: String): Flow<List<ItemPriceEntity>>
 
+    /** SHOP-17: all task rows, soft-deleted too: a deleted task still names the job a line was sent for. */
+    @Query("SELECT * FROM maint_task WHERE household_id = :householdId")
+    fun observeTaskTitles(householdId: String): Flow<List<MaintTaskEntity>>
+
     /** SHOP-15: the household row's `module_shopping`, read once; null when the row is not pulled yet or the flag is empty. */
     @Query("SELECT module_shopping FROM household WHERE id = :householdId")
     suspend fun moduleShopping(householdId: String): Boolean?
