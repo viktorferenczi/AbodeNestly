@@ -14,6 +14,7 @@ import { deleteItem, formatQty, unitSuggestions, updateItem } from './ItemSheet.
 import { clearChecked, createCheckOffQueue, uncheck } from './CheckOff.ts';
 import { ItemSheet, type Pricing } from './ItemSheet.tsx';
 import { lastBoughtLookup, priceCaption, saveWithPrice } from './Price.ts';
+import { sortByAisle } from './AisleOrder.ts';
 import { UNDO_MS } from './Lists.ts';
 import { StorePickerSheet } from './StorePickerSheet.tsx';
 import { createStore, setListStore } from './Stores.ts';
@@ -99,21 +100,21 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
-    const [list, items, stores, lists, prices] = await Promise.all([
+    const [list, items, stores, lists, prices, orders] = await Promise.all([
       db.shopping_list.get(listId),
       db.list_item.where('household_id').equals(householdId).toArray(),
       db.store.where('household_id').equals(householdId).toArray(),
       db.shopping_list.where('household_id').equals(householdId).toArray(),
       db.item_price.where('household_id').equals(householdId).toArray(),
+      db.store_item_order.where('household_id').equals(householdId).toArray(),
     ]);
-    return { list, items, stores, lists, prices };
+    return { list, items, stores, lists, prices, orders };
   }, [db, householdId, listId]);
 
   const view = useMemo(() => {
     if (!data) return null;
     const hidden = new Set([...pending.map((p) => p.id), ...clears.flatMap((c) => c.ids)]);
     const mine = data.items.filter((i) => i.list_id === listId && i.deleted_at == null && !hidden.has(i.id));
-    const byCreated = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at);
     const store = data.list?.store_id ? data.stores.find((s) => s.id === data.list!.store_id && s.deleted_at == null) : undefined;
     const currency = household?.currency ?? 'EUR';
     const lookup = lastBoughtLookup(data.prices, data.stores, store?.id ?? null);
@@ -125,7 +126,8 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
         const last = lookup(name);
         return last ? priceCaption(last, currency) : undefined;
       },
-      unchecked: mine.filter((i) => !i.checked).sort(byCreated),
+      // SHOP-06: in the order the household walks the list's store; without a store, oldest first.
+      unchecked: sortByAisle(mine.filter((i) => !i.checked), data.orders, store?.id ?? null),
       checked: mine.filter((i) => i.checked).sort((a, b) => (b.checked_at ?? '').localeCompare(a.checked_at ?? '')),
       storeName: store?.name ?? null,
       stores: data.stores.filter((s) => s.deleted_at == null).sort((a, b) => a.name.localeCompare(b.name)),

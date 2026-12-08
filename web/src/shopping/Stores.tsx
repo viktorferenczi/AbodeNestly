@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
 import { useSync } from '../sync/SyncEngine.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
@@ -17,6 +17,7 @@ type Pending = { id: string; name: string };
 export function Stores() {
   const { status, db, household, modules } = useHousehold();
   const sync = useSync();
+  const navigate = useNavigate();
   const householdId = household?.id;
   const [sheet, setSheet] = useState(false);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -110,8 +111,7 @@ export function Stores() {
               key={s.id}
               title={s.name}
               subtitle={learnedLabel(s.learned) ?? undefined}
-              // Aisle order (C5) arrives with SHOP-06; until then a tap has nowhere to go.
-              onOpen={() => undefined}
+              onOpen={() => void navigate(`/shopping/stores/${s.id}`)}
               onSwipeLeft={() => defer({ id: s.id, name: s.name })}
               actions={
                 <button type="button" aria-label={`Delete ${s.name}`} onClick={() => defer({ id: s.id, name: s.name })}>

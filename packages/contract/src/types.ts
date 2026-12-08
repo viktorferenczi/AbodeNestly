@@ -54,6 +54,16 @@ export interface ListItem extends Synced {
   created_by: UUID | null;
 }
 
+/** Learned aisle position of one item name at one store (SPEC §8, SHOP-06). No `id`, so /sync cannot carry it. */
+export interface StoreItemOrder {
+  household_id: UUID;
+  store_id: UUID;
+  name_key: string;
+  mean_position: number;
+  samples: number;
+  readonly sync_seq: number;
+}
+
 export interface ItemPrice extends Synced {
   store_id: UUID;
   name_key: string; // client-written, normalised by the database to match ListItem.name_key
