@@ -388,6 +388,9 @@ public final class ListDetailModel {
     /// The "from pantry" chip text of a row, or `nil`.
     public func pantryBadge(for item: ListItemRecord) -> String? { PantryBadge.badge(for: item, pantryOn: pantryOn) }
 
+    /// SHOP-17: "for: Boiler service" on a maintenance-sourced row, from the local task title.
+    public func taskBadge(for item: ListItemRecord) -> String? { TaskBadge.badge(for: item, titles: snapshot.taskTitles) }
+
     /// Unchecking is its own undo: written at once, no toast.
     public func uncheck(_ item: ListItemRecord) async {
         if await write({ try await database.patch(table: "list_item", id: item.id, fields: CheckOff.uncheckFields(), now: now()) }) {
