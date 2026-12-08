@@ -23,6 +23,7 @@ import { QuickAdd } from './QuickAdd.tsx';
 import { AddAllSheet } from './AddAllSheet.tsx';
 import { ShareSheet } from './ShareSheet.tsx';
 import { answerRestock, offersRestock, pantryBadge } from './PantryBadge.ts';
+import { taskBadge } from './TaskBadge.ts';
 import { RestockPrompt } from './RestockPrompt.tsx';
 import { recordShare } from './ShareSheet.ts';
 import { addAllToList, targetLists } from './Templates.ts';
@@ -100,15 +101,16 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
 
   const data = useLiveQuery(async () => {
     if (!db || !householdId) return null;
-    const [list, items, stores, lists, prices, orders] = await Promise.all([
+    const [list, items, stores, lists, prices, orders, tasks] = await Promise.all([
       db.shopping_list.get(listId),
       db.list_item.where('household_id').equals(householdId).toArray(),
       db.store.where('household_id').equals(householdId).toArray(),
       db.shopping_list.where('household_id').equals(householdId).toArray(),
       db.item_price.where('household_id').equals(householdId).toArray(),
       db.store_item_order.where('household_id').equals(householdId).toArray(),
+      db.maint_task.where('household_id').equals(householdId).toArray(),
     ]);
-    return { list, items, stores, lists, prices, orders };
+    return { list, items, stores, lists, prices, orders, tasks };
   }, [db, householdId, listId]);
 
   const view = useMemo(() => {
@@ -121,6 +123,8 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
     const pricing: Pricing = { storeName: store?.name ?? null, currency, lastBought: lookup };
     return {
       pricing,
+      // SHOP-17: task titles for the "for: …" badge, soft-deleted tasks included (the line still came from that job).
+      taskTitles: new Map(data.tasks.map((t) => [t.id, t.title])),
       storeId: store?.id ?? null,
       caption: (name: string) => {
         const last = lookup(name);
@@ -169,7 +173,7 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
         title={i.name}
         subtitle={i.note ?? undefined}
         caption={view.caption(i.name)}
-        chip={pantryBadge(i, modules)}
+        chip={pantryBadge(i, modules) ?? taskBadge(i, view.taskTitles)}
         trailing={formatQty(i.quantity, i.unit)}
         muted={muted}
         check={{
