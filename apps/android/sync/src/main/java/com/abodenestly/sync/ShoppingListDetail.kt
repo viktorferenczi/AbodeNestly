@@ -27,6 +27,8 @@ data class ListItemRecord(
     val source: String? = null,
     /** The pantry item a `pantry`-sourced line came from (PANT-15); null otherwise. */
     val pantryItemId: String? = null,
+    /** The maintenance task a `maintenance`-sourced line came from (SHOP-17); null otherwise. */
+    val maintTaskId: String? = null,
 )
 
 /**
@@ -45,6 +47,8 @@ data class ListDetail(
     /** SHOP-12: the household's live price observations and the currency to show them in. */
     val prices: List<ItemPriceRecord> = emptyList(),
     val currency: String = DatabaseRegistry.DEFAULT_CURRENCY,
+    /** SHOP-17: every maintenance task title of the household by id, soft-deleted tasks included, for the "for: <task>" badge. */
+    val taskTitles: Map<String, String> = emptyMap(),
 )
 
 /** What a rename must check before it overwrites a row: whether it still exists and what it is called now. */

@@ -351,7 +351,7 @@ internal fun ListDetailContent(
                     // A pending check shows ticked and struck through in place; its box takes the check back.
                     val pendingCheck = item.id in ui.pendingCheckIds
                     ItemRow(
-                        item, "list.row.${item.name}", ui.caption(item), ui.pantryBadge(item),
+                        item, "list.row.${item.name}", ui.caption(item), ui.pantryBadge(item), ui.taskBadge(item),
                         if (pendingCheck) Modifier.semantics { stateDescription = "Checked" } else Modifier,
                         ticked = pendingCheck, struck = pendingCheck,
                         onToggle = { onEvent(if (pendingCheck) ListDetailEvent.Undo(item.id) else ListDetailEvent.Check(item.id)) },
@@ -376,7 +376,7 @@ internal fun ListDetailContent(
                     if (checkedOpen) {
                         items(checked, key = { it.id }) { item ->
                             ItemRow(
-                                item, "list.checked.row.${item.name}", ui.caption(item), ui.pantryBadge(item),
+                                item, "list.checked.row.${item.name}", ui.caption(item), ui.pantryBadge(item), ui.taskBadge(item),
                                 Modifier.alpha(0.6f).semantics { stateDescription = "Checked" },
                                 ticked = true, struck = false,
                                 onToggle = { onEvent(ListDetailEvent.Uncheck(item.id)) },
@@ -425,13 +425,13 @@ internal fun ListDetailContent(
  */
 @Composable
 private fun ItemRow(
-    item: ListItemRecord, tag: String, caption: String?, badge: String?, modifier: Modifier,
+    item: ListItemRecord, tag: String, caption: String?, badge: String?, taskBadge: String?, modifier: Modifier,
     ticked: Boolean, struck: Boolean, onToggle: () -> Unit, onOpen: () -> Unit,
 ) {
     val tokens = LocalTokens.current
     val qty = ItemSheetLogic.formatQty(item.quantity, item.unit)
     val note = item.note?.takeIf { it.isNotBlank() }
-    val spoken = listOfNotNull(item.name, qty.ifEmpty { null }, badge, note, caption).joinToString(", ")
+    val spoken = listOfNotNull(item.name, qty.ifEmpty { null }, badge, taskBadge, note, caption).joinToString(", ")
     val toggleLabel = if (ticked) "Uncheck ${item.name}" else "Check off ${item.name}"
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Beside the row body, not inside it: the body keeps opening C3. The box is at least 48 dp (Material's touch target).
@@ -443,11 +443,14 @@ private fun ItemRow(
         )
         ListRow(
             title = item.name,
-            subtitle = if (note != null || caption != null || badge != null) {
+            subtitle = if (note != null || caption != null || badge != null || taskBadge != null) {
                 @Composable {
                     Column {
                         if (badge != null) {
                             Text(badge, style = MaterialTheme.typography.labelMedium, color = tokens.accent, maxLines = 1, modifier = Modifier.testTag("$tag.pantry"))
+                        }
+                        if (taskBadge != null) {
+                            Text(taskBadge, style = MaterialTheme.typography.labelMedium, color = tokens.accent, maxLines = 1, modifier = Modifier.testTag("$tag.task"))
                         }
                         if (note != null) {
                             Text(note, style = MaterialTheme.typography.bodyMedium, color = tokens.text2, maxLines = 2, modifier = Modifier.testTag("$tag.note"))
@@ -466,7 +469,7 @@ private fun ItemRow(
             onClick = onOpen,
             struck = struck,
             modifier = Modifier.weight(1f).then(modifier).testTag(tag).semantics {
-                if (qty.isNotEmpty() || note != null || caption != null || badge != null) contentDescription = spoken
+                if (qty.isNotEmpty() || note != null || caption != null || badge != null || taskBadge != null) contentDescription = spoken
                 customActions = listOf(CustomAccessibilityAction(if (ticked) "Uncheck" else "Check off") { onToggle(); true })
             },
         )
