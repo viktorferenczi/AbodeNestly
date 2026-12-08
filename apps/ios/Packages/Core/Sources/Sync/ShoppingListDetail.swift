@@ -208,7 +208,7 @@ extension HouseholdDatabase {
             // SHOP-17: task titles for the "for: …" badge, soft-deleted tasks included (the line still came from that job).
             var taskTitles: [UUID: String] = [:]
             for row in try Row.fetchAll(db, sql: "SELECT id, title FROM maint_task WHERE household_id = ?", arguments: [key]) {
-                if let id = UUID(uuidString: row["id"]) { taskTitles[id] = row["title"] }
+                if let id = (row["id"] as String?).flatMap({ UUID(uuidString: $0) }), let title = row["title"] as String? { taskTitles[id] = title }
             }
             let items = rows.filter { $0.listId == listId && $0.deletedAt == nil }
             return ListDetailSnapshot(list: list, storeName: storeName, stores: stores, items: items, history: rows, taskTitles: taskTitles)
