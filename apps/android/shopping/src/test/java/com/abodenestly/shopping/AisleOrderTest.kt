@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 
 private fun item(name: String, created: String, id: String = name) =
-    ListItemRecord(id = id, listId = "l1", name = name, nameKey = name.lowercase(), checked = false, createdAt = created)
+    ListItemRecord(id = id, listId = "l1", name = name, nameKey = name.lowercase(), checked = false, deletedAt = null, createdAt = created)
 
 private fun order(store: String, key: String, position: Double) = StoreOrderRecord(store, key, position, 1)
 
