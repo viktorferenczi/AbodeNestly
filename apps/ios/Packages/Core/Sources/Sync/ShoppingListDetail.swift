@@ -24,13 +24,16 @@ public struct ListItemRecord: Sendable, Equatable, Identifiable {
     public var source: String?
     /// The pantry item a `pantry`-sourced line came from (PANT-15); `nil` otherwise.
     public var pantryItemId: UUID?
+    /// The maintenance task a `maintenance`-sourced line came from (X3); `nil` otherwise (SHOP-17).
+    public var maintTaskId: UUID?
 
     public init(
         id: UUID, listId: UUID? = nil, name: String, nameKey: String? = nil, checked: Bool = false,
         deletedAt: String? = nil, createdAt: String? = nil, quantity: Double? = nil, unit: String? = nil, note: String? = nil,
         checkedAt: String? = nil, barcode: String? = nil, source: String? = nil,
-        pantryItemId: UUID? = nil
+        pantryItemId: UUID? = nil, maintTaskId: UUID? = nil
     ) {
+        self.maintTaskId = maintTaskId
         self.pantryItemId = pantryItemId
         self.source = source
         self.barcode = barcode
@@ -60,11 +63,14 @@ public struct ListDetailSnapshot: Sendable, Equatable {
     public var items: [ListItemRecord]
     /// The household's item history: live rows plus rows that were checked at some point, on every list.
     public var history: [ListItemRecord]
+    /// The household's maintenance task titles by id, for the "for: …" badge (SHOP-17).
+    public var taskTitles: [UUID: String]
 
     public init(
         list: ListRecord? = nil, storeName: String? = nil, stores: [StoreRecord] = [], items: [ListItemRecord] = [],
-        history: [ListItemRecord] = []
+        history: [ListItemRecord] = [], taskTitles: [UUID: String] = [:]
     ) {
+        self.taskTitles = taskTitles
         self.list = list
         self.storeName = storeName
         self.stores = stores
@@ -128,7 +134,7 @@ extension HouseholdDatabase {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id
+                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id, maint_task_id
                 FROM list_item WHERE household_id = ? AND list_id = ? AND deleted_at IS NULL
                 """,
                 arguments: [key, listId.uuidString.lowercased()]
@@ -141,7 +147,8 @@ extension HouseholdDatabase {
                     id: id, listId: listId, name: row["name"], nameKey: row["name_key"], checked: checked ?? false,
                     deletedAt: row["deleted_at"], createdAt: row["created_at"], quantity: row["quantity"], unit: row["unit"],
                     note: row["note"], checkedAt: row["checked_at"], barcode: row["barcode"], source: row["source"],
-                    pantryItemId: (row["pantry_item_id"] as String?).flatMap { UUID(uuidString: $0) }
+                    pantryItemId: (row["pantry_item_id"] as String?).flatMap { UUID(uuidString: $0) },
+                    maintTaskId: (row["maint_task_id"] as String?).flatMap { UUID(uuidString: $0) }
                 ))
             }
             return items
@@ -181,7 +188,7 @@ extension HouseholdDatabase {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id FROM list_item
+                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id, maint_task_id FROM list_item
                 WHERE household_id = ? AND (deleted_at IS NULL OR checked = 1)
                 """,
                 arguments: [key]
@@ -194,11 +201,17 @@ extension HouseholdDatabase {
                     checked: checked ?? false, deletedAt: row["deleted_at"], createdAt: row["created_at"],
                     quantity: row["quantity"], unit: row["unit"], note: row["note"], checkedAt: row["checked_at"],
                     barcode: row["barcode"], source: row["source"],
-                    pantryItemId: (row["pantry_item_id"] as String?).flatMap { UUID(uuidString: $0) }
+                    pantryItemId: (row["pantry_item_id"] as String?).flatMap { UUID(uuidString: $0) },
+                    maintTaskId: (row["maint_task_id"] as String?).flatMap { UUID(uuidString: $0) }
                 )
             }
+            // SHOP-17: task titles for the "for: …" badge, soft-deleted tasks included (the line still came from that job).
+            var taskTitles: [UUID: String] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT id, title FROM maint_task WHERE household_id = ?", arguments: [key]) {
+                if let id = (row["id"] as String?).flatMap({ UUID(uuidString: $0) }), let title = row["title"] as String? { taskTitles[id] = title }
+            }
             let items = rows.filter { $0.listId == listId && $0.deletedAt == nil }
-            return ListDetailSnapshot(list: list, storeName: storeName, stores: stores, items: items, history: rows)
+            return ListDetailSnapshot(list: list, storeName: storeName, stores: stores, items: items, history: rows, taskTitles: taskTitles)
         }
         return AsyncStream { continuation in
             let task = Task {

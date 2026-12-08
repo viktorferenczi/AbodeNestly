@@ -306,7 +306,7 @@ public struct ListDetailView: View {
                 let pending = model.isPendingCheck(item.id)
                 ItemRow(
                     item: item, idPrefix: "list.row", color: pending ? Tokens.text2 : Tokens.text, ticked: pending, strikethrough: pending,
-                    priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), onOpen: { model.open(item) }, onToggle: { pending ? model.undoCheck(item.id) : model.check(item) }
+                    priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), taskBadge: model.taskBadge(for: item), onOpen: { model.open(item) }, onToggle: { pending ? model.undoCheck(item.id) : model.check(item) }
                 )
             }
             if !model.checked.isEmpty {
@@ -315,7 +315,7 @@ public struct ListDetailView: View {
                         ForEach(model.checked) { item in
                             ItemRow(
                                 item: item, idPrefix: "list.checked.row", color: Tokens.text2, ticked: true, strikethrough: false,
-                                priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), onOpen: { model.open(item) }, onToggle: { Task { await model.uncheck(item) } }
+                                priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), taskBadge: model.taskBadge(for: item), onOpen: { model.open(item) }, onToggle: { Task { await model.uncheck(item) } }
                             )
                         }
                     } label: {
@@ -343,6 +343,8 @@ private struct ItemRow: View {
     let priceCaption: String?
     /// "from pantry" (SHOP-16); `nil` shows nothing.
     let pantryBadge: String?
+    /// "for: Boiler service" (SHOP-17); `nil` shows nothing.
+    let taskBadge: String?
     let onOpen: () -> Void
     let onToggle: () -> Void
 
@@ -379,6 +381,15 @@ private struct ItemRow: View {
                                 .background(Tokens.accent.opacity(0.15), in: Capsule())
                                 .foregroundStyle(Tokens.accent)
                                 .accessibilityIdentifier("\(idPrefix).\(item.name).pantry")
+                        }
+                        if let taskBadge {
+                            Text(taskBadge)
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Tokens.accent.opacity(0.15), in: Capsule())
+                                .foregroundStyle(Tokens.accent)
+                                .accessibilityIdentifier("\(idPrefix).\(item.name).task")
                         }
                         if let priceCaption {
                             Text(priceCaption)
