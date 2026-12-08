@@ -15,6 +15,7 @@ import pantryUsage from '../pantry/usage.ts';
 import product from '../products/[barcode].ts';
 import sharedList from '../shared/[token].ts';
 import sync from '../sync.ts';
+import taskConsumables from '../tasks/[id]/consumables-to-list.ts';
 
 type Handler = (req: Request) => Promise<Response>;
 
@@ -36,6 +37,7 @@ const patterns: Array<[RegExp, Handler]> = [
   [/^\/lists\/[^/]+\/share$/, listShare],
   [/^\/products\/[^/]+$/, product],
   [/^\/shared\/[^/]+$/, sharedList],
+  [/^\/tasks\/[^/]+\/consumables-to-list$/, taskConsumables],
 ];
 
 async function toRequest(req: IncomingMessage): Promise<Request> {

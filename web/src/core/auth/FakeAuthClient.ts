@@ -1,4 +1,4 @@
-import type { Profile, UnitConversion } from '@abodenestly/contract';
+import type { Profile, StoreItemOrder, UnitConversion } from '@abodenestly/contract';
 import type { AuthClient, AuthError, AuthSession, OAuthProvider, Result } from './authClient.ts';
 import type { Membership } from './landing.ts';
 
@@ -23,6 +23,10 @@ export class FakeAuthClient implements AuthClient {
   /** PANT-13: the rows passed to `upsertUnitConversion`, and the failure to answer with (null: success). */
   upsertUnitConversionCalls: UnitConversion[] = [];
   upsertUnitConversionError: AuthError | null = null;
+  /** SHOP-06: the rows passed to `upsertStoreItemOrder`, the store ids passed to `deleteStoreItemOrders`, and the failure (null: success). */
+  upsertStoreItemOrderCalls: Array<Pick<StoreItemOrder, 'household_id' | 'store_id' | 'name_key' | 'mean_position' | 'samples'>> = [];
+  deleteStoreItemOrdersCalls: string[] = [];
+  storeItemOrderError: AuthError | null = null;
   updateError: AuthError | null = null;
   uploadError: AuthError | null = null;
   /** Set to a pending promise to hold `uploadAvatar` in flight; resolve it to let the upload finish. */
@@ -102,6 +106,18 @@ export class FakeAuthClient implements AuthClient {
   upsertUnitConversion(row: UnitConversion): Promise<Result<void>> {
     this.upsertUnitConversionCalls.push(row);
     if (this.upsertUnitConversionError) return Promise.resolve({ ok: false, error: this.upsertUnitConversionError });
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+
+  upsertStoreItemOrder(row: Pick<StoreItemOrder, 'household_id' | 'store_id' | 'name_key' | 'mean_position' | 'samples'>): Promise<Result<void>> {
+    this.upsertStoreItemOrderCalls.push(row);
+    if (this.storeItemOrderError) return Promise.resolve({ ok: false, error: this.storeItemOrderError });
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+
+  deleteStoreItemOrders(storeId: string): Promise<Result<void>> {
+    this.deleteStoreItemOrdersCalls.push(storeId);
+    if (this.storeItemOrderError) return Promise.resolve({ ok: false, error: this.storeItemOrderError });
     return Promise.resolve({ ok: true, value: undefined });
   }
 }

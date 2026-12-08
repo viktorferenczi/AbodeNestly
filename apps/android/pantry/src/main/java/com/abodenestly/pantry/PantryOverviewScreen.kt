@@ -113,6 +113,8 @@ fun PantryOverviewScreen(
     onOpenEatSoon: () -> Unit = {},
     /** PANT-11: opens D5's Usage from the header. */
     onOpenUsage: () -> Unit = {},
+    /** PANT-12: opens D6's Recipes from the header. */
+    onOpenRecipes: () -> Unit = {},
     storedSearch: String = "",
     onSearchChange: (String) -> Unit = {},
     people: PantryPeople = PantryPeople(),
@@ -121,7 +123,7 @@ fun PantryOverviewScreen(
     /** PANT-10: the item photo's API, loader and user; `null` leaves the photo out of the D2 sheet. */
     photos: PantryPhotoSetup? = null,
 ) {
-    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner, onOpenUsage = onOpenUsage) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
+    PantryOverviewHost(viewModel, stored, onSelect, onOpenSettings, modifier, shoppingOn, onOpenEatSoon, storedSearch, onSearchChange, scanner, onOpenUsage = onOpenUsage, onOpenRecipes = onOpenRecipes) { sheet, places, today, onSave, onDelete, onClose, shopping, categories ->
         // D2's History (PANT-07) follows the open item's movements; a new item has none.
         val history = (sheet as? ItemSheetState.Edit)?.let { rememberHistory(viewModel, it.item, people) }
         val photo: (@Composable (PantryItemRecord) -> Unit)? =
@@ -153,6 +155,7 @@ internal fun PantryOverviewHost(
     onSearchChange: (String) -> Unit = {},
     scanner: ScannerSetup? = null,
     onOpenUsage: () -> Unit = {},
+    onOpenRecipes: () -> Unit = {},
     sheet: ItemSheetSlot,
 ) {
     val ui by viewModel.state.collectAsState()
@@ -173,7 +176,7 @@ internal fun PantryOverviewHost(
         ui, selected, { onSelect(it.orEmpty()) }, onOpenSettings,
         onAdd = { viewModel.openNew(selected) }, onOpen = viewModel::open, onUndo = viewModel::undo, modifier = modifier,
         adjusting = adjusting, onToggleAdjust = viewModel::toggleAdjust, onMinus = viewModel::consumeOne, onPlus = viewModel::addOne,
-        onOpenEatSoon = onOpenEatSoon, onOpenUsage = onOpenUsage,
+        onOpenEatSoon = onOpenEatSoon, onOpenUsage = onOpenUsage, onOpenRecipes = onOpenRecipes,
         searchText = searchText, onSearch = { viewModel.setSearch(it); onSearchChange(it) },
         onScan = if (scanner != null) ({ scanning = true }) else null,
     )
@@ -228,6 +231,7 @@ internal fun PantryOverviewContent(
     onPlus: (String) -> Unit = {},
     onOpenEatSoon: () -> Unit = {},
     onOpenUsage: () -> Unit = {},
+    onOpenRecipes: () -> Unit = {},
     searchText: String = "",
     onSearch: (String) -> Unit = {},
     onScan: (() -> Unit)? = null,
@@ -248,6 +252,9 @@ internal fun PantryOverviewContent(
                 }
                 TextButton(onClick = onOpenUsage, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.usage")) {
                     Text("Usage", color = tokens.accent, maxLines = 1)
+                }
+                TextButton(onClick = onOpenRecipes, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("pantry.recipes")) {
+                    Text("Recipes", color = tokens.accent, maxLines = 1)
                 }
                 if (onScan != null) {
                     IconButton(onClick = onScan, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).widthIn(min = Tokens.MinTouchTarget).testTag("pantry.scan")) {

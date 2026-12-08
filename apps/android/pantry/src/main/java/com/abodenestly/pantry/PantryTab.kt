@@ -26,7 +26,7 @@ import java.util.UUID
 
 /**
  * The Pantry tab: the module's one entry point, mounted by the app shell only while the Pantry module is on. It owns its
- * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings, Eat soon (D3) and Usage (D5) are saved flags with a back handler, like
+ * sub-navigation until the NavHost lands with the tab shell (X7): Pantry settings, Eat soon (D3), Usage (D5) and Recipes (D6, with a recipe D7 over it) are saved flags with a back handler, like
  * the Shopping tab's Stores. [shoppingOn] is the household's Shopping flag (the D2 auto-add switch needs it). Reads and writes go to the local database, so everything works offline. [meId] and [membersCache] name who moved the stock in D2's History.
  */
 @Composable
@@ -74,6 +74,9 @@ fun PantryTab(
     var settingsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var eatSoonOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var usageOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    // PANT-12: D6 is a saved flag, D7 the saved id of the open recipe ("" is the list).
+    var recipesOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var recipeId by rememberSaveable(householdId) { mutableStateOf("") }
     // The selected location, saved with the instance state so it survives process death ("" is All).
     var location by rememberSaveable(householdId) { mutableStateOf("") }
     // The search text, saved the same way: the view model holds it while the process lives, this brings it back after process death.
@@ -85,13 +88,25 @@ fun PantryTab(
         } else if (eatSoonOpen) {
             BackHandler { eatSoonOpen = false }
             EatSoonScreen(pantry, onBack = { eatSoonOpen = false })
+        } else if (recipesOpen) {
+            // One model serves D6 and D7, so the list and a recipe opened over it share one observation of the local rows.
+            val recipes: RecipesViewModel = viewModel(key = "pantry.recipes.$householdId") {
+                RecipesViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline, userId = meId?.toString())
+            }
+            if (recipeId.isNotEmpty()) {
+                BackHandler { recipeId = "" }
+                RecipeDetailScreen(recipes, recipeId, shoppingOn, onBack = { recipeId = "" })
+            } else {
+                BackHandler { recipesOpen = false }
+                RecipesScreen(recipes, onBack = { recipesOpen = false }, onOpen = { recipeId = it })
+            }
         } else if (usageOpen) {
             BackHandler { usageOpen = false }
             UsageScreen(pantry, onBack = { usageOpen = false })
         } else {
             PantryOverviewScreen(
                 pantry, stored = location, onSelect = { location = it }, onOpenSettings = { settingsOpen = true }, shoppingOn = shoppingOn,
-                onOpenEatSoon = { eatSoonOpen = true }, onOpenUsage = { usageOpen = true },
+                onOpenEatSoon = { eatSoonOpen = true }, onOpenUsage = { usageOpen = true }, onOpenRecipes = { recipesOpen = true },
                 storedSearch = search, onSearchChange = { search = it }, people = people, scanner = scanner, photos = photos,
             )
         }

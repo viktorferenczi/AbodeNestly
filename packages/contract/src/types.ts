@@ -54,6 +54,16 @@ export interface ListItem extends Synced {
   created_by: UUID | null;
 }
 
+/** Learned aisle position of one item name at one store (SPEC §8, SHOP-06). No `id`, so /sync cannot carry it. */
+export interface StoreItemOrder {
+  household_id: UUID;
+  store_id: UUID;
+  name_key: string;
+  mean_position: number;
+  samples: number;
+  readonly sync_seq: number;
+}
+
 export interface ItemPrice extends Synced {
   store_id: UUID;
   name_key: string; // client-written, normalised by the database to match ListItem.name_key
@@ -108,6 +118,9 @@ export interface Invite extends Synced {
 
 /** `POST /households/{id}/invites` body. Ranges are checked by the API (`validation`). */
 export type CreateInviteRequest = { role?: Role; expires_in_days?: number; max_uses?: number };
+
+/** `POST /tasks/{id}/consumables-to-list` body (X3): the list the task's consumables are put on. */
+export type ConsumablesToListRequest = { list_id: UUID };
 
 /** `PATCH /households/{id}/modules` body. Partial; the API requires at least one flag (`validation`). */
 export type UpdateModulesRequest = { shopping?: boolean; pantry?: boolean; maintenance?: boolean };

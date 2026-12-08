@@ -77,7 +77,7 @@ export class HouseholdDb extends Dexie {
   household!: Table<{ id: string }, string>;
   member!: Table<PulledRow & { user_id: string }, [string, string]>;
   invite!: Table<PulledRow & { id: string }, string>;
-  store_item_order!: Table<PulledRow & { store_id: string; name_key: string }, [string, string]>;
+  store_item_order!: Table<PulledRow & { store_id: string; name_key: string; mean_position?: number; samples?: number }, [string, string]>;
   meta!: Table<MetaRow, string>;
 
   constructor(householdId: string) {

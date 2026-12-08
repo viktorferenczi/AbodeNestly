@@ -17,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. v9 → v10 (PANT-08): `category`. */
+/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. v9 → v10 (PANT-08): `category`. v10 → v11 (PANT-13): `unit_conversion`. v11 → v12 (PANT-12): `recipe` widened and `recipe_ingredient`. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyncMigrationTest {
@@ -266,5 +266,55 @@ class SyncMigrationTest {
         registry.putUnitConversion(household, UnitConversionRecord("lb", "kg", 0.45))
         assertEquals(2, registry.unitConversionRows(household).first().size)
         assertEquals(0, registry.outboxForTesting().size)
+    }
+
+    @Test
+    fun `PANT-12 11 to 12 widens recipe, adds recipe_ingredient, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-11 file, built from the committed schema export.
+        val v11 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/11.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v11["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO recipe (id, household_id, name) VALUES ('r1', '$household', 'Pancakes')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 11")
+        }
+
+        registry.open(household) // Room runs MIGRATION_11_12 and validates both tables and the index against the v12 entities.
+        assertEquals(listOf(RecipeRecord("r1", "Pancakes", null)), registry.recipeRows(household).first())
+        assertEquals(0L, registry.readCursor())
+        assertEquals(emptyList<RecipeIngredientRecord>(), registry.recipeIngredientRows(household).first())
+        // Pulled rows are stored, the number as the server sends it.
+        registry.applyPull(household, SyncPullPage(cursor = 5, changes = mapOf(
+            "recipe" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("r1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("name", JsonPrimitive("Pancakes"))
+                put("instructions", JsonPrimitive("Mix and fry."))
+                put("sync_seq", JsonPrimitive(4))
+            }),
+            "recipe_ingredient" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("i1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("recipe_id", JsonPrimitive("r1"))
+                put("name", JsonPrimitive("Flour"))
+                put("name_key", JsonPrimitive("flour"))
+                put("quantity", JsonPrimitive(0.5))
+                put("unit", JsonPrimitive("kg"))
+                put("sync_seq", JsonPrimitive(5))
+            }),
+        )))
+        assertEquals(listOf(RecipeRecord("r1", "Pancakes", "Mix and fry.")), registry.recipeRows(household).first())
+        assertEquals(listOf(RecipeIngredientRecord("i1", "r1", "Flour", 0.5, "kg")), registry.recipeIngredientRows(household).first())
+        assertEquals(5L, registry.readCursor())
+        // A local save queues on both tables, the recipe first.
+        registry.saveRecipe(household, "r2", null, emptyList(), "Soup", null, listOf(RecipeIngredientInput(name = "Leek")))
+        assertEquals(listOf("recipe", "recipe_ingredient"), registry.outboxForTesting().map { it.tableName })
     }
 }
