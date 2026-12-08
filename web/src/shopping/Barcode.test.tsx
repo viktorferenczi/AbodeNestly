@@ -145,7 +145,8 @@ describe('SHOP-10: barcode scanner', () => {
     expect(await screen.findByRole('heading', { name: 'Nutella' })).toBeTruthy();
     expect(screen.getByText('Ferrero')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Nutella' }).getAttribute('src')).toBe('https://img.test/n.jpg');
-    expect(device.stops).toBe(1);
+    // The scanner stops after the lookup answers, not in the same tick as the heading: wait for it (flaky on a loaded CI runner).
+    await waitFor(() => expect(device.stops).toBe(1));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await within(await screen.findByRole('list', { name: 'Items' })).findByText('Nutella')).toBeTruthy();
