@@ -94,11 +94,17 @@ class StoreDetailViewModel(
     /** "Reset learning" after the confirmation (AC5): the server forgets the store's order, then the local table does. */
     suspend fun resetLearning(): Boolean {
         mutableState.update { it.copy(confirmingReset = false) }
+        if (mutableState.value.busy) return false
         val api = api ?: return fail()
-        if (api.deleteStoreItemOrders(UUID.fromString(storeId)) !is ApiResult.Success) return fail()
-        runCatching { database.deleteStoreOrders(householdId, storeId) }.onFailure { return fail() }
-        mutableState.update { it.copy(writeFailed = false) }
-        return true
+        mutableState.update { it.copy(busy = true) }
+        return try {
+            if (api.deleteStoreItemOrders(UUID.fromString(storeId)) !is ApiResult.Success) return fail()
+            runCatching { database.deleteStoreOrders(householdId, storeId) }.onFailure { return fail() }
+            mutableState.update { it.copy(writeFailed = false) }
+            true
+        } finally {
+            mutableState.update { it.copy(busy = false) }
+        }
     }
 
     private fun fail(): Boolean {

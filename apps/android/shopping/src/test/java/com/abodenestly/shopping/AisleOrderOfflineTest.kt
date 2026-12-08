@@ -47,7 +47,7 @@ class AisleOrderOfflineTest {
     }
 
     @Test
-    fun `offline the list still sorts by the learned order and a move changes nothing, online it goes through`() = runBlocking<Unit> {
+    fun `SHOP-06 offline the list still sorts by the learned order and a move changes nothing, online it goes through`() = runBlocking<Unit> {
         registry.open(household)
         registry.withSearchDao { dao ->
             dao.upsertStore(StoreEntity(store, hid, "Test Market"))

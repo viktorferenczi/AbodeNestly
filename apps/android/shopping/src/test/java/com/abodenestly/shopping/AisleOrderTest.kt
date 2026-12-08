@@ -57,7 +57,7 @@ class AisleOrderTest {
     // --- pure logic ---
 
     @Test
-    fun `AC1 learned items sort by ascending position`() {
+    fun `SHOP-06 AC1 learned items sort by ascending position`() {
         val milk = item("Milk", "2026-11-01T10:00:00.000Z")
         val eggs = item("Eggs", "2026-11-01T10:01:00.000Z")
         val orders = listOf(order("s1", "milk", 2.0), order("s1", "eggs", 1.0))
@@ -65,7 +65,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC2 an item with no row goes after the learned ones, oldest first`() {
+    fun `SHOP-06 AC2 an item with no row goes after the learned ones, oldest first`() {
         val a = item("Apples", "2026-11-01T10:00:00.000Z")
         val b = item("Bread", "2026-11-01T10:01:00.000Z")
         val c = item("Cheese", "2026-11-01T10:02:00.000Z")
@@ -74,14 +74,14 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC3 a list without a store is oldest first and ignores positions`() {
+    fun `SHOP-06 AC3 a list without a store is oldest first and ignores positions`() {
         val a = item("Apples", "2026-11-01T10:00:00.000Z")
         val b = item("Bread", "2026-11-01T10:01:00.000Z")
         assertEquals(listOf("Apples", "Bread"), AisleOrder.sort(listOf(b, a), listOf(order("s1", "bread", 0.0)), null).map { it.name })
     }
 
     @Test
-    fun `another store's rows do not count and a name matches by its key`() {
+    fun `SHOP-06 another store's rows do not count and a name matches by its key`() {
         val milk = item("  MILK ", "2026-11-01T10:00:00.000Z")
         val eggs = item("Eggs", "2026-11-01T10:01:00.000Z")
         val orders = listOf(order("other", "eggs", 0.0), order("s1", "milk", 3.0))
@@ -89,7 +89,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `equal positions keep oldest first`() {
+    fun `SHOP-06 equal positions keep oldest first`() {
         val a = item("A", "2026-11-01T10:00:00.000Z")
         val b = item("B", "2026-11-01T10:01:00.000Z")
         val orders = listOf(order("s1", "a", 1.0), order("s1", "b", 1.0))
@@ -97,7 +97,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `moveTarget refuses no-ops and out-of-range moves`() {
+    fun `SHOP-06 moveTarget refuses no-ops and out-of-range moves`() {
         assertNull(AisleOrder.moveTarget(1, 1, 3))
         assertNull(AisleOrder.moveTarget(0, 3, 3))
         assertNull(AisleOrder.moveTarget(-1, 0, 3))
@@ -105,7 +105,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `names show the latest spelling of a key`() {
+    fun `SHOP-06 names show the latest spelling of a key`() {
         val names = AisleOrder.names(listOf(ItemNameRow("Milk", "2026-11-02T10:00:00.000Z"), ItemNameRow("milk", "2026-11-01T10:00:00.000Z")))
         assertEquals("Milk", names["milk"])
     }
@@ -120,14 +120,14 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `planMove puts the row between its new neighbours with one write`() {
+    fun `SHOP-06 planMove puts the row between its new neighbours with one write`() {
         assertEquals(listOf(1.5), AisleOrder.planMove(rows(0.0, 1.0, 2.0), 0, 1).map { it.position })
         assertEquals(listOf(31.0), AisleOrder.planMove(rows(10.0, 20.0, 30.0), 0, 2).map { it.position })
         assertEquals(listOf(9.0), AisleOrder.planMove(rows(10.0, 20.0, 30.0), 2, 0).map { it.position })
     }
 
     @Test
-    fun `planMove lands at the target index over gaps, ties and fractions`() {
+    fun `SHOP-06 planMove lands at the target index over gaps, ties and fractions`() {
         val layouts = listOf(
             doubleArrayOf(0.0, 1.0, 2.0, 3.0), doubleArrayOf(10.0, 20.0, 30.0, 40.0),
             doubleArrayOf(1.0, 1.0, 1.0, 1.0), doubleArrayOf(0.0, 0.5, 0.75, 3.0),
@@ -143,7 +143,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `planMove renumbers the rows whose position is not their index when the neighbours tie`() {
+    fun `SHOP-06 planMove renumbers the rows whose position is not their index when the neighbours tie`() {
         val plan = AisleOrder.planMove(rows(1.0, 1.0, 1.0), 0, 1)
         assertEquals(listOf("k1", "k2"), plan.map { it.nameKey })
         assertEquals(listOf(0.0, 2.0), plan.map { it.position })
@@ -174,7 +174,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC1 the open list follows the learned order of its store and AC3 plain order returns without one`() = runBlocking<Unit> {
+    fun `SHOP-06 AC1 the open list follows the learned order of its store and AC3 plain order returns without one`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         createList(registry, household, "Groceries", store, now, "l1")
@@ -195,7 +195,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC4 the rows come first stop first, with the names as typed`() = runBlocking<Unit> {
+    fun `SHOP-06 AC4 the rows come first stop first, with the names as typed`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         createList(registry, household, "Groceries", store, now, "l1")
@@ -206,7 +206,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC4 a move writes a position between the new neighbours with 5 samples, to the server and then locally`() = runBlocking<Unit> {
+    fun `SHOP-06 AC4 a move writes a position between the new neighbours with 5 samples, to the server and then locally`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         seedOrders("eggs" to 0.0, "milk" to 1.0, "bread" to 2.0)
@@ -224,7 +224,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `a refused write changes nothing locally and shows the failure`() = runBlocking<Unit> {
+    fun `SHOP-06 a refused write changes nothing locally and shows the failure`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         seedOrders("eggs" to 0.0, "milk" to 1.0)
@@ -239,7 +239,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `a move to the same place or off the end writes nothing`() = runBlocking<Unit> {
+    fun `SHOP-06 a move to the same place or off the end writes nothing`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         seedOrders("eggs" to 0.0, "milk" to 1.0)
@@ -251,7 +251,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `AC5 reset forgets the store's rows locally after the server accepted`() = runBlocking<Unit> {
+    fun `SHOP-06 AC5 reset forgets the store's rows locally after the server accepted`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         seedOrders("eggs" to 0.0, "milk" to 1.0)
@@ -269,7 +269,7 @@ class AisleOrderTest {
     }
 
     @Test
-    fun `a refused reset keeps the rows`() = runBlocking<Unit> {
+    fun `SHOP-06 a refused reset keeps the rows`() = runBlocking<Unit> {
         registry.open(household)
         seedStore()
         seedOrders("eggs" to 0.0, "milk" to 1.0)

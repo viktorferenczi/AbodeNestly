@@ -72,7 +72,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `nothing learned shows the empty state without a usable reset`() {
+    fun `SHOP-06 nothing learned shows the empty state without a usable reset`() {
         show()
         await("storeDetail.empty")
         rule.onNodeWithText("Nothing learned yet").assertIsDisplayed()
@@ -82,7 +82,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `AC4 learned stops show first stop first and the end rows cannot move off the list`() {
+    fun `SHOP-06 AC4 learned stops show first stop first and the end rows cannot move off the list`() {
         show(positions = listOf("milk" to 5.0, "eggs" to 1.0))
         await("storeDetail.row.eggs")
         rule.onNodeWithTag("storeDetail.row.eggs.up").assertIsNotEnabled()
@@ -92,7 +92,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `Move down writes to the server and the row moves`() {
+    fun `SHOP-06 Move down writes to the server and the row moves`() {
         val api = FakeApiService()
         show(api, positions = listOf("eggs" to 0.0, "milk" to 1.0, "bread" to 2.0))
         await("storeDetail.row.eggs")
@@ -106,7 +106,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `offline the screen says so and a refused move shows the offline message`() {
+    fun `SHOP-06 offline the screen says so and a refused move shows the offline message`() {
         val api = FakeApiService().apply { storeItemOrderResult = ApiResult.Failure(ApiFailure.Network) }
         show(api, online = false, positions = listOf("eggs" to 0.0, "milk" to 1.0))
         await("storeDetail.offline")
@@ -117,7 +117,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `AC5 Reset learning asks first, Cancel deletes nothing, Reset deletes and shows no-data`() {
+    fun `SHOP-06 AC5 Reset learning asks first, Cancel deletes nothing, Reset deletes and shows no-data`() {
         val api = FakeApiService()
         show(api, positions = listOf("eggs" to 0.0, "milk" to 1.0))
         await("storeDetail.row.eggs")
@@ -136,7 +136,7 @@ class AisleOrderComposeTest {
     }
 
     @Test
-    fun `Back goes back`() {
+    fun `SHOP-06 Back goes back`() {
         show()
         await("storeDetail.back")
         rule.onNodeWithTag("storeDetail.back").performClick()
