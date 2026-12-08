@@ -7,6 +7,7 @@ import type {
   SignAttachmentRequest,
   ConsumablesToListRequest,
   UpdateModulesRequest,
+  RegisterDeviceRequest,
 } from './types.ts';
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -95,4 +96,13 @@ export function isSyncPushRequest(v: unknown): v is SyncPushRequest {
     v.mutations.length <= MAX_PUSH_MUTATIONS &&
     v.mutations.every(isMutation)
   );
+}
+
+export const MAX_DEVICE_TOKEN_LENGTH = 4096;
+
+const DEVICE_PLATFORMS: readonly unknown[] = ['ios', 'android', 'web'];
+
+// Shape only; an empty or oversized token is the API's `validation` error.
+export function isRegisterDeviceRequest(v: unknown): v is RegisterDeviceRequest {
+  return isRecord(v) && DEVICE_PLATFORMS.includes(v.platform) && typeof v.token === 'string';
 }

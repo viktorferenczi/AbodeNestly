@@ -324,3 +324,12 @@ export interface SyncPullResponse {
   has_more: boolean;
   changes: Partial<Record<SyncTable, unknown[]>>;
 }
+
+// ---------- push (PANT-16) ----------
+export type DevicePlatform = 'ios' | 'android' | 'web';
+
+/** `POST /devices` body: the push token of this install. Web tokens are the JSON of a PushSubscription. */
+export type RegisterDeviceRequest = { platform: DevicePlatform; token: string };
+
+/** `POST /internal/cron/deliver-notifications` response: notifications marked sent by this run. */
+export type DeliverNotificationsResponse = { sent: number };
