@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,9 @@ fun PantryTab(
     photos: PantryPhotoSetup? = null,
     /** PANT-13: writes a unit conversion straight to the server; `null` makes the conversion sheet's Save fail. */
     api: ApiService? = null,
+    /** PANT-16: the id of an item a tapped notice names; the tab opens its D2 sheet once the items have loaded, then calls [onItemOpened]. */
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {},
 ) {
     // Keyed by household: the screens follow that household's database, and a switch starts a fresh model. One model
     // serves D1, D2 and D4, so a rename shows on the segment at once and only one observation runs.
@@ -81,6 +85,20 @@ fun PantryTab(
     var location by rememberSaveable(householdId) { mutableStateOf("") }
     // The search text, saved the same way: the view model holds it while the process lives, this brings it back after process death.
     var search by rememberSaveable(householdId) { mutableStateOf("") }
+    // PANT-16 AC2: a tapped eat-soon notice opens the item it names, over whichever Pantry screen was showing. An id that is
+    // not a live item (deleted since) opens nothing; either way the request is consumed.
+    val pantryUi by pantry.state.collectAsState()
+    LaunchedEffect(openItemId, pantryUi.loaded, pantryUi.items) {
+        val wanted = openItemId ?: return@LaunchedEffect
+        if (!pantryUi.loaded) return@LaunchedEffect
+        settingsOpen = false
+        eatSoonOpen = false
+        usageOpen = false
+        recipesOpen = false
+        recipeId = ""
+        pantryUi.items.firstOrNull { it.id == wanted }?.let(pantry::open)
+        onItemOpened()
+    }
     Box(modifier.fillMaxSize().testTag("tab.pantry.content")) {
         if (settingsOpen) {
             BackHandler { settingsOpen = false }

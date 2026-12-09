@@ -13,6 +13,9 @@ import com.abodenestly.core.auth.DataStoreLastHouseholdStore
 import com.abodenestly.core.auth.DataStoreProfileCache
 import com.abodenestly.core.auth.LastHouseholdStore
 import com.abodenestly.core.members.DataStoreMembersCache
+import com.abodenestly.core.push.PushRegistrar
+import com.abodenestly.core.push.PushRouter
+import androidx.core.app.NotificationManagerCompat
 import com.abodenestly.core.profile.DataStoreProfileOutbox
 import com.abodenestly.core.attachments.AttachmentLoader
 import com.abodenestly.core.attachments.HttpAttachmentLoader
@@ -105,6 +108,15 @@ class AppGraph(context: Context) {
         profileCache, profileOutbox, profileSync, HttpAvatarLoader(config, auth), avatarDir = File(context.filesDir, "avatars"),
     )
 
+    /** PANT-16: registers the FCM token with `POST /devices` when notifications are allowed (AC1). */
+    val push = PushRegistrar(
+        api = http, token = { FirebaseSetup.token(context.applicationContext) },
+        allowed = { NotificationManagerCompat.from(context).areNotificationsEnabled() },
+    )
+
+    /** PANT-16 AC2: the item a tapped eat-soon notice names, from the launch intent or the inbox to the Pantry tab. */
+    val pushRouter = PushRouter()
+
     private val mutableForeground = MutableStateFlow(false)
 
     /** True between the process's START and STOP; Realtime is dropped while it is false (SHOP-09). */
@@ -117,6 +129,8 @@ class AppGraph(context: Context) {
         // CORE-08: the same connectivity trigger, plus entering or switching a household (its database just opened).
         appScope.launch { network.isOnline.filter { it }.collect { sync.kick() } }
         appScope.launch { database.current.filter { it != null }.collect { sync.kick() } }
+        // PANT-16 AC1: a signed-in start registers the device token when the person already allowed notifications.
+        appScope.launch { auth.sessionChanges.filter { it != null }.collect { push.start() } }
         // SHOP-08: every 5 minutes while foregrounded, and one background pass when leaving with writes still queued.
         background.schedulePeriodic()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

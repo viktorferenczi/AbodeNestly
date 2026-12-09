@@ -17,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. v9 → v10 (PANT-08): `category`. v10 → v11 (PANT-13): `unit_conversion`. v11 → v12 (PANT-12): `recipe` widened and `recipe_ingredient`. */
+/** v5 → v6 (SHOP-08): rows and queued writes survive, the new columns read null, the cursor restarts at 0. v6 → v7 (SHOP-12): `item_price`. v7 → v8 (PANT-02): `pantry_item` widened. v8 → v9 (PANT-07): `pantry_movement`. v9 → v10 (PANT-08): `category`. v10 → v11 (PANT-13): `unit_conversion`. v11 → v12 (PANT-12): `recipe` widened and `recipe_ingredient`. v12 → v13 (PANT-16): `notification`. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyncMigrationTest {
@@ -316,5 +316,47 @@ class SyncMigrationTest {
         // A local save queues on both tables, the recipe first.
         registry.saveRecipe(household, "r2", null, emptyList(), "Soup", null, listOf(RecipeIngredientInput(name = "Leek")))
         assertEquals(listOf("recipe", "recipe_ingredient"), registry.outboxForTesting().map { it.tableName })
+    }
+
+    @Test
+    fun `PANT-16 12 to 13 adds notification, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-12 file, built from the committed schema export.
+        val v12 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/12.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v12["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO recipe (id, household_id, name) VALUES ('r1', '$household', 'Pancakes')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 12")
+        }
+
+        registry.open(household) // Room runs MIGRATION_12_13 and validates the table and the index against the v13 entity.
+        assertEquals(listOf(RecipeRecord("r1", "Pancakes", null)), registry.recipeRows(household).first())
+        assertEquals(0L, registry.readCursor())
+        assertEquals(emptyList<NoticeRecord>(), registry.noticeRows(household).first())
+        // A pulled notice is stored with its data text, and read_at is the one column a client queues.
+        registry.applyPull(household, SyncPullPage(cursor = 3, changes = mapOf(
+            "notification" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("n1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("type", JsonPrimitive("eat_soon"))
+                put("title", JsonPrimitive("Milk expires soon"))
+                put("body", JsonPrimitive("Use it by Friday"))
+                put("data", kotlinx.serialization.json.buildJsonObject { put("pantry_item_id", JsonPrimitive("p1")) })
+                put("created_at", JsonPrimitive("2027-01-15T08:00:00.000Z"))
+                put("sync_seq", JsonPrimitive(3))
+            }),
+        )))
+        val notice = registry.noticeRows(household).first().single()
+        assertEquals("p1", notice.pantryItemId)
+        assertEquals(3L, registry.readCursor())
+        assertEquals(1, registry.markNoticesRead(household, listOf("n1")))
+        assertEquals(listOf("notification"), registry.outboxForTesting().map { it.tableName })
     }
 }

@@ -12,7 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Twins: iOS `RealtimeTables`, web `REALTIME_TABLES`.
  */
 object RealtimeTables {
-    val core = listOf("location", "invite", "activity", "attachment", "notification_pref")
+    val core = listOf("location", "invite", "activity", "attachment", "notification_pref", "notification")
     val shopping = listOf("store", "shopping_list", "list_item", "store_item_order", "item_price")
 
     /** Empty until a migration publishes a pantry table; it joins in that change. */

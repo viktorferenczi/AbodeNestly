@@ -13,7 +13,11 @@ fun envProperties(flavor: String): Properties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val envKeys = listOf("API_BASE_URL", "WEB_BASE_URL", "SUPABASE_URL", "SUPABASE_ANON_KEY")
+// FCM_* (PANT-16) configure Firebase from code, so no google-services.json is needed; with any of them empty push is off.
+val envKeys = listOf(
+    "API_BASE_URL", "WEB_BASE_URL", "SUPABASE_URL", "SUPABASE_ANON_KEY",
+    "FCM_API_KEY", "FCM_APP_ID", "FCM_PROJECT_ID", "FCM_SENDER_ID",
+)
 
 android {
     namespace = "com.abodenestly.app"
@@ -91,6 +95,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // 5-minute foreground ticker (SPEC §6.4) follows the process lifecycle.
     implementation(libs.androidx.lifecycle.process)
+    // PANT-16: FCM token and message service. Firebase is started from BuildConfig keys (see FirebaseSetup), not google-services.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(project(":sync"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
