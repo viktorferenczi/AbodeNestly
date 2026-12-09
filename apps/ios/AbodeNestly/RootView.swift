@@ -1,6 +1,7 @@
 import Contract
 import Core
 import Foundation
+import Maintenance
 import Pantry
 import Shopping
 import SwiftUI
@@ -413,6 +414,8 @@ private struct MainTabs: View {
                 householdId: householdId, userId: session.userId, shoppingOn: household?.moduleShopping == true,
                 environment: environment, flushes: flushes
             )
+        } else if tab == .maintenance, let householdId = household?.id ?? session.currentHouseholdId {
+            MaintenanceScreen(householdId: householdId, environment: environment)
         } else {
             Text(title(tab))
                 .foregroundStyle(Tokens.text)
@@ -653,6 +656,55 @@ private struct PantryScreen: View {
         .onDisappear { Task { await items.flush() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await items.flush() } }
+        }
+    }
+}
+
+/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01). Owns its models, so a re-render of
+/// the stack never resets what was typed.
+private struct MaintenanceScreen: View {
+    @State private var house: HouseModel
+    @State private var path: [MaintenanceRoute] = []
+    let environment: AppEnvironment
+
+    enum MaintenanceRoute: Hashable {
+        case house
+    }
+
+    init(householdId: UUID, environment: AppEnvironment) {
+        self.environment = environment
+        let sync = environment.sync
+        _house = State(initialValue: HouseModel(
+            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        ))
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Button { path.append(.house) } label: {
+                    HStack {
+                        Label("House", systemImage: "house")
+                            .foregroundStyle(Tokens.text)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Tokens.text2)
+                    }
+                    .frame(minHeight: Tokens.minTouchTarget)
+                }
+                .accessibilityIdentifier("maintenance.house")
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Tokens.bg)
+            .navigationTitle("Maintenance")
+            .navigationBarTitleDisplayMode(.inline)
+            .accessibilityIdentifier("tab.maintenance.content")
+            .navigationDestination(for: MaintenanceRoute.self) { route in
+                switch route {
+                case .house:
+                    HouseView(model: house, isOnline: environment.network.isOnline)
+                }
+            }
         }
     }
 }
