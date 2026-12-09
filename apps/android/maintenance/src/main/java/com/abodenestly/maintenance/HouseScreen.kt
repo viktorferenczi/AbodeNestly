@@ -80,13 +80,6 @@ internal fun HouseContent(ui: HouseUiState, onSave: suspend (String?, HouseForm)
                 }
             }
         }
-        if (ui.writeFailed) {
-            Text(
-                "Could not save the house. Try again.", color = tokens.danger, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenPadding).testTag("house.error")
-                    .semantics { liveRegion = LiveRegionMode.Assertive },
-            )
-        }
         if (!ui.online) {
             OfflineBanner("You're offline. Changes will sync when you reconnect.", Modifier.padding(horizontal = Tokens.ScreenPadding))
         }

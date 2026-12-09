@@ -19,12 +19,11 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
 
-/** What the E12 screen shows. [loaded] is false until the first read, so the form does not flash before the list. */
+/** What the E12 screen shows. [loaded] is false until the first read, so the form does not flash before the list. A failed save is reported by the form that asked for it. */
 data class HouseUiState(
     val houses: List<HouseRecord> = emptyList(),
     val loaded: Boolean = false,
     val online: Boolean = true,
-    val writeFailed: Boolean = false,
 )
 
 /**
@@ -69,7 +68,6 @@ class HouseViewModel(
                 false
             }
         }
-        mutableState.update { it.copy(writeFailed = !saved) }
         if (!saved) return false
         kick()
         return true
