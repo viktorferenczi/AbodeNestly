@@ -5,11 +5,11 @@ import Testing
 @testable import Pantry
 @testable import Sync
 
-private let inboxNow = Date(timeIntervalSince1970: 1_800_000_000)
+let inboxNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 /// A `notification` row as a pull delivers it.
 func noticeRow(
-    _ id: UUID = UUID(), household: UUID, type: String = "eat_soon", title: String = "Milk expires soon", body: String = "Use it by Friday",
+    _ id: UUID = UUID(), household: UUID = UUID(), type: String = "eat_soon", title: String = "Milk expires soon", body: String = "Use it by Friday",
     item: UUID? = nil, created: String = "2027-01-15T08:00:00.000Z", read: String? = nil, seq: Int = 1
 ) -> [String: JSONValue] {
     [
@@ -22,7 +22,13 @@ func noticeRow(
 }
 
 func seedNotices(_ db: HouseholdDatabase, _ household: UUID, _ rows: [[String: JSONValue]]) async throws {
-    let page = SyncPullPage(cursor: rows.count, hasMore: false, changes: ["notification": rows])
+    // The rows belong to the household under test, whatever the helper that built them defaulted to.
+    let own = rows.map { row -> [String: JSONValue] in
+        var row = row
+        row["household_id"] = .string(household.uuidString.lowercased())
+        return row
+    }
+    let page = SyncPullPage(cursor: own.count, hasMore: false, changes: ["notification": own])
     #expect(try await db.applyPull(householdId: household, page: page))
 }
 
