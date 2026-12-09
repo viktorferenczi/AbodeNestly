@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -137,7 +138,7 @@ class HouseComposeTest {
         await("house.row.Main house")
         rule.onNodeWithTag("house.row.Main house").performClick()
         await("house.form")
-        type("house.form.name", " 2")
+        rule.onNodeWithTag("house.form.name", useUnmergedTree = true).performTextReplacement("Main house 2")
         rule.waitUntil(15_000) { saveEnabled() }
         rule.onNodeWithTag("house.form.save").performClick()
         await("house.row.Main house 2")

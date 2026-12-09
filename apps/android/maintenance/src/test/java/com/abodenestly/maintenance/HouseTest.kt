@@ -50,6 +50,7 @@ class HouseTest {
     }
 
     private fun seed(id: String, name: String, created: String) = runBlocking {
+        registry.open(household)
         registry.withSearchDao { it.upsertHouse(HouseEntity(id, hid, name, createdAt = created)) }
     }
 
