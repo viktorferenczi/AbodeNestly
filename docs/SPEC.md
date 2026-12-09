@@ -1301,11 +1301,16 @@ create table notification (
   data          jsonb not null default '{}',
   created_at    timestamptz not null default now(),
   sent_at       timestamptz,
-  read_at       timestamptz
+  read_at       timestamptz,
+  updated_at    timestamptz not null default now(),
+  sync_seq      bigint not null default nextval('sync_seq_global')
 );
+create trigger notification_sync before insert or update on notification
+  for each row execute function set_sync_fields();
 alter table notification enable row level security;
 create policy notification_self on notification for all using (user_id = auth.uid());
 create index notification_unsent_idx on notification(sent_at) where sent_at is null;
+create index notification_sync_idx on notification (household_id, sync_seq);
 
 -- ---------------------------------------------------------------------------
 -- Global product cache (barcode lookups) — readable by everyone, written by API
@@ -1900,7 +1905,7 @@ select cron.schedule('purge-sync-applied', '15 * * * *',
 -- Realtime: publish household-scoped tables so clients can subscribe by household_id
 -- ---------------------------------------------------------------------------
 alter publication supabase_realtime add table
-  household, member, invite, activity, attachment, notification_pref,
+  household, member, invite, activity, attachment, notification_pref, notification,
   store, shopping_list, list_item, store_item_order, item_price,
   location, category, pantry_item, pantry_movement, recipe, recipe_ingredient,
   house, contractor, asset, maint_task, task_consumable, maint_log;

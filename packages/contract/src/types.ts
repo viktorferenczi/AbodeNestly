@@ -277,7 +277,7 @@ export type MovementReason = 'added' | 'used' | 'restocked' | 'discarded' | 'adj
 export type SyncTable =
   | 'household' | 'member' | 'invite' | 'activity' | 'attachment'
   | 'store' | 'shopping_list' | 'list_item' | 'store_item_order' | 'item_price'
-  | 'location' | 'category' | 'pantry_item' | 'pantry_movement'
+  | 'location' | 'category' | 'pantry_item' | 'pantry_movement' | 'notification'
   | 'unit_conversion' | 'recipe' | 'recipe_ingredient'
   | 'house' | 'contractor' | 'asset' | 'maint_task' | 'task_consumable' | 'maint_log';
 
@@ -326,6 +326,22 @@ export interface SyncPullResponse {
 }
 
 // ---------- push (PANT-16) ----------
+/** A row of the in-app inbox (DESIGN B10). Written by the cron and triggers; a client only sets `read_at`. */
+export interface Notification {
+  id: UUID;
+  household_id: UUID;
+  user_id: UUID;
+  type: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  readonly created_at: ISODateTime;
+  sent_at: ISODateTime | null;
+  read_at: ISODateTime | null;
+  readonly updated_at: ISODateTime;
+  readonly sync_seq: number;
+}
+
 export type DevicePlatform = 'ios' | 'android' | 'web';
 
 /** `POST /devices` body: the push token of this install. Web tokens are the JSON of a PushSubscription. */
