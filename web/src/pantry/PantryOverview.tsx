@@ -74,6 +74,22 @@ export function PantryOverview() {
     if (gone) setSheet(null);
   }, [gone]);
 
+  // PANT-16: a tapped eat-soon push or inbox row arrives as `?item=<id>`; open that item once, then drop the parameter.
+  const asked_item = params.get('item');
+  const target = asked_item && data ? data.items.find((i) => i.id === asked_item && i.deleted_at == null) : undefined;
+  useEffect(() => {
+    if (!asked_item || !data) return;
+    if (target) setSheet({ mode: 'edit', item: target });
+    setParams(
+      (cur) => {
+        const out = new URLSearchParams(cur);
+        out.delete('item');
+        return out;
+      },
+      { replace: true },
+    );
+  }, [asked_item, data, target, setParams]);
+
   useEffect(() => {
     const next = text === '' ? '' : debounced.trim();
     if (next === (params.get('q') ?? '')) return;

@@ -5,6 +5,8 @@ import { HouseholdProvider, useHousehold } from '../core/household/HouseholdProv
 import { useApi } from '../core/api/ApiProvider.tsx';
 import { useRealtimeClient } from '../core/realtime/RealtimeProvider.tsx';
 import { subscribeHouseholdRealtime } from '../sync/realtime.ts';
+import { PushRegistration } from '../core/PushRegistration.tsx';
+import { InboxBell } from '../pantry/index.ts';
 import { Switcher } from '../core/Switcher.tsx';
 import { createSyncEngine, NOOP_SYNC, SyncProvider } from '../sync/SyncEngine.ts';
 import { SyncStatusChip } from '../sync/SyncStatusChip.tsx';
@@ -29,6 +31,7 @@ function Bar() {
           <>
             <span className={styles.name}>{profile?.display_name}</span>
             {status === 'ready' ? <SyncStatusChip /> : null}
+            {status === 'ready' ? <InboxBell /> : null}
             {status === 'ready' ? (
               <Link to="/search" aria-label="Search" className={styles.search}>
                 🔍
@@ -82,7 +85,12 @@ function HouseholdSync({ children }: { children: ReactNode }) {
       onChange: () => void engine.kick(),
     });
   }, [engine, realtime, householdId, shopping, pantry, maintenance]);
-  return <SyncProvider engine={engine}>{children}</SyncProvider>;
+  return (
+    <SyncProvider engine={engine}>
+      {householdId ? <PushRegistration /> : null}
+      {children}
+    </SyncProvider>
+  );
 }
 
 // Authenticated layout.
