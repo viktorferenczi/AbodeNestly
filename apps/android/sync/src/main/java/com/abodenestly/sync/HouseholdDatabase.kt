@@ -180,6 +180,21 @@ data class MaintTaskEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
 )
 
+/** MAINT-01: the household's house profile. Pulled and pushed; `build_year` is a four-digit year when set. */
+@Entity(tableName = "house", indices = [Index(value = ["household_id"])])
+data class HouseEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    val name: String,
+    val address: String? = null,
+    @ColumnInfo(name = "build_year") val buildYear: Int? = null,
+    val notes: String? = null,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
 @Entity(tableName = "store", indices = [Index(value = ["household_id"])])
 data class StoreEntity(
     @PrimaryKey val id: String,
@@ -634,6 +649,13 @@ interface AttachmentDao {
  */
 @Dao
 interface SearchDao {
+    /** MAINT-01: the live houses, oldest first. */
+    @Query("SELECT * FROM house WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY created_at, id")
+    fun observeHouses(householdId: String): Flow<List<HouseEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHouse(row: HouseEntity)
+
     @Query("SELECT * FROM list_item WHERE household_id = :householdId AND deleted_at IS NULL")
     fun listItems(householdId: String): Flow<List<ListItemEntity>>
 
@@ -1035,6 +1057,23 @@ val MIGRATION_11_12_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v13 (MAINT-01): the `house` table, pulled and pushed, and resets the pull cursor (same rule as v6), so the houses already on the
+ * server are pulled again. Local only: no server change. Twin: iOS v13.
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_12_13_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/13.json.
+val MIGRATION_12_13_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `house` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `name` TEXT NOT NULL, `address` TEXT, `build_year` INTEGER, `notes` TEXT, `deleted_at` TEXT, `created_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_house_household_id` ON `house` (`household_id`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -1042,9 +1081,9 @@ val MIGRATION_11_12_SQL = listOf(
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
-        RecipeIngredientEntity::class,
+        RecipeIngredientEntity::class, HouseEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

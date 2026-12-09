@@ -317,4 +317,47 @@ class SyncMigrationTest {
         registry.saveRecipe(household, "r2", null, emptyList(), "Soup", null, listOf(RecipeIngredientInput(name = "Leek")))
         assertEquals(listOf("recipe", "recipe_ingredient"), registry.outboxForTesting().map { it.tableName })
     }
+
+    @Test
+    fun `MAINT-01 12 to 13 adds house, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-12 file, built from the committed schema export.
+        val v12 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/12.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v12["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO recipe (id, household_id, name) VALUES ('r1', '$household', 'Pancakes')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 12")
+        }
+
+        registry.open(household) // Room runs MIGRATION_12_13 and validates the new table and its index against the v13 entities.
+        assertEquals(listOf(RecipeRecord("r1", "Pancakes", null)), registry.recipeRows(household).first())
+        assertEquals(0L, registry.readCursor())
+        assertEquals(emptyList<HouseRecord>(), registry.observeHouses(household).first())
+        // A pulled house is stored, the year as the server sends it.
+        registry.applyPull(household, SyncPullPage(cursor = 3, changes = mapOf(
+            "house" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("h1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("name", JsonPrimitive("Home"))
+                put("address", JsonPrimitive("1 Main St"))
+                put("build_year", JsonPrimitive(1987))
+                put("sync_seq", JsonPrimitive(3))
+            }),
+        )))
+        assertEquals(listOf(HouseRecord("h1", "Home", "1 Main St", 1987, null)), registry.observeHouses(household).first())
+        assertEquals(3L, registry.readCursor())
+        // A local save queues on the house table.
+        registry.upsert(household, "house", kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("h2"))
+            put("name", JsonPrimitive("Cabin"))
+        })
+        assertEquals(listOf("house"), registry.outboxForTesting().map { it.tableName })
+    }
 }
