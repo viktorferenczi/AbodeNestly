@@ -2,6 +2,7 @@ import type {
   Activity,
   Attachment,
   Category,
+  House,
   AttachmentEntity,
   ItemPrice,
   ListItem,
@@ -63,6 +64,7 @@ export class HouseholdDb extends Dexie {
   recipe_ingredient!: Table<RecipeIngredient, string>;
   asset!: Table<NamedRow, string>;
   maint_task!: Table<MaintTaskRow, string>;
+  house!: Table<House, string>;
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;
   location!: Table<Location, string>;
@@ -141,6 +143,10 @@ export class HouseholdDb extends Dexie {
     // PANT-12: recipe ingredients, pushable and pulled, so the cursor resets like version 6. `recipe` itself exists since version 3.
     this.version(11)
       .stores({ recipe_ingredient: 'id, household_id, recipe_id' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // MAINT-01: the house profile, pushable and pulled, so the cursor resets like version 6.
+    this.version(12)
+      .stores({ house: 'id, household_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

@@ -24,6 +24,14 @@ export interface Synced {
 // ---------- shopping (SPEC §8) ----------
 export type ListItemSource = 'manual' | 'pantry' | 'maintenance' | 'template' | 'recipe';
 
+// ---------- maintenance (SPEC §8) ----------
+export interface House extends Synced {
+  name: string;
+  address: string | null;
+  build_year: number | null;
+  notes: string | null;
+}
+
 export interface Store extends Synced {
   name: string;
 }
