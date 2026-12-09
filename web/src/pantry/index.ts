@@ -6,3 +6,4 @@ export { Usage } from './Usage.tsx';
 export { restockFromListItem } from './Restock.ts';
 export { Recipes } from './Recipes.tsx';
 export { RecipeDetail } from './RecipeDetail.tsx';
+export { Inbox, InboxBell } from './Inbox.tsx';
