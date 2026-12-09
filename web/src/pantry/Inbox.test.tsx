@@ -18,6 +18,9 @@ import { Inbox } from './Inbox.tsx';
 const house = (over: Partial<Household> = {}) =>
   ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
 
+// One fixed instant for every row: two `Date.now()` reads a millisecond apart would reorder the rows.
+const CREATED = new Date(Date.now() - 3_600_000).toISOString();
+
 const notice = (id: string, over: Partial<Notification> = {}): Notification => ({
   id,
   household_id: 'h1',
@@ -26,7 +29,7 @@ const notice = (id: string, over: Partial<Notification> = {}): Notification => (
   title: `Eat soon ${id}`,
   body: 'Milk expires 12 Dec',
   data: { pantry_item_id: 'p1' },
-  created_at: new Date(Date.now() - 3_600_000).toISOString(),
+  created_at: CREATED,
   sent_at: null,
   read_at: null,
   updated_at: '2026-12-09T07:00:00.000Z',
