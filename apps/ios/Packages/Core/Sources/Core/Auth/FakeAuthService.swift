@@ -15,6 +15,8 @@ public final class FakeAuthService: AuthService {
         case uploadAvatar(path: String, byteCount: Int)
         case deleteAttachment(id: UUID)
         case upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double)
+        case upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int)
+        case deleteStoreItemOrders(storeId: UUID)
     }
 
     private struct State {
@@ -40,6 +42,7 @@ public final class FakeAuthService: AuthService {
         var attachmentURLRequests: [String] = []
         var deleteAttachmentResult: Result<Void, AuthError> = .success(())
         var upsertUnitConversionResult: Result<Void, AuthError> = .success(())
+        var storeItemOrderResult: Result<Void, AuthError> = .success(())
     }
 
     private let state: OSAllocatedUnfairLock<State>
@@ -66,6 +69,7 @@ public final class FakeAuthService: AuthService {
     public func setAvatarURL(_ url: URL?) { state.withLock { $0.avatarURL = url } }
     public func setAttachmentURL(_ url: URL?) { state.withLock { $0.attachmentURL = url } }
     public func setDeleteAttachmentResult(_ result: Result<Void, AuthError>) { state.withLock { $0.deleteAttachmentResult = result } }
+    public func setStoreItemOrderResult(_ result: Result<Void, AuthError>) { state.withLock { $0.storeItemOrderResult = result } }
     public func setUpsertUnitConversionResult(_ result: Result<Void, AuthError>) { state.withLock { $0.upsertUnitConversionResult = result } }
     /// The Storage path of every `attachmentURL` request, in order.
     public var attachmentURLRequests: [String] { state.withLock { $0.attachmentURLRequests } }
@@ -191,6 +195,16 @@ public final class FakeAuthService: AuthService {
     public func upsertUnitConversion(householdId: UUID, fromUnit: String, toUnit: String, factor: Double) async -> Result<Void, AuthError> {
         record(.upsertUnitConversion(householdId: householdId, fromUnit: fromUnit, toUnit: toUnit, factor: factor))
         return state.withLock { $0.upsertUnitConversionResult }
+    }
+
+    public func upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int) async -> Result<Void, AuthError> {
+        record(.upsertStoreItemOrder(householdId: householdId, storeId: storeId, nameKey: nameKey, meanPosition: meanPosition, samples: samples))
+        return state.withLock { $0.storeItemOrderResult }
+    }
+
+    public func deleteStoreItemOrders(storeId: UUID) async -> Result<Void, AuthError> {
+        record(.deleteStoreItemOrders(storeId: storeId))
+        return state.withLock { $0.storeItemOrderResult }
     }
 
     public func attachmentURL(path: String) async -> URL? {

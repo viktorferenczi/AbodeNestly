@@ -224,6 +224,46 @@ public final class SupabaseAuthService: AuthService {
         }
     }
 
+    public func upsertStoreItemOrder(householdId: UUID, storeId: UUID, nameKey: String, meanPosition: Double, samples: Int) async -> Result<Void, AuthError> {
+        struct Body: Encodable {
+            let household_id: String
+            let store_id: String
+            let name_key: String
+            let mean_position: Double
+            let samples: Int
+        }
+        do {
+            var components = URLComponents(
+                url: supabaseURL.appendingPathComponent("rest/v1/store_item_order"), resolvingAgainstBaseURL: false
+            )!
+            components.queryItems = [URLQueryItem(name: "on_conflict", value: "store_id,name_key")]
+            let body = Body(
+                household_id: householdId.uuidString.lowercased(), store_id: storeId.uuidString.lowercased(),
+                name_key: nameKey, mean_position: meanPosition, samples: samples
+            )
+            _ = try await send(
+                url: components.url!, method: "POST", body: try JSONEncoder().encode(body),
+                headers: ["Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"]
+            )
+            return .success(())
+        } catch {
+            return .failure(Self.map(error))
+        }
+    }
+
+    public func deleteStoreItemOrders(storeId: UUID) async -> Result<Void, AuthError> {
+        do {
+            var components = URLComponents(
+                url: supabaseURL.appendingPathComponent("rest/v1/store_item_order"), resolvingAgainstBaseURL: false
+            )!
+            components.queryItems = [URLQueryItem(name: "store_id", value: "eq.\(storeId.uuidString.lowercased())")]
+            _ = try await send(url: components.url!, method: "DELETE", body: nil, headers: ["Prefer": "return=minimal"])
+            return .success(())
+        } catch {
+            return .failure(Self.map(error))
+        }
+    }
+
     public func deleteAttachment(id: UUID, deletedAt: Date) async -> Result<Void, AuthError> {
         do {
             var components = URLComponents(
