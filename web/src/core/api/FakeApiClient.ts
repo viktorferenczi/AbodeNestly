@@ -2,6 +2,7 @@ import type {
   Household,
   Invite,
   Product,
+  RegisterDeviceRequest,
   Role,
   ShareLinkResponse,
   SharedListResponse,
@@ -164,6 +165,14 @@ export class FakeApiClient implements ApiClient {
   stopSharing(listId: string) {
     this.stopCalls.push(listId);
     return this.respond(() => this.stopResult);
+  }
+
+  registerDeviceCalls: RegisterDeviceRequest[] = [];
+  registerDeviceResult: ApiResult<null> = { ok: true, value: null };
+
+  registerDevice(body: RegisterDeviceRequest) {
+    this.registerDeviceCalls.push(body);
+    return this.respond(() => this.registerDeviceResult);
   }
 
   getSharedList(token: string) {

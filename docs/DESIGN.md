@@ -156,6 +156,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: rows (icon by type, title, body, time), unread bold · "Mark all read".
 - States: `empty` · `populated`.
 - Offline: works. · Gating: none.
+- Platform notes: **Web (PANT-16):** `/inbox`, opened from a 🔔 in the TopBar with an unread badge, outside any module gate. Rows come from the local `notification` table (Dexie v12, pulled; `read_at` is the only column a client pushes). Unread rows are bold with a hidden "(unread)"; a tap marks the row read and, for an eat-soon notice with pantry on, opens `/pantry?item=<id>`. While notification permission is undecided a "Turn on notifications" button asks once. Push: `web/public/sw.js` shows the push and opens the same target; `PushRegistration` posts `{ platform: 'web', token: <PushSubscription JSON> }` to `POST /devices` at start when permission is granted and `VITE_VAPID_PUBLIC_KEY` is set.
 
 ### B11. Recently deleted
 - Route: `/deleted` · Purpose: CORE-10.
