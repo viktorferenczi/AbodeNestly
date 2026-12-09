@@ -37,20 +37,20 @@ struct RealtimeTests {
         let subscription = realtime.subscriptions.first
         #expect(subscription?.householdId == household)
         #expect(Set(subscription?.tables ?? []) == [
-            "location", "invite", "activity", "attachment", "notification_pref",
+            "location", "invite", "activity", "attachment", "notification_pref", "notification",
             "store", "shopping_list", "list_item", "store_item_order", "item_price",
         ])
-        #expect(subscription?.tables.count == 10)
+        #expect(subscription?.tables.count == 11)
         task.cancel()
         await task.value
     }
 
-    @Test("SHOP-09: AC4 with Shopping off only the five core tables are subscribed")
+    @Test("SHOP-09: AC4 with Shopping off only the six core tables are subscribed")
     func shoppingOffSubscribesCoreOnly() async {
         let realtime = FakeRealtime()
         let task = Task { await HouseholdRealtime.run(realtime: realtime, householdId: household, modules: shoppingOff, sync: FakeSync()) }
         await settle { realtime.active == 1 }
-        #expect(realtime.subscriptions.first?.tables == ["location", "invite", "activity", "attachment", "notification_pref"])
+        #expect(realtime.subscriptions.first?.tables == ["location", "invite", "activity", "attachment", "notification_pref", "notification"])
         #expect(RealtimeTables.tables(for: shoppingOff).allSatisfy({ !RealtimeTables.shopping.contains($0) }))
         task.cancel()
         await task.value

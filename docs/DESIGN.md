@@ -156,6 +156,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: rows (icon by type, title, body, time), unread bold · "Mark all read".
 - States: `empty` · `populated`.
 - Offline: works. · Gating: none.
+- iOS (PANT-16): a bell `TopBarAction` beside search opens `InboxScreen` (`HomeRoute.inbox`) with an unread count in its VoiceOver label (`InboxBadge`). Rows come from the local `notification` table (migration v13, pulled; `read_at` is the only column pushed, through `markNoticesRead`: one transaction, one `{read_at}` upsert per row). A tap marks the row read and, for an eat-soon notice with pantry on, switches to Pantry and opens the item (`PushRouter` → `PantryItemsModel.requestOpen`). While permission is undecided "Turn on notifications" asks once. The app delegate (`PushSupport.swift`) sends the APNs token to `POST /devices` as `{ platform: ios, token }` (lowercase hex); a tapped push uses the same router. `aps-environment` is `development` in the entitlements; release signing swaps it.
 
 ### B11. Recently deleted
 - Route: `/deleted` · Purpose: CORE-10.

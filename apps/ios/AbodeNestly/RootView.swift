@@ -86,6 +86,8 @@ private struct SignedInView: View {
     /// What the TopBar chip and the sync sheet (DESIGN B12) show; lives with the signed-in session.
     @State private var syncStatus: SyncStatusModel
     @State private var showSync = false
+    /// The unread count of the bell (PANT-16).
+    @State private var badge = InboxBadge()
     @State private var showSwitcher = false
     /// "Create or join another" was tapped: present Welcome once the switcher sheet is gone (one sheet at a time).
     @State private var wantsWelcome = false
@@ -130,10 +132,17 @@ private struct SignedInView: View {
                 // The chip is hidden when idle; it sits in the global bar because the sheet also shows core writes.
                 status: syncStatus.chip, onStatusTap: { showSync = true },
                 // Search reads the open household's local database, so it needs one (not Welcome or the load error).
-                actions: showsSwitcher && searchModules != nil ? [TopBarAction(
-                    systemImage: "magnifyingglass", label: "Search", identifier: "topbar.search",
-                    action: { session.searchRequested = true }
-                )] : []
+                actions: showsSwitcher && searchModules != nil ? [
+                    TopBarAction(
+                        systemImage: "magnifyingglass", label: "Search", identifier: "topbar.search",
+                        action: { session.searchRequested = true }
+                    ),
+                    // DESIGN B10: the inbox bell, filled while something is unread; reads the same local database as Search.
+                    TopBarAction(
+                        systemImage: badge.unread > 0 ? "bell.badge" : "bell", label: Inbox.bellLabel(unread: badge.unread),
+                        identifier: "topbar.inbox", action: { session.inboxRequested = true }
+                    ),
+                ] : []
             )
             content
         }
@@ -191,6 +200,12 @@ private struct SignedInView: View {
         }
         .onChange(of: session.currentHouseholdId, initial: true) { _, _ in kickSync() }
         .task(id: session.currentHouseholdId) { await syncStatus.run(householdId: session.currentHouseholdId) }
+        .task(id: session.currentHouseholdId) {
+            guard let householdId = session.currentHouseholdId else { return }
+            await badge.follow(householdId: householdId, database: environment.database)
+        }
+        // PANT-16 AC1: signed in with notifications already allowed, ask iOS for the device token; it reaches the app delegate.
+        .task { await environment.push.start() }
         // SHOP-09: Realtime changes kick the sync engine. Restarts (and so unsubscribes first) when the household or its
         // modules change, and is dropped while the app is in the background.
         .task(id: RealtimeKey(householdId: session.currentHouseholdId, modules: searchModules, awake: scenePhase != .background)) {
@@ -283,7 +298,7 @@ private struct MainTabs: View {
     let flushes: PendingFlushes
     @State private var homePath: [HomeRoute] = []
 
-    fileprivate enum HomeRoute: Hashable { case settings, members, profile, search, recentlyDeleted }
+    fileprivate enum HomeRoute: Hashable { case settings, members, profile, search, recentlyDeleted, inbox }
 
     init(
         session: SessionModel, profile: ProfileModel, household: LandingHousehold?, environment: AppEnvironment,
@@ -328,6 +343,23 @@ private struct MainTabs: View {
             session.settingsRequested = false
             session.selectedTab = .home
             homePath = [.settings]
+        }
+        // The TopBar bell (PANT-16), from any tab.
+        .onChange(of: session.inboxRequested, initial: true) { _, requested in
+            guard requested else { return }
+            session.inboxRequested = false
+            session.selectedTab = .home
+            homePath = [.inbox]
+        }
+        // A tapped eat-soon push (PANT-16 AC2): the Pantry tab opens the item; with pantry off there is nothing to open.
+        .onChange(of: environment.pushRouter.pantryItem, initial: true) { _, item in
+            guard item != nil else { return }
+            if tabs.contains(.pantry) {
+                homePath = []
+                session.selectedTab = .pantry
+            } else {
+                _ = environment.pushRouter.consumePantryItem()
+            }
         }
         // The TopBar magnifier (CORE-09), from any tab.
         .onChange(of: session.searchRequested, initial: true) { _, requested in
@@ -379,6 +411,15 @@ private struct MainTabs: View {
                                     householdId: householdId, household: household,
                                     cached: session.userId.map { HouseholdsCache().read(userId: $0) } ?? []
                                 )
+                            )
+                        case .inbox:
+                            InboxScreen(
+                                householdId: householdId, environment: environment, pantryOn: household?.modulePantry == true,
+                                onOpen: { target in
+                                    switch target {
+                                    case .pantryItem(let id): environment.pushRouter.openPantryItem(id)
+                                    }
+                                }
                             )
                         case .search:
                             SearchScreen(
@@ -649,6 +690,11 @@ private struct PantryScreen: View {
         // A delete still inside its undo window is written when the person leaves the tab or the app, not dropped.
         // A household switch awaits `flushes` first; this stays as the fallback for every other way out.
         .onChange(of: shoppingOn, initial: true) { _, on in recipes.shoppingOn = on }
+        // PANT-16 AC2: a tapped push or inbox row names a pantry item; its D2 sheet opens once the items are read.
+        .onChange(of: environment.pushRouter.pantryItem, initial: true) { _, item in
+            guard item != nil, let id = environment.pushRouter.consumePantryItem() else { return }
+            items.requestOpen(id)
+        }
         .onAppear { [items] in flushes.pantry = { await items.flush() } }
         .onDisappear { Task { await items.flush() } }
         .onChange(of: scenePhase) { _, phase in
@@ -837,6 +883,31 @@ private struct RecentlyDeletedScreen: View {
         RecentlyDeletedView(model: model)
             .onChange(of: modules) { _, modules in model.modules = modules }
             .navigationTitle("Recently deleted")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Owns the `InboxModel` for the pushed screen, so a re-render of the tabs never resets it.
+private struct InboxScreen: View {
+    @State private var model: InboxModel
+    let pantryOn: Bool
+    let onOpen: (Inbox.Target) -> Void
+
+    init(householdId: UUID, environment: AppEnvironment, pantryOn: Bool, onOpen: @escaping (Inbox.Target) -> Void) {
+        self.pantryOn = pantryOn
+        self.onOpen = onOpen
+        let sync = environment.sync
+        let push = environment.push
+        _model = State(initialValue: InboxModel(
+            householdId: householdId, pantryOn: pantryOn, database: environment.database, kick: { await sync.kick() },
+            pushStatus: { await push.status() }, enablePush: { await push.enable() }
+        ))
+    }
+
+    var body: some View {
+        InboxView(model: model, onOpen: onOpen)
+            .onChange(of: pantryOn) { _, on in model.pantryOn = on }
+            .navigationTitle("Notifications")
             .navigationBarTitleDisplayMode(.inline)
     }
 }

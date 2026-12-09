@@ -20,6 +20,10 @@ struct AppEnvironment: Sendable {
     let backgroundSync: any BackgroundSyncScheduler
     /// Household change events (SHOP-09): each one kicks `sync`. Previews and tests pass `NoRealtime` or `FakeRealtime`.
     let realtime: any RealtimeSubscribing
+    /// Asks for and sends the push token (PANT-16); the app delegate hands it the token iOS gives.
+    let push: PushRegistrar
+    /// A tapped push or inbox row asks the shell to open a pantry item (PANT-16 AC2).
+    let pushRouter: PushRouter
 
     /// The one environment of the process: the app's screens and the Siri intent (SHOP-15) must share its database and
     /// sync engine, because a second `HouseholdDatabase` on the same files would not see the first one's open household.
@@ -78,7 +82,9 @@ struct AppEnvironment: Sendable {
                 onRunFinished: { scheduler.scheduleNext() }
             ),
             backgroundSync: scheduler,
-            realtime: SupabaseRealtimeService(config: config, auth: auth)
+            realtime: SupabaseRealtimeService(config: config, auth: auth),
+            push: PushRegistrar(api: api, platform: SystemPushPlatform()),
+            pushRouter: PushRouter()
         )
     }
 }

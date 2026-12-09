@@ -321,6 +321,27 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // PANT-16: my notification inbox. Pulled, and pushed for `read_at` only (api/_lib/sync/tables.ts), so the cursor is reset
+        // per the v6 rule. `data` is the JSON text of the notice's payload (`{"pantry_item_id": …}`).
+        migrator.registerMigration("v13") { db in
+            try db.create(table: "notification") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("user_id", .text)
+                t.column("type", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("body", .text).notNull()
+                t.column("data", .text)
+                t.column("created_at", .text)
+                t.column("sent_at", .text)
+                t.column("read_at", .text)
+                t.column("updated_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX notification_household_idx ON notification (household_id, created_at)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }
