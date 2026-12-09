@@ -39,15 +39,14 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     }
 
     // A foreground push is shown too: the person asked for the reminder.
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let userInfo = response.notification.request.content.userInfo
-        guard let item = PushRouter.pantryItem(inPayload: userInfo) else { return }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let item = PushRouter.pantryItem(inPayload: response.notification.request.content.userInfo) else { return }
         await MainActor.run { AppEnvironment.shared.pushRouter.openPantryItem(item) }
     }
 }

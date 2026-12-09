@@ -76,7 +76,7 @@ public final class PushRouter {
     }
 
     /// What a delivered eat-soon push names: the `pantry_item_id` and `type` keys of its payload (`api/_lib/push/apns.ts`).
-    public static func pantryItem(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
+    public nonisolated static func pantryItem(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
         guard userInfo["type"] as? String == "eat_soon", let id = userInfo["pantry_item_id"] as? String else { return nil }
         return UUID(uuidString: id)
     }
