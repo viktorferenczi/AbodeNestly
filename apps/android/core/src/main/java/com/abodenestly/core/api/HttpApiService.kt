@@ -295,6 +295,12 @@ class HttpApiService(
             .fold({ ApiResult.Success(it) }, { ApiResult.Failure(ApiFailure.Unknown) })
     }
 
+    override suspend fun registerDevice(platform: String, token: String): ApiResult<Unit> = guarded {
+        val body = buildJsonObject { put("platform", platform); put("token", token) }.toString()
+        val reply = post(url { addPathSegment("devices") }, body)
+        if (reply.status in 200..299) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
+    }
+
     override suspend fun stopSharing(listId: UUID): ApiResult<Unit> = guarded {
         val reply = perform(url { addPathSegment("lists"); addPathSegment(listId.toString()); addPathSegment("share") }, "DELETE", emptyMap())
         if (reply.status == 204) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)

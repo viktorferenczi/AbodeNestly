@@ -140,4 +140,7 @@ interface ApiService {
 
     /** `DELETE /lists/{id}/share` (204, SHOP-13): the link stops working. */
     suspend fun stopSharing(listId: UUID): ApiResult<Unit>
+
+    /** `POST /devices` (PANT-16): registers this device's push [token] for [platform] (`android`). Never throws. */
+    suspend fun registerDevice(platform: String, token: String): ApiResult<Unit>
 }
