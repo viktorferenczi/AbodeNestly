@@ -10,6 +10,7 @@ import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.NoticeRecord
 import com.abodenestly.sync.PUSHABLE_TABLES
 import com.abodenestly.sync.SyncPullPage
+import com.abodenestly.sync.applyPull
 import com.abodenestly.sync.markNoticesRead
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -17,6 +17,7 @@ import com.abodenestly.core.inbox.InboxEvent
 import com.abodenestly.core.inbox.InboxViewModel
 import com.abodenestly.sync.DatabaseRegistry
 import com.abodenestly.sync.SyncPullPage
+import com.abodenestly.sync.applyPull
 import com.abodenestly.sync.markNoticesRead
 import com.abodenestly.ui.AbodeTheme
 import kotlinx.coroutines.CoroutineScope
