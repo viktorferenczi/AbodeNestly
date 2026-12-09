@@ -323,7 +323,7 @@ Plain CRUD goes **through Supabase directly** from the clients (RLS enforces acc
 | GET | `/pantry/can-make` | Recipes fully in stock | `household_id` | `Recipe[]` |
 | POST | `/devices` | Register push token | `{ platform, token }` | `204` |
 | DELETE | `/devices/{token}` | Unregister | — | `204` |
-| POST | `/internal/cron/deliver-notifications` | Vercel cron; sends unsent `notification` rows | header `x-cron-secret` | `{ sent: number }` |
+| POST | `/internal/cron/deliver-notifications` | Vercel cron; sends unsent `notification` rows | header `x-cron-secret` (or Vercel cron's `Authorization: Bearer $CRON_SECRET`) | `{ sent: number }` |
 | GET | `/health` **public** | Liveness | — | `{ ok: true }` |
 
 ### Direct-to-Supabase operations (no API)

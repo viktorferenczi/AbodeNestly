@@ -376,6 +376,39 @@ export const routes: Route[] = [
     public: false,
     response: { status: 204 },
   },
+  {
+    method: 'post',
+    path: '/devices',
+    summary: 'Register this install for push notifications',
+    public: false,
+    requestBody: {
+      schemaName: 'RegisterDeviceRequest',
+      schema: {
+        type: 'object',
+        properties: { platform: { type: 'string', enum: ['ios', 'android', 'web'] }, token: { type: 'string' } },
+        required: ['platform', 'token'],
+      },
+    },
+    response: { status: 204 },
+  },
+  {
+    method: 'delete',
+    path: '/devices/{token}',
+    summary: 'Unregister a push token',
+    public: false,
+    response: { status: 204 },
+  },
+  {
+    method: 'post',
+    path: '/internal/cron/deliver-notifications',
+    summary: 'Send unsent notifications (Vercel cron; header x-cron-secret)',
+    public: true,
+    response: {
+      status: 200,
+      schemaName: 'DeliverNotificationsResponse',
+      schema: { type: 'object', properties: { sent: { type: 'integer' } }, required: ['sent'] },
+    },
+  },
 ];
 
 

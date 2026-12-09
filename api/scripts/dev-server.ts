@@ -3,6 +3,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import attachmentSign from '../attachments/sign.ts';
+import devices from '../devices/index.ts';
+import deviceToken from '../devices/[token].ts';
+import deliverNotifications from '../internal/cron/deliver-notifications.ts';
 import health from '../health.ts';
 import households from '../households/index.ts';
 import householdModules from '../households/[id]/modules.ts';
@@ -23,6 +26,8 @@ const routes: Record<string, Handler> = {
   '/health': health,
   '/households': households,
   '/attachments/sign': attachmentSign,
+  '/devices': devices,
+  '/internal/cron/deliver-notifications': deliverNotifications,
   '/pantry/can-make': pantryCanMake,
   '/pantry/usage': pantryUsage,
   '/sync': sync,
@@ -30,6 +35,7 @@ const routes: Record<string, Handler> = {
 
 // Vercel's [param] routes, as path patterns.
 const patterns: Array<[RegExp, Handler]> = [
+  [/^\/devices\/[^/]+$/, deviceToken],
   [/^\/households\/[^/]+\/invites$/, householdInvites],
   [/^\/households\/[^/]+\/modules$/, householdModules],
   [/^\/households\/[^/]+\/members\/[^/]+$/, householdMember],

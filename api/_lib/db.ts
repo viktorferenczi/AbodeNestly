@@ -29,3 +29,24 @@ export async function withUser<T>(
     client.release();
   }
 }
+
+// The SPEC §11 exception for cron delivery: a private pool whose one transaction runs as `service_role`
+// (no user exists to forward). Only `internal/cron/*` and the device-token reassignment use it.
+let servicePool: pg.Pool | undefined;
+
+export async function withService<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  servicePool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+  const client = await servicePool.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local role service_role');
+    const result = await fn(client);
+    await client.query('commit');
+    return result;
+  } catch (e) {
+    await client.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}

@@ -307,6 +307,42 @@ paths:
       responses:
         "204":
           description: "No Content"
+  /devices:
+    post:
+      summary: "Register this install for push notifications"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegisterDeviceRequest"
+      responses:
+        "204":
+          description: "No Content"
+  "/devices/{token}":
+    delete:
+      summary: "Unregister a push token"
+      parameters:
+        -
+          name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: "No Content"
+  /internal/cron/deliver-notifications:
+    post:
+      summary: "Send unsent notifications (Vercel cron; header x-cron-secret)"
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DeliverNotificationsResponse"
 components:
   securitySchemes:
     bearerAuth:
@@ -971,3 +1007,24 @@ components:
       required:
         - list
         - items
+    RegisterDeviceRequest:
+      type: object
+      properties:
+        platform:
+          type: string
+          enum:
+            - ios
+            - android
+            - web
+        token:
+          type: string
+      required:
+        - platform
+        - token
+    DeliverNotificationsResponse:
+      type: object
+      properties:
+        sent:
+          type: integer
+      required:
+        - sent

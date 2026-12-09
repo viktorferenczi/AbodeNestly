@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/**/*.ts": { "maxDuration": 30 }
-  }
+  },
+  "crons": [{ "path": "/internal/cron/deliver-notifications", "schedule": "*/10 * * * *" }]
 }
