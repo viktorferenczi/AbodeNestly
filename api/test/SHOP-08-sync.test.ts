@@ -210,7 +210,7 @@ describe('buildUpsert deleted_at', () => {
 describe('pullChanges', () => {
   it('builds one ordered union over the allow-listed tables', () => {
     const sql = buildPullSql();
-    expect(sql.match(/union all/g)).toHaveLength(16);
+    expect(sql.match(/union all/g)).toHaveLength(17);
     expect(sql).toContain('from household r where r.id = $1');
     expect(sql).toContain('from list_item r where r.household_id = $1');
     expect(sql.trimEnd().endsWith('order by seq limit $3')).toBe(true);

@@ -31,6 +31,9 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   unit_conversion: { scope: 'household_id', push: false },
   // Pull-only: members write it only through a `delta` mutation on pantry_item (push.ts), never an upsert.
   pantry_movement: { scope: 'household_id', push: false },
+  // The inbox (PANT-16). Pulled as the caller, so RLS (notification_self) returns only their own rows. A client may only
+  // mark a notice read: a push naming any other column is rejected, and an upsert for an unknown id cannot insert (NOT NULL).
+  notification: { scope: 'household_id', push: true, columns: ['read_at'] },
   store: { scope: 'household_id', push: true, columns: ['name', 'deleted_at'] },
   shopping_list: {
     scope: 'household_id',

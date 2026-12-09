@@ -467,11 +467,16 @@ create table notification (
   data          jsonb not null default '{}',
   created_at    timestamptz not null default now(),
   sent_at       timestamptz,
-  read_at       timestamptz
+  read_at       timestamptz,
+  updated_at    timestamptz not null default now(),
+  sync_seq      bigint not null default nextval('sync_seq_global')
 );
+create trigger notification_sync before insert or update on notification
+  for each row execute function set_sync_fields();
 alter table notification enable row level security;
 create policy notification_self on notification for all using (user_id = auth.uid());
 create index notification_unsent_idx on notification(sent_at) where sent_at is null;
+create index notification_sync_idx on notification (household_id, sync_seq);
 
 -- ---------------------------------------------------------------------------
 -- Global product cache (barcode lookups) — readable by everyone, written by API
