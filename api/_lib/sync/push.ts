@@ -95,6 +95,7 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
     return;
   }
   if (m.op === 'delete') {
+    if (def.deletable === false) throw new Reject('validation', `${m.table} rows cannot be deleted through sync`);
     const res = await client.query(
       `update ${m.table} set deleted_at = now() where id = $1 and household_id = $2 returning id`,
       [m.row_id, householdId],

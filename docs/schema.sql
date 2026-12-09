@@ -1071,7 +1071,7 @@ select cron.schedule('purge-sync-applied', '15 * * * *',
 -- Realtime: publish household-scoped tables so clients can subscribe by household_id
 -- ---------------------------------------------------------------------------
 alter publication supabase_realtime add table
-  household, member, invite, activity, attachment, notification_pref,
+  household, member, invite, activity, attachment, notification_pref, notification,
   store, shopping_list, list_item, store_item_order, item_price,
   location, category, pantry_item, pantry_movement, recipe, recipe_ingredient,
   house, contractor, asset, maint_task, task_consumable, maint_log;

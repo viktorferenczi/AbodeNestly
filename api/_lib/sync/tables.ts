@@ -2,7 +2,8 @@
 // from here, never from request input. Each later `-db` story registers its own table in this file.
 
 type PullOnly = { scope: 'id' | 'household_id'; push: false };
-type Pushable = { scope: 'household_id'; push: true; columns: readonly string[] };
+// `deletable: false`: the table has no `deleted_at`, so a `delete` mutation is a validation rejection, not a SQL error.
+type Pushable = { scope: 'household_id'; push: true; columns: readonly string[]; deletable?: false };
 export type SyncTableDef = PullOnly | Pushable;
 
 // Dropped silently from an upsert unless the table's `columns` names the key: the server owns them (SPEC §6.2). `id` comes from `row_id` and
@@ -33,7 +34,7 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   pantry_movement: { scope: 'household_id', push: false },
   // The inbox (PANT-16). Pulled as the caller, so RLS (notification_self) returns only their own rows. A client may only
   // mark a notice read: a push naming any other column is rejected, and an upsert for an unknown id cannot insert (NOT NULL).
-  notification: { scope: 'household_id', push: true, columns: ['read_at'] },
+  notification: { scope: 'household_id', push: true, columns: ['read_at'], deletable: false },
   store: { scope: 'household_id', push: true, columns: ['name', 'deleted_at'] },
   shopping_list: {
     scope: 'household_id',
