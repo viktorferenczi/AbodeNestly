@@ -186,6 +186,7 @@ struct InboxModelTests {
     }
 }
 
+// @unchecked Sendable: every mutable field is read and written under `lock`.
 private final class FakePushPlatform: PushPlatform, @unchecked Sendable {
     private let lock = NSLock()
     private var status: PushAuthorization
