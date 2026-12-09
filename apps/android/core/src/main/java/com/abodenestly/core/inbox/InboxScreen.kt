@@ -18,6 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -28,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -139,6 +148,8 @@ internal fun InboxContent(ui: InboxUiState, onEvent: (InboxEvent) -> Unit, modif
                             .testTag(if (unread) "inbox.row.unread" else "inbox.row"),
                         verticalAlignment = Alignment.Top,
                     ) {
+                        // DESIGN B10: an icon by type (decorative; the row's description says what it is).
+                        Icon(iconFor(notice.type), contentDescription = null, tint = tokens.accent, modifier = Modifier.padding(end = 12.dp, top = 2.dp))
                         Column(Modifier.weight(1f)) {
                             Text(notice.title, color = tokens.text, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal)
                             Text(notice.body, color = tokens.text2, style = MaterialTheme.typography.bodyMedium)
@@ -150,4 +161,14 @@ internal fun InboxContent(ui: InboxUiState, onEvent: (InboxEvent) -> Unit, modif
             }
         }
     }
+}
+
+/** The row icon of a notice type; an unknown type gets the bell. */
+private fun iconFor(type: String): ImageVector = when (type) {
+    "eat_soon" -> Icons.Filled.DateRange
+    "low_stock" -> Icons.Filled.Warning
+    "task_due" -> Icons.Filled.Build
+    "warranty" -> Icons.Filled.Info
+    "activity" -> Icons.Filled.Email
+    else -> Icons.Filled.Notifications
 }
