@@ -301,13 +301,7 @@ private struct MainTabs: View {
         Binding(get: { session.selectedTab }, set: { session.selectedTab = $0 })
     }
 
-    private var tabs: [AppTab] {
-        var tabs: [AppTab] = []
-        if household?.moduleShopping == true { tabs.append(.shopping) }
-        if household?.modulePantry == true { tabs.append(.pantry) }
-        if household?.moduleMaintenance == true { tabs.append(.maintenance) }
-        return tabs + [.home]
-    }
+    private var tabs: [AppTab] { Landing.visibleTabs(household) }
 
     var body: some View {
         TabView(selection: selection) {
@@ -319,8 +313,8 @@ private struct MainTabs: View {
         }
         .tint(Tokens.accent)
         // A module switched off while its tab is selected: fall back to Home (Settings lives there, so defensive only).
-        .onChange(of: tabs) { _, tabs in
-            if !tabs.contains(session.selectedTab) { session.selectedTab = .home }
+        .onChange(of: tabs) { _, _ in
+            session.selectedTab = Landing.resolve(session.selectedTab, in: household)
         }
         // Long-press in the switcher: Home → Settings (B5). `initial` covers tabs rebuilt by the household change.
         .onChange(of: session.settingsRequested, initial: true) { _, requested in
