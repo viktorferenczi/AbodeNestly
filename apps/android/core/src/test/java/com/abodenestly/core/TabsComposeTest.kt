@@ -59,7 +59,7 @@ class TabsComposeTest {
     @Test
     fun `X7 AC4 a tab returns when the flag flips on, with no restart`() {
         var current by mutableStateOf(household(shopping = true, pantry = false, maintenance = false))
-        rule.setContent { AbodeTheme { TabBar(current, AppTab.Home) {} } }
+        rule.setContent { AbodeTheme { TabBar(current, AppTab.Home, onSelect = {}) } }
         assertEquals(listOf(AppTab.Shopping, AppTab.Home), shown())
         current = current.copy(modulePantry = true)
         rule.waitForIdle()
