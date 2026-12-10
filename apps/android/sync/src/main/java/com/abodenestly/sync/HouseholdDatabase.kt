@@ -161,6 +161,27 @@ data class RecipeIngredientEntity(
     @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
+/**
+ * The server's `notification` columns (PANT-16; SPEC §8): one inbox row. Pulled for the household, and `read_at` is the only column a
+ * client pushes (the server rejects the rest). `data` is the payload as JSON text (`{"pantry_item_id": …}` for eat soon). v13 adds it.
+ * Twin: iOS v13.
+ */
+@Entity(tableName = "notification", indices = [Index(value = ["household_id", "created_at"])])
+data class NotificationEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "user_id") val userId: String? = null,
+    val type: String,
+    val title: String,
+    val body: String,
+    val data: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "sent_at") val sentAt: String? = null,
+    @ColumnInfo(name = "read_at") val readAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
 /** The list "Add missing to list" writes to (PANT-12): id and name of the oldest live list that is neither archived nor a template. */
 data class RecipeListRow(val id: String, val name: String)
 
@@ -688,6 +709,10 @@ interface SearchDao {
     @Query("SELECT * FROM recipe_ingredient WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY created_at, id")
     fun recipeIngredients(householdId: String): Flow<List<RecipeIngredientEntity>>
 
+    /** The household's inbox, newest first (PANT-16, DESIGN B10). */
+    @Query("SELECT * FROM notification WHERE household_id = :householdId ORDER BY created_at DESC, id")
+    fun notifications(householdId: String): Flow<List<NotificationEntity>>
+
     /** The list Add missing writes to (PANT-12, D7): the oldest live list that is neither archived nor a template. */
     @Query(
         "SELECT id, name FROM shopping_list WHERE household_id = :householdId AND deleted_at IS NULL AND archived_at IS NULL " +
@@ -1058,8 +1083,8 @@ val MIGRATION_11_12_SQL = listOf(
 )
 
 /**
- * v13 (MAINT-01): the `house` table, pulled and pushed, and resets the pull cursor (same rule as v6), so the houses already on the
- * server are pulled again. Local only: no server change. Twin: iOS v13.
+ * v13 (PANT-16): adds the pulled `notification` table (the inbox, DESIGN B10) and resets the pull cursor (same rule as v6), so the
+ * notices already on the server are pulled. `read_at` is the only column pushed. Local only: no server change. Twin: iOS v13.
  */
 val MIGRATION_12_13 = object : Migration(12, 13) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -1069,6 +1094,23 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
 
 // Same statements Room exports in schemas/…/13.json.
 val MIGRATION_12_13_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `notification` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `user_id` TEXT, `type` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `data` TEXT, `created_at` TEXT, `sent_at` TEXT, `read_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_notification_household_id_created_at` ON `notification` (`household_id`, `created_at`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
+/**
+ * v14 (MAINT-01): the `house` table, pulled and pushed, and resets the pull cursor (same rule as v6), so the houses already on the
+ * server are pulled again. Local only: no server change. Twin: iOS v14.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_13_14_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/14.json.
+val MIGRATION_13_14_SQL = listOf(
     "CREATE TABLE IF NOT EXISTS `house` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `name` TEXT NOT NULL, `address` TEXT, `build_year` INTEGER, `notes` TEXT, `deleted_at` TEXT, `created_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
     "CREATE INDEX IF NOT EXISTS `index_house_household_id` ON `house` (`household_id`)",
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
@@ -1081,9 +1123,9 @@ val MIGRATION_12_13_SQL = listOf(
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
-        RecipeIngredientEntity::class, HouseEntity::class,
+        RecipeIngredientEntity::class, NotificationEntity::class, HouseEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

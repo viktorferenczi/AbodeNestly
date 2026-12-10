@@ -58,6 +58,8 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
   location: { scope: 'household_id', push: true, columns: ['name', 'kind', 'deleted_at'] },
   category: { scope: 'household_id', push: true, columns: ['name', 'default_shelf_days', 'deleted_at'] },
   recipe: { scope: 'household_id', push: true, columns: ['name', 'instructions', 'deleted_at'] },
+  // MAINT-01: the house profile. Any member writes it; the module flag is the X7 story's.
+  house: { scope: 'household_id', push: true, columns: ['name', 'address', 'build_year', 'notes', 'deleted_at'] },
   // name_key is generated, so a client never sends it.
   recipe_ingredient: {
     scope: 'household_id',

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "9b2e4f61d3c84a7e8f05a1c6b7d93e24",
+    "identityHash": "7b2e94c1d0a35f68e1c4a9d27f03b856",
     "entities": [
       {
         "tableName": "meta",
@@ -1909,8 +1909,8 @@
         "foreignKeys": []
       },
       {
-        "tableName": "house",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `name` TEXT NOT NULL, `address` TEXT, `build_year` INTEGER, `notes` TEXT, `deleted_at` TEXT, `created_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+        "tableName": "notification",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `user_id` TEXT, `type` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `data` TEXT, `created_at` TEXT, `sent_at` TEXT, `read_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1925,38 +1925,50 @@
             "notNull": true
           },
           {
-            "fieldPath": "name",
-            "columnName": "name",
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "address",
-            "columnName": "address",
+            "fieldPath": "title",
+            "columnName": "title",
             "affinity": "TEXT",
-            "notNull": false
+            "notNull": true
           },
           {
-            "fieldPath": "buildYear",
-            "columnName": "build_year",
-            "affinity": "INTEGER",
-            "notNull": false
-          },
-          {
-            "fieldPath": "notes",
-            "columnName": "notes",
+            "fieldPath": "body",
+            "columnName": "body",
             "affinity": "TEXT",
-            "notNull": false
+            "notNull": true
           },
           {
-            "fieldPath": "deletedAt",
-            "columnName": "deleted_at",
+            "fieldPath": "data",
+            "columnName": "data",
             "affinity": "TEXT",
             "notNull": false
           },
           {
             "fieldPath": "createdAt",
             "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sentAt",
+            "columnName": "sent_at",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "readAt",
+            "columnName": "read_at",
             "affinity": "TEXT",
             "notNull": false
           },
@@ -1981,13 +1993,14 @@
         },
         "indices": [
           {
-            "name": "index_house_household_id",
+            "name": "index_notification_household_id_created_at",
             "unique": false,
             "columnNames": [
-              "household_id"
+              "household_id",
+              "created_at"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_house_household_id` ON `${TABLE_NAME}` (`household_id`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_notification_household_id_created_at` ON `${TABLE_NAME}` (`household_id`, `created_at`)"
           }
         ],
         "foreignKeys": []
@@ -1996,7 +2009,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9b2e4f61d3c84a7e8f05a1c6b7d93e24')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7b2e94c1d0a35f68e1c4a9d27f03b856')"
     ]
   }
 }
