@@ -3,3 +3,8 @@ API_BASE_URL=https://<api-domain>
 WEB_BASE_URL=https://<web-domain>
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_ANON_KEY=
+# PANT-16 push: the Firebase project's Android app values (Project settings). Leave empty to build without push.
+FCM_API_KEY=
+FCM_APP_ID=
+FCM_PROJECT_ID=
+FCM_SENDER_ID=

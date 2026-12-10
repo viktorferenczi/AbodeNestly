@@ -24,6 +24,12 @@ adb shell am start -a android.intent.action.VIEW -d "abodenestly-dev://auth/call
 `<WEB_BASE_URL>/join/<code>`, which web routes to its join card. Dev is `http://localhost:5173`, not `10.0.2.2`:
 the link is for other devices. App Links come with the production domain.
 
+### Push (PANT-16)
+
+Push uses Firebase Cloud Messaging without a `google-services.json`: `FirebaseSetup` builds the options from `FCM_API_KEY`,
+`FCM_APP_ID`, `FCM_PROJECT_ID` and `FCM_SENDER_ID` in `env/<flavor>.properties` (Project settings of the Firebase Android app). With any of
+them empty (the dev default) the app builds and runs, nothing is registered, and the inbox still works from synced rows.
+
 ### Callback URL scheme
 
 Magic link, Apple and Google all return to a custom scheme: `abodenestly-dev://auth/callback` (dev flavor) and

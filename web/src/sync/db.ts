@@ -7,6 +7,7 @@ import type {
   ItemPrice,
   ListItem,
   Location,
+  Notification,
   NotificationPref,
   PantryItem,
   PantryMovement,
@@ -74,6 +75,7 @@ export class HouseholdDb extends Dexie {
   attachment!: Table<Attachment, string>;
   attachment_outbox!: Table<AttachmentOutboxRow, string>;
   notification_pref!: Table<NotificationPref, [string, string, string]>;
+  notification!: Table<Notification, string>;
   outbox!: Table<OutboxRow, number>;
   outbox_failed!: Table<OutboxFailedRow, number>;
   household!: Table<{ id: string }, string>;
@@ -144,8 +146,12 @@ export class HouseholdDb extends Dexie {
     this.version(11)
       .stores({ recipe_ingredient: 'id, household_id, recipe_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
-    // MAINT-01: the house profile, pushable and pulled, so the cursor resets like version 6.
+    // PANT-16: my notification inbox. Pulled, and pushable for `read_at` only, so the cursor resets like version 6.
     this.version(12)
+      .stores({ notification: 'id, household_id, created_at' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // MAINT-01: the house profile, pushable and pulled, so the cursor resets like version 6.
+    this.version(13)
       .stores({ house: 'id, household_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
