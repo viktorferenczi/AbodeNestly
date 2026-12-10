@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +31,7 @@ import com.abodenestly.core.api.ApiService
 import com.abodenestly.core.attachments.AttachmentLoader
 import com.abodenestly.core.attachments.NoAttachmentLoader
 import com.abodenestly.core.auth.AppTab
+import com.abodenestly.core.auth.TabBar
 import com.abodenestly.core.auth.Destination
 import com.abodenestly.core.auth.Landing
 import com.abodenestly.core.auth.LandingHousehold
@@ -424,7 +423,6 @@ private fun Tabs(
     openItemId: String? = null,
     onItemOpened: () -> Unit = {},
 ) {
-    val tabs = Landing.visibleTabs(household)
     // X7: a module switched off (here or on another device) drops its tab, and a selection on it falls back to Home.
     val selected = Landing.resolve(selectedTab, household)
     // Store the fallback, so a household switch keeps the tab that is on screen rather than the hidden one.
@@ -547,17 +545,7 @@ private fun Tabs(
                 }
             }
         }
-        NavigationBar(containerColor = LocalTokens.current.surface) {
-            tabs.forEach { tab ->
-                NavigationBarItem(
-                    selected = tab == selected,
-                    onClick = { onSelectTab(tab) },
-                    icon = {},
-                    label = { Text(tab.key.replaceFirstChar { it.uppercase() }) },
-                    modifier = Modifier.testTag("tab.${tab.key}"),
-                )
-            }
-        }
+        TabBar(household, selected, onSelectTab)
     }
 }
 
