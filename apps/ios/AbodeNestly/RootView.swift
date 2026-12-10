@@ -305,12 +305,8 @@ private struct MainTabs: View {
     private var tabs: [AppTab] { Landing.visibleTabs(household) }
 
     var body: some View {
-        TabView(selection: selection) {
-            ForEach(tabs, id: \.self) { tab in
-                tabContent(tab)
-                    .tabItem { Label(title(tab), systemImage: icon(tab)) }
-                    .tag(tab)
-            }
+        ModuleTabs(household: household, selection: selection, title: title, icon: icon) { tab in
+            tabContent(tab)
         }
         .tint(Tokens.accent)
         // A module switched off while its tab is selected: fall back to Home (Settings lives there, so defensive only).
