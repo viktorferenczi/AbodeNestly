@@ -13,6 +13,7 @@ import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, StoreDetail, Stores } from '../shopping/index.ts';
 import { EatSoon, Inbox, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
+import { House } from '../maintenance/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -64,6 +65,10 @@ export function createAppRouter() {
                 { path: '/pantry/recipes/:id', element: <RecipeDetail /> },
                 { path: '/pantry/settings', element: <PantrySettings /> },
               ],
+            },
+            {
+              element: <RequireModule module="maintenance" />,
+              children: [{ path: '/maintenance/house', element: <House /> }],
             },
             { path: '/maintenance', element: <Placeholder /> },
             // DESIGN B10: the inbox holds every notice type, so it is not behind a module gate.
