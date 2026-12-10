@@ -297,8 +297,9 @@ private struct MainTabs: View {
     }
 
     /// The selection lives on the session so it survives a household switch (CORE-07 AC2).
+    /// A selection on a tab that is not shown (a module switched off, or set through `onOpenModule`) reads as Home.
     private var selection: Binding<AppTab> {
-        Binding(get: { session.selectedTab }, set: { session.selectedTab = $0 })
+        Binding(get: { Landing.resolve(session.selectedTab, in: household) }, set: { session.selectedTab = $0 })
     }
 
     private var tabs: [AppTab] { Landing.visibleTabs(household) }
@@ -313,8 +314,13 @@ private struct MainTabs: View {
         }
         .tint(Tokens.accent)
         // A module switched off while its tab is selected: fall back to Home (Settings lives there, so defensive only).
-        .onChange(of: tabs) { _, _ in
+        // `initial` covers a selection already on a hidden tab at launch, and the second watch a selection set to one later.
+        .onChange(of: tabs, initial: true) { _, _ in
             session.selectedTab = Landing.resolve(session.selectedTab, in: household)
+        }
+        .onChange(of: session.selectedTab) { _, selected in
+            let shown = Landing.resolve(selected, in: household)
+            if shown != selected { session.selectedTab = shown }
         }
         // Long-press in the switcher: Home → Settings (B5). `initial` covers tabs rebuilt by the household change.
         .onChange(of: session.settingsRequested, initial: true) { _, requested in
