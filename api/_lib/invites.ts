@@ -1,6 +1,7 @@
 import type { AcceptInviteResponse, CreateInviteRequest, Invite } from '@abodenestly/contract';
 import type { Queryable } from './queryable.ts';
 import { ApiError } from './errors.ts';
+import { JOINED, recordActivity } from './activity.ts';
 
 // SPEC gives no bounds; these are sanity caps.
 export function validateCreateInvite(body: CreateInviteRequest): CreateInviteRequest {
@@ -82,7 +83,18 @@ export async function createInvite(
 export async function acceptInvite(client: Queryable, code: string): Promise<AcceptInviteResponse> {
   try {
     const { rows } = await client.query('select accept_invite($1) as household_id', [code]);
-    return { household_id: rows[0]?.household_id };
+    const householdId = rows[0]?.household_id;
+    // X6: joining is not a sync mutation, so the sentence is written here. accept_invite does nothing for someone who is
+    // already a member, and member_sync stamps updated_at = now() (this transaction's start) only when a row was written.
+    const fresh = await client.query(
+      'select (updated_at = now()) as fresh from member where household_id = $1 and user_id = auth.uid() and left_at is null',
+      [householdId],
+    );
+    if (fresh.rows[0]?.fresh === true) {
+      const { rows: me } = await client.query('select auth.uid() as id');
+      await recordActivity(client, householdId, { module: 'core', entity: 'member', entityId: me[0].id, action: 'joined', what: JOINED });
+    }
+    return { household_id: householdId };
   } catch (e) {
     if (e instanceof Error && e.message === 'invalid_invite') {
       throw new ApiError(400, 'invalid_invite', 'Invite is invalid, expired or used up');
