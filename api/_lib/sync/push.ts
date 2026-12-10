@@ -1,6 +1,6 @@
 import type { Mutation, SyncPushResponse, SyncRejection } from '@abodenestly/contract';
 import type { Queryable } from '../queryable.ts';
-import { SERVER_OWNED, SYNC_TABLES } from './tables.ts';
+import { SERVER_OWNED, SYNC_TABLES, TABLE_MODULE, type ModuleName } from './tables.ts';
 
 type Reason = SyncRejection['reason'];
 
@@ -109,6 +109,21 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
   if ((await client.query(insert, values)).rows.length === 0) throw new Reject('rls_denied', 'Row belongs to another household');
 }
 
+// The modules the household has switched off (X7). Read once per push, and only when a mutation names a module table.
+// No household row (it cannot happen for a member) means nothing is switched off.
+async function disabledModules(client: Queryable, householdId: string): Promise<ReadonlySet<ModuleName>> {
+  const { rows } = await client.query(
+    'select module_shopping, module_pantry, module_maintenance from household where id = $1',
+    [householdId],
+  );
+  const row = rows[0] as { module_shopping: boolean; module_pantry: boolean; module_maintenance: boolean } | undefined;
+  const off = new Set<ModuleName>();
+  if (row?.module_shopping === false) off.add('shopping');
+  if (row?.module_pantry === false) off.add('pantry');
+  if (row?.module_maintenance === false) off.add('maintenance');
+  return off;
+}
+
 // Applies mutations in order inside the caller's transaction. Each runs in its own savepoint so a
 // rejection undoes only that mutation (and its idempotency record); the rest still apply.
 export async function pushMutations(
@@ -124,10 +139,19 @@ export async function pushMutations(
   if (mutations.length > 0) {
     await client.query("select pg_advisory_xact_lock(hashtextextended('sync_seq:' || $1::uuid::text, 0))", [householdId]);
   }
+  const off = mutations.some((m) => SYNC_TABLES[m.table] && TABLE_MODULE[m.table])
+    ? await disabledModules(client, householdId)
+    : new Set<ModuleName>();
   for (const m of mutations) {
     // Unknown tables need no database round trip and are never recorded as applied.
     if (!SYNC_TABLES[m.table]) {
       rejected.push({ id: m.id, reason: 'unknown_table', detail: `Unknown table ${m.table}` });
+      continue;
+    }
+    // A switched-off module rejects only its own tables. Nothing is recorded or applied, and no activity row is written (X6).
+    const module = TABLE_MODULE[m.table];
+    if (module && off.has(module)) {
+      rejected.push({ id: m.id, reason: 'module_disabled', detail: `The ${module} module is off` });
       continue;
     }
     await client.query('savepoint m');

@@ -77,3 +77,31 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
     ],
   },
 };
+
+export type ModuleName = 'shopping' | 'pantry' | 'maintenance';
+
+// The module each table belongs to (SPEC §9 X7). A push naming a table of a module the household has switched off is rejected
+// with module_disabled; the rest of the batch still applies. Tables absent here are core (household, member, invite, activity,
+// attachment, notification) and are never rejected for a module. A later `-db` story that adds a module table lists it here.
+export const TABLE_MODULE: Readonly<Record<string, ModuleName>> = {
+  store: 'shopping',
+  shopping_list: 'shopping',
+  list_item: 'shopping',
+  item_price: 'shopping',
+  store_item_order: 'shopping',
+  location: 'pantry',
+  category: 'pantry',
+  recipe: 'pantry',
+  recipe_ingredient: 'pantry',
+  pantry_item: 'pantry',
+  pantry_movement: 'pantry',
+  unit_conversion: 'pantry',
+  house: 'maintenance',
+  asset: 'maintenance',
+  contractor: 'maintenance',
+  maint_task: 'maintenance',
+  maint_log: 'maintenance',
+  task_consumable: 'maintenance',
+  checklist_template: 'maintenance',
+  checklist_template_item: 'maintenance',
+};
