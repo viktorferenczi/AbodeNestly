@@ -401,4 +401,5 @@ class SyncMigrationTest {
             put("name", JsonPrimitive("Cabin"))
         })
         assertEquals(listOf("house"), registry.outboxForTesting().map { it.tableName })
+    }
 }
