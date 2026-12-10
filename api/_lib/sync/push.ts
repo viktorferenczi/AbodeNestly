@@ -1,4 +1,5 @@
 import type { Mutation, SyncPushResponse, SyncRejection } from '@abodenestly/contract';
+import { addedFood, checkedOff, recordActivity, recordTaskDone, usedFood } from '../activity.ts';
 import type { Queryable } from '../queryable.ts';
 import { SERVER_OWNED, SYNC_TABLES, TABLE_MODULE, type ModuleName } from './tables.ts';
 
@@ -81,7 +82,9 @@ export function buildUpsert(
 const DELTA_SQL =
   'insert into pantry_movement (id, household_id, pantry_item_id, delta, reason) values ($1, $2, $3, $4, $5)';
 
-async function apply(client: Queryable, householdId: string, m: Mutation): Promise<void> {
+type Outcome = 'created' | 'updated' | 'deleted' | 'delta';
+
+async function apply(client: Queryable, householdId: string, m: Mutation): Promise<Outcome> {
   const def = SYNC_TABLES[m.table];
   if (!def) throw new Reject('unknown_table', `Unknown table ${m.table}`);
   if (!def.push) throw new Reject('validation', `${m.table} is read-only through sync`);
@@ -92,7 +95,7 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
     // An item in another household or one that does not exist fails the composite FK (23503), and a
     // zero or NaN delta fails the check (23514); classifyError turns both into `validation`.
     await client.query(DELTA_SQL, [m.id, householdId, m.row_id, m.data.delta, m.data.reason]);
-    return;
+    return 'delta';
   }
   if (m.op === 'delete') {
     if (def.deletable === false) throw new Reject('validation', `${m.table} rows cannot be deleted through sync`);
@@ -102,11 +105,45 @@ async function apply(client: Queryable, householdId: string, m: Mutation): Promi
     );
     // Missing or another household's row look the same to the caller.
     if (res.rows.length === 0) throw new Reject('rls_denied', 'Row not found in this household');
-    return;
+    return 'deleted';
   }
   const { update, insert, values } = buildUpsert(m.table, def.columns, householdId, m.row_id, m.data);
-  if ((await client.query(update, values)).rows.length > 0) return;
+  if ((await client.query(update, values)).rows.length > 0) return 'updated';
   if ((await client.query(insert, values)).rows.length === 0) throw new Reject('rls_denied', 'Row belongs to another household');
+  return 'created';
+}
+
+// X6: the feed sentence for an action a push just applied. Only the four feed actions write a row: a list item checked off
+// (not one that was already checked), pantry food added or used, a task finished, and (outside sync) a member joined.
+// The name comes from the stored row, because a patch carries only the changed columns. No row means nothing to say.
+async function nameOf(client: Queryable, table: 'list_item' | 'pantry_item', householdId: string, rowId: string): Promise<string | null> {
+  const { rows } = await client.query(`select name from ${table} where id = $1 and household_id = $2`, [rowId, householdId]);
+  return typeof rows[0]?.name === 'string' ? rows[0].name : null;
+}
+
+async function wasChecked(client: Queryable, householdId: string, rowId: string): Promise<boolean> {
+  const { rows } = await client.query('select checked from list_item where id = $1 and household_id = $2', [rowId, householdId]);
+  return rows[0]?.checked === true;
+}
+
+async function writeActivity(client: Queryable, householdId: string, m: Mutation, outcome: Outcome, alreadyChecked: boolean): Promise<void> {
+  const table: string = m.table;
+  if (table === 'list_item' && m.op === 'upsert' && m.data.checked === true && !alreadyChecked) {
+    const name = await nameOf(client, 'list_item', householdId, m.row_id);
+    if (name) await recordActivity(client, householdId, { module: 'shopping', entity: 'list_item', entityId: m.row_id, action: 'checked', what: checkedOff(name) });
+  } else if (table === 'pantry_item' && outcome === 'delta' && m.op === 'delta' && (m.data.reason === 'used' || m.data.reason === 'added')) {
+    const name = await nameOf(client, 'pantry_item', householdId, m.row_id);
+    if (name) {
+      const used = m.data.reason === 'used';
+      await recordActivity(client, householdId, { module: 'pantry', entity: 'pantry_item', entityId: m.row_id, action: used ? 'used' : 'added', what: used ? usedFood(name) : addedFood(name) });
+    }
+  } else if (table === 'pantry_item' && outcome === 'created') {
+    const name = await nameOf(client, 'pantry_item', householdId, m.row_id);
+    if (name) await recordActivity(client, householdId, { module: 'pantry', entity: 'pantry_item', entityId: m.row_id, action: 'added', what: addedFood(name) });
+  } else if (table === 'maint_log' && outcome === 'created') {
+    const { rows } = await client.query('select task_id from maint_log where id = $1 and household_id = $2', [m.row_id, householdId]);
+    if (typeof rows[0]?.task_id === 'string') await recordTaskDone(client, householdId, rows[0].task_id);
+  }
 }
 
 // The modules the household has switched off (X7). Read once per push, and only when a mutation names a module table.
@@ -157,7 +194,12 @@ export async function pushMutations(
     await client.query('savepoint m');
     try {
       const fresh = (await client.query('select record_sync_mutation($1) as fresh', [m.id])).rows[0]?.fresh;
-      if (fresh) await apply(client, householdId, m);
+      if (fresh) {
+        // Read before the write: a patch that sets checked on an already-checked item is not a new check-off.
+        const alreadyChecked = m.table === 'list_item' && m.op === 'upsert' && m.data.checked === true && (await wasChecked(client, householdId, m.row_id));
+        const outcome = await apply(client, householdId, m);
+        await writeActivity(client, householdId, m, outcome, alreadyChecked);
+      }
       await client.query('release savepoint m');
       applied.push(m.id);
     } catch (e) {
