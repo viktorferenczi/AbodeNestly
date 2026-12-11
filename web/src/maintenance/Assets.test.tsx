@@ -94,7 +94,11 @@ beforeEach(async () => {
   localStorage.clear();
   await Dexie.delete('abodenestly-h1');
 });
-afterEach(() => cleanup());
+afterEach(async () => {
+  cleanup();
+  // Let in-flight Dexie reads of the unmounted screen finish before the next test deletes the database.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+});
 
 describe('MAINT-02: Assets list (E8)', () => {
   it('AC1 with no assets the empty state offers the first one', async () => {
