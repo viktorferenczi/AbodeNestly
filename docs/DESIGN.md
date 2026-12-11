@@ -447,6 +447,8 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `populated` · `warranty-expiring` · `warranty-expired` · `no-tasks`.
 - Offline: full; attachment upload queued.
 
+- iOS (MAINT-02-ios): E8 `AssetsView` (rooms as section headers A to Z, room-less last; a row shows the kind icon, name, kind and make, and the warranty caption; "+" opens E11; the empty state offers "Add your first asset"), E9 `AssetDetailView` (fields, warranty line, notes, Files, Tasks) and E11 `AssetFormView` (a sheet; dates are whole UTC days). The caption reads "Warranty ends …" in warn within 30 days, "Warranty ended …" in danger, "Warranty until …" otherwise. Files is the CORE-11 `AttachmentPickerView` for entity `asset`, hosted by the app target. The local `asset` table is GRDB migration v15 (pulled; not yet in `SyncTables.pushable`, because the server's sync allow-list does not list `asset` yet, so edits wait in the outbox, unsent). "Scan QR", the QR label, cost totals and the task list on E9 come with MAINT-14, MAINT-10 and MAINT-03/04; E9 shows the `no-tasks` line until then.
+
 ### E10. QR label
 - Route: sheet · Purpose: MAINT-14.
 - Layout: QR code large · asset name · "Print" / "Save image".

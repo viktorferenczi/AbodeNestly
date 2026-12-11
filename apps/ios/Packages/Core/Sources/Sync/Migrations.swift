@@ -360,6 +360,34 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // MAINT-02: assets, pushable-to-be and pulled like `house`, so the cursor resets and earlier rows arrive. Money and
+        // dates follow the earlier tables: `purchase_price` is exact decimal TEXT (as `item_price.price`), the two `date`
+        // columns are `YYYY-MM-DD`.
+        migrator.registerMigration("v15") { db in
+            try db.create(table: "asset") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("house_id", .text)
+                t.column("name", .text).notNull()
+                t.column("kind", .text)
+                t.column("brand", .text)
+                t.column("model", .text)
+                t.column("serial", .text)
+                t.column("room", .text)
+                t.column("purchase_date", .text)
+                t.column("purchase_price", .text)
+                t.column("warranty_until", .text)
+                t.column("qr_code", .text)
+                t.column("notes", .text)
+                t.column("deleted_at", .text)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX asset_household_idx ON asset (household_id)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }
