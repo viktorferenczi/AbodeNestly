@@ -44,6 +44,9 @@ object Landing {
         add(AppTab.Home)
     }
 
+    /** Where a request for [tab] lands: the tab itself while it is shown, Home otherwise (X7 AC1), never an error. */
+    fun resolve(tab: AppTab, household: LandingHousehold?): AppTab = if (tab in visibleTabs(household)) tab else AppTab.Home
+
     /** The last used household if still active, else the earliest joined. */
     fun pickHousehold(memberships: List<Membership>, lastHouseholdId: UUID?): Membership? =
         memberships.firstOrNull { it.householdId == lastHouseholdId } ?: memberships.minByOrNull { it.joinedAt }
