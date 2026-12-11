@@ -36,6 +36,30 @@ const uuid: JsonSchema = { type: 'string', format: 'uuid' };
 const dateTime: JsonSchema = { type: 'string', format: 'date-time' };
 const nullableDateTime: JsonSchema = { type: ['string', 'null'], format: 'date-time' };
 
+const maintTaskSchema: JsonSchema = {
+  type: 'object',
+  properties: {
+    id: uuid,
+    household_id: uuid,
+    house_id: { type: ['string', 'null'], format: 'uuid' },
+    asset_id: { type: ['string', 'null'], format: 'uuid' },
+    title: { type: 'string' },
+    description: { type: ['string', 'null'] },
+    rrule: { type: ['string', 'null'] },
+    next_due: { type: ['string', 'null'], format: 'date' },
+    assigned_to: { type: ['string', 'null'], format: 'uuid' },
+    season: { type: ['string', 'null'], enum: ['spring', 'summer', 'autumn', 'winter'] },
+    created_at: dateTime,
+    updated_at: dateTime,
+    deleted_at: nullableDateTime,
+    sync_seq: { type: 'integer' },
+  },
+  required: [
+    'id', 'household_id', 'house_id', 'asset_id', 'title', 'description', 'rrule', 'next_due', 'assigned_to', 'season',
+    'created_at', 'updated_at', 'deleted_at', 'sync_seq',
+  ],
+};
+
 export const routes: Route[] = [
   {
     method: 'get',
@@ -282,6 +306,21 @@ export const routes: Route[] = [
           ],
         },
       },
+    },
+  },
+  {
+    method: 'post',
+    path: '/templates/{id}/apply',
+    summary: 'Create a task per item of a checklist template',
+    public: false,
+    requestBody: {
+      schemaName: 'ApplyTemplateRequest',
+      schema: { type: 'object', properties: { house_id: uuid, household_id: uuid } },
+    },
+    response: {
+      status: 200,
+      schemaName: 'ApplyTemplateResponse',
+      schema: { type: 'array', items: maintTaskSchema },
     },
   },
   {

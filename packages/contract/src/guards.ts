@@ -6,6 +6,7 @@ import type {
   CreateInviteRequest,
   SignAttachmentRequest,
   ConsumablesToListRequest,
+  ApplyTemplateRequest,
   UpdateModulesRequest,
   RegisterDeviceRequest,
 } from './types.ts';
@@ -33,6 +34,14 @@ const absentOrBoolean = (v: unknown): boolean => v === undefined || typeof v ===
 
 export function isConsumablesToListRequest(v: unknown): v is ConsumablesToListRequest {
   return isRecord(v) && isUuidString(v.list_id);
+}
+
+export function isApplyTemplateRequest(v: unknown): v is ApplyTemplateRequest {
+  return (
+    isRecord(v) &&
+    (v.house_id === undefined || isUuidString(v.house_id)) &&
+    (v.household_id === undefined || isUuidString(v.household_id))
+  );
 }
 
 export function isUpdateModulesRequest(v: unknown): v is UpdateModulesRequest {

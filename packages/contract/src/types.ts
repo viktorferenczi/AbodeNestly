@@ -32,6 +32,29 @@ export interface House extends Synced {
   notes: string | null;
 }
 
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export interface MaintTask extends Synced {
+  house_id: UUID | null;
+  asset_id: UUID | null;
+  title: string;
+  description: string | null;
+  rrule: string | null; // RFC 5545 RRULE value, e.g. "FREQ=MONTHLY;INTERVAL=3"; null = one-off
+  next_due: ISODate | null;
+  assigned_to: UUID | null;
+  season: Season | null;
+}
+
+/**
+ * `POST /templates/{id}/apply` body (MAINT-12). Both fields are optional: a household template names its own
+ * household, and `house_id` names it too. A global template needs one of the two (`household_id` is the
+ * fallback, the API answers `validation` when it cannot tell where to create the tasks).
+ */
+export type ApplyTemplateRequest = { house_id?: UUID; household_id?: UUID };
+
+/** `POST /templates/{id}/apply` response: the tasks it created, one per template item. */
+export type ApplyTemplateResponse = MaintTask[];
+
 export interface Store extends Synced {
   name: string;
 }
