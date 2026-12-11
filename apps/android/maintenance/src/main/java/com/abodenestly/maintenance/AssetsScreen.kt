@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * DESIGN E13 Assets. Empty: a prompt and the form; otherwise the assets grouped by room (a tap edits one) and "+" adds one.
+ * DESIGN E8 Assets and E11 Asset edit. Empty: a prompt and the form; otherwise the assets grouped by room (a tap edits one) and "+" adds one.
  * Fully offline: it only reads and writes the local database.
  */
 @Composable
@@ -57,7 +57,7 @@ fun AssetsScreen(viewModel: AssetsViewModel, onBack: () -> Unit, modifier: Modif
     AssetsContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier)
 }
 
-/** DESIGN E13 states: `empty`, `populated` (grouped list), `editing`. Pure of the view model so component tests drive it with plain state. */
+/** DESIGN E8 and E11 states: `empty`, `populated` (grouped list), `editing`. Pure of the view model so component tests drive it with plain state. */
 @Composable
 internal fun AssetsContent(
     ui: AssetsUiState,
@@ -159,7 +159,7 @@ private fun AssetRow(asset: AssetRecord, today: LocalDate, onOpen: () -> Unit) {
     )
 }
 
-/** The E13 fields. Save is off while a problem remains or a save is in flight. An empty name is not nagged about until something was typed. */
+/** The E11 fields. Save is off while a problem remains or a save is in flight. An empty name is not nagged about until something was typed. */
 @Composable
 internal fun AssetFormFields(id: String?, initial: AssetForm, onSave: suspend (String?, AssetForm) -> Boolean, onCancel: (() -> Unit)?, tag: String) {
     val tokens = LocalTokens.current

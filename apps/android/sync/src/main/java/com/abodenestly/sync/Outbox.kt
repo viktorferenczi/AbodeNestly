@@ -26,7 +26,7 @@ val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", 
 internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("maint_task", "contractor")
 
 /** Columns the server owns; they never go out in `data` (SPEC §6.2). */
-internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token")
+internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token", "qr_code")
 
 /** Tables whose `name_key` is a real, client-sent column (the item_price key); elsewhere the server derives it. Mirrors push.ts. */
 internal val CLIENT_NAME_KEY_TABLES: Set<String> = setOf("item_price")

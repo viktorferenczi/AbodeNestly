@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
 
-/** What the E13 screen shows. [loaded] is false until the first read. */
+/** What the E8 and E11 screens shows. [loaded] is false until the first read. */
 data class AssetsUiState(
     val assets: List<AssetRecord> = emptyList(),
     val loaded: Boolean = false,
@@ -27,7 +27,7 @@ data class AssetsUiState(
 )
 
 /**
- * DESIGN E13. Reads only the local database, so it works offline; every write goes through the outbox in one local
+ * DESIGN E8 and E11. Reads only the local database, so it works offline; every write goes through the outbox in one local
  * transaction and then [kick]s sync. Twin: iOS `AssetsModel`.
  */
 class AssetsViewModel(

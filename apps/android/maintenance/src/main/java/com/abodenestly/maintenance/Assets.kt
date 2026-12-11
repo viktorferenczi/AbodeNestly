@@ -53,7 +53,7 @@ data class WarrantyStatus(val state: WarrantyState, val caption: String?)
 /** An asset list section: one room, or "No room". */
 data class AssetGroup(val room: String, val assets: List<AssetRecord>)
 
-/** DESIGN E13 logic, kept apart from the screen so it is table-testable. Twin: iOS `Assets`. */
+/** DESIGN E8 and E11 logic, kept apart from the screen so it is table-testable. Twin: iOS `Assets`. */
 object Assets {
     const val NO_ROOM = "No room"
 

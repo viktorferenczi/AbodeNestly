@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.abodenestly.sync.AssetEntity
@@ -29,7 +30,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 
-/** MAINT-02: the E13 screen on a real Room file (TESTING §7). */
+/** MAINT-02: the E8 and E11 screens on a real Room file (TESTING §7). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp")
 class AssetsComposeTest {
@@ -118,5 +119,12 @@ class AssetsComposeTest {
         type("assets.form.price", "12x")
         await("assets.form.problem", unmerged = true)
         rule.onNodeWithTag("assets.form.save").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `MAINT-02 offline the screen still works and says changes will sync`() {
+        show(online = false)
+        await("assets.first")
+        rule.onNodeWithText("You're offline. Changes will sync when you reconnect.").assertExists()
     }
 }
