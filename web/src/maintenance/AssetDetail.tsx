@@ -87,7 +87,7 @@ export function AssetDetail() {
                 type="button"
                 className={styles.secondary}
                 onClick={() => {
-                  void navigator.clipboard?.writeText(asset.serial ?? '').then(() => setCopied(true));
+                  void navigator.clipboard?.writeText(asset.serial ?? '').then(() => setCopied(true), () => {});
                 }}
               >
                 {copied ? 'Copied' : 'Copy'}
