@@ -1,7 +1,7 @@
 import type { Asset, Attachment, Household, House as HouseRow, Profile } from '@abodenestly/contract';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import Dexie from 'dexie';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { RequireModule } from '../app/RequireModule.tsx';
 import { Shell } from '../app/Shell.tsx';
@@ -16,6 +16,16 @@ import { openHouseholdDb } from '../sync/db.ts';
 import { SyncProvider } from '../sync/SyncEngine.ts';
 import { AssetDetail } from './AssetDetail.tsx';
 import { Assets } from './Assets.tsx';
+
+// The control PUTs to a signed URL; tests answer without a network.
+let puts: string[];
+vi.mock('../core/api/apiClient.ts', async (orig) => ({
+  ...(await orig<typeof import('../core/api/apiClient.ts')>()),
+  uploadToSignedUrl: (url: string) => {
+    puts.push(url);
+    return Promise.resolve({ ok: true, value: null });
+  },
+}));
 
 const household = (over: Partial<Household> = {}) =>
   ({ id: 'h1', name: 'Home One', currency: 'EUR', module_shopping: true, module_pantry: true, module_maintenance: true, ...over }) as Household;
@@ -91,6 +101,7 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 
 beforeEach(async () => {
   setOnline(true);
+  puts = [];
   localStorage.clear();
   await Dexie.delete('abodenestly-h1');
 });
@@ -225,8 +236,9 @@ describe('MAINT-02: Asset detail (E9) and edit (E11)', () => {
     const { api } = await renderAt('/maintenance/assets/a1');
     await screen.findByRole('heading', { name: 'Boiler' });
     fireEvent.change(screen.getByTestId('attachments.pdf'), { target: { files: [new File(['x'], 'manual.pdf', { type: 'application/pdf' })] } });
-    await waitFor(() => expect(api.signAttachmentCalls).toHaveLength(1));
+    await waitFor(() => expect(puts).toHaveLength(1));
     expect(api.signAttachmentCalls[0]).toMatchObject({ entity: 'asset', entity_id: 'a1' });
+    await waitFor(() => expect(screen.getByTestId('attachments.idle')).toBeTruthy());
   });
 
   it('AC5 offline an edited serial is queued and a new manual waits for the network', async () => {
