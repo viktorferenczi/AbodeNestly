@@ -1009,7 +1009,7 @@ begin
   select t.household_id, m.user_id, 'task_due', 'Maintenance due', t.title,
          jsonb_build_object('task_id', t.id)
   from maint_task t
-  join household h on h.id = t.household_id and h.module_maintenance
+  join household h on h.id = t.household_id and h.module_maintenance and h.deleted_at is null
   join member m on m.household_id = t.household_id and m.left_at is null
        and (t.assigned_to is null or t.assigned_to = m.user_id)
   left join notification_pref np on np.user_id = m.user_id and np.household_id = t.household_id and np.type = 'task_due'
