@@ -1856,8 +1856,12 @@ begin
   select a.household_id, m.user_id, 'warranty', 'Warranty ending', a.name || ' warranty ends ' || to_char(a.warranty_until, 'DD Mon'),
          jsonb_build_object('asset_id', a.id)
   from asset a
+  join household h on h.id = a.household_id and h.module_maintenance and h.deleted_at is null
   join member m on m.household_id = a.household_id and m.left_at is null
-  where a.deleted_at is null and a.warranty_until = current_date + 30;
+  left join notification_pref np on np.user_id = m.user_id and np.household_id = a.household_id and np.type = 'warranty'
+  where a.deleted_at is null and a.warranty_until = current_date + 30 and coalesce(np.enabled, true)
+    and not exists (select 1 from notification n where n.type='warranty' and n.user_id=m.user_id
+                    and n.data->>'asset_id' = a.id::text and n.created_at > now() - interval '1 day');
 end $$;
 
 revoke execute on function enqueue_daily_notifications() from public, anon, authenticated, service_role;
