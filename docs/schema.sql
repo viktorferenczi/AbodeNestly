@@ -875,7 +875,8 @@ create table asset (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
-  sync_seq        bigint not null default nextval('sync_seq_global')
+  sync_seq        bigint not null default nextval('sync_seq_global'),
+  constraint asset_name_not_blank check (btrim(name) <> '')
 );
 call setup_scoped('asset');
 
