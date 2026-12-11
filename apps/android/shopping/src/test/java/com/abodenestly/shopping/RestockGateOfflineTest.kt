@@ -93,7 +93,7 @@ class RestockGateOfflineTest {
         vm.onEvent(ListDetailEvent.Check("i1"))
         vm.onEvent(ListDetailEvent.RestockAnswer(true))
         waitUntil { engine.phase.value == SyncPhase.Offline }
-        val queued = registry.outboxForTesting().filter { it.table == "pantry_item" && it.op == "delta" }
+        val queued = registry.outboxForTesting().filter { it.tableName == "pantry_item" && it.op == "delta" }
         assertEquals(1, queued.size)
         assertEquals(5.0, registry.pantryQuantityForTesting(household, "p1")!!, 0.0)
 

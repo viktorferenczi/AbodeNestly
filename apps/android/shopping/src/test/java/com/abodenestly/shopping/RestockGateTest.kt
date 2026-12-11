@@ -74,7 +74,7 @@ class RestockGateTest {
     private fun quantity() = runBlocking { registry.pantryQuantityForTesting(household, "p1") }
 
     @Test
-    fun `X2 AC1 both modules on and a pantry source: the prompt appears and Yes queues the list quantity, or 1`() {
+    fun `X2 AC1 both modules on and a pantry source, the prompt appears and Yes queues the list quantity, or 1`() {
         val vm = viewModel(pantryOn = true)
         vm.onEvent(ListDetailEvent.Check("i1"))
         assertNotNull(vm.state.value.restock)
