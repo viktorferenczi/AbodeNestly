@@ -49,6 +49,21 @@ public enum Landing {
         return .home
     }
 
+    /// The tabs the shell shows (DESIGN A6, X7): a module tab only while its flag is on, in design order, then Home.
+    /// `nil` (no household yet) shows Home alone.
+    public static func visibleTabs(_ household: LandingHousehold?) -> [AppTab] {
+        var tabs: [AppTab] = []
+        if household?.moduleShopping == true { tabs.append(.shopping) }
+        if household?.modulePantry == true { tabs.append(.pantry) }
+        if household?.moduleMaintenance == true { tabs.append(.maintenance) }
+        return tabs + [.home]
+    }
+
+    /// Where a request for `tab` lands: the tab itself while it is shown, Home otherwise (X7 AC1), never an error.
+    public static func resolve(_ tab: AppTab, in household: LandingHousehold?) -> AppTab {
+        visibleTabs(household).contains(tab) ? tab : .home
+    }
+
     /// The last used household if still active, else the earliest joined.
     public static func pickHousehold(_ memberships: [Membership], lastHouseholdId: UUID?) -> Membership? {
         if let last = memberships.first(where: { $0.householdId == lastHouseholdId }) { return last }
