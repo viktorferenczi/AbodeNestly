@@ -460,6 +460,8 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: name, address, build year, notes · list of houses if several · "+".
 - Offline: full.
 - Web: with no house the form is shown inline and empty; once there is one, houses are listed (tap to edit in a sheet) and "+" opens an empty sheet. A blank name or a build year that is not four digits is refused inline.
+- iOS: the same behaviour as web on a SwiftUI sheet, reached from the Maintenance tab; the local `house` table is GRDB migration v14, pulled and pushed. The same blank-name and build-year checks run before the write.
+- Android: the same behaviour in a Compose sheet over the local `house` table (Room v14, pulled and pushed), with the same checks.
 
 ### E13. Contractors
 - Route: `/maintenance/contractors` · Purpose: MAINT-09.

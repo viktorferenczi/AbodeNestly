@@ -7,5 +7,19 @@ let package = Package(
     name: "Maintenance",
     platforms: [.iOS(.v17)],
     products: [.library(name: "Maintenance", targets: ["Maintenance"])],
-    targets: [.target(name: "Maintenance")]
+    dependencies: [
+        .package(path: "../Core"),
+        .package(path: "../Contract"),
+        .package(path: "../NestlyUI"),
+    ],
+    targets: [
+        .target(
+            name: "Maintenance",
+            dependencies: [
+                "Contract",
+                .product(name: "Sync", package: "Core"),
+                .product(name: "NestlyUI", package: "NestlyUI"),
+            ]
+        )
+    ]
 )

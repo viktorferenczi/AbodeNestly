@@ -342,6 +342,24 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // MAINT-01: the house profile, pushable and pulled, so the cursor resets like v8 and earlier rows arrive.
+        migrator.registerMigration("v14") { db in
+            try db.create(table: "house") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("address", .text)
+                t.column("build_year", .integer)
+                t.column("notes", .text)
+                t.column("deleted_at", .text)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX house_household_idx ON house (household_id)")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

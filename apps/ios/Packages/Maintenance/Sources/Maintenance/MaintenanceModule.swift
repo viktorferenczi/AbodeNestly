@@ -1,2 +1,2 @@
-/// Namespace for the Maintenance module. Screens arrive with the feature stories.
+/// Namespace for the Maintenance module. Screens: House (MAINT-01).
 public enum MaintenanceModule {}
