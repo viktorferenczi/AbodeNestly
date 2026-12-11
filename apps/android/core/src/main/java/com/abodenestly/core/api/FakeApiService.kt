@@ -42,6 +42,7 @@ class FakeApiService : ApiService, SyncTransport {
         data class Product(val barcode: String) : Call
         data class ShareList(val listId: UUID) : Call
         data class StopSharing(val listId: UUID) : Call
+        data class RegisterDevice(val platform: String, val token: String) : Call
     }
 
     private val recorded = CopyOnWriteArrayList<Call>()
@@ -79,6 +80,8 @@ class FakeApiService : ApiService, SyncTransport {
     /** SHOP-13: what `shareList` answers (the API's JSON-route URL by default) and what `stopSharing` answers. */
     @Volatile var shareResult: ApiResult<String> = ApiResult.Success("https://api.test/shared/tok123")
     @Volatile var stopSharingResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    /** What `registerDevice` answers (PANT-16). */
+    @Volatile var registerDeviceResult: ApiResult<Unit> = ApiResult.Success(Unit)
     /** Every `product` lookup answers this once [productResults] is drained. The API does not know the code by default. */
     @Volatile var productResult: ProductLookupResult = ProductLookupResult.NotFound
     /** Queued results for `product`, consumed in order before falling back to [productResult]. */
@@ -243,5 +246,11 @@ class FakeApiService : ApiService, SyncTransport {
         recorded += Call.StopSharing(listId)
         gate?.await()
         return stopSharingResult
+    }
+
+    override suspend fun registerDevice(platform: String, token: String): ApiResult<Unit> {
+        recorded += Call.RegisterDevice(platform, token)
+        gate?.await()
+        return registerDeviceResult
     }
 }

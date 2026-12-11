@@ -12,7 +12,8 @@ import { Landing } from '../core/auth/Landing.tsx';
 import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, StoreDetail, Stores } from '../shopping/index.ts';
-import { EatSoon, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
+import { EatSoon, Inbox, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
+import { House } from '../maintenance/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -65,15 +66,22 @@ export function createAppRouter() {
                 { path: '/pantry/settings', element: <PantrySettings /> },
               ],
             },
-            { path: '/maintenance', element: <Placeholder /> },
+            {
+              element: <RequireModule module="maintenance" />,
+              children: [
+                { path: '/maintenance', element: <Placeholder /> },
+                { path: '/maintenance/house', element: <House /> },
+                // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
+                ...['/maintenance/assets/:id', '/maintenance/tasks/:id', '/maintenance/contractors'].map((path) => ({
+                  path,
+                  element: <Placeholder />,
+                })),
+              ],
+            },
+            // DESIGN B10: the inbox holds every notice type, so it is not behind a module gate.
+            { path: '/inbox', element: <Inbox /> },
             { path: '/search', element: <Search /> },
             { path: '/deleted', element: <RecentlyDeleted /> },
-            // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
-            ...[
-              '/maintenance/assets/:id',
-              '/maintenance/tasks/:id',
-              '/maintenance/contractors',
-            ].map((path) => ({ path, element: <Placeholder /> })),
             { path: '/profile', element: <Profile /> },
             { path: '/profile/notifications', element: <NotificationPrefs /> },
           ],

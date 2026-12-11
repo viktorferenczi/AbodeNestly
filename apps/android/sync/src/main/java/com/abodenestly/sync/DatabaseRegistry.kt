@@ -486,6 +486,14 @@ open class DatabaseRegistry(
         else db.shoppingLists().observeStoreRows(id.toString()).catch { }
     }
 
+    /** The household's live houses (MAINT-01), oldest first, re-emitted when one changes. Follows the open database like [observeStores]. */
+    fun observeHouses(id: UUID): Flow<List<HouseRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        // The database may close under the collector during a switch.
+        else db.search().observeHouses(id.toString()).map { rows -> rows.map(::toHouseRecord) }.catch { }
+    }
+
     /**
      * The household's live locations (PANT-01), re-emitted when one changes. Follows the open database like
      * [observeStores]; nothing is emitted while [id] is not the open household.
@@ -521,6 +529,16 @@ open class DatabaseRegistry(
         if (open != id || db == null) emptyFlow()
         else db.search().recipeIngredients(id.toString())
             .map { rows -> rows.map { RecipeIngredientRecord(it.id, it.recipeId, it.name, it.quantity, it.unit) } }.catch { }
+    }
+
+    /**
+     * The household's inbox (PANT-16, DESIGN B10), newest first and re-emitted when a notice changes. Reads only the local rows, so it
+     * works offline. Follows the open database like [locationRows]; nothing is emitted while [id] is not the open household.
+     */
+    fun noticeRows(id: UUID): Flow<List<NoticeRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else db.search().notifications(id.toString()).map { rows -> rows.mapNotNull { it.toRecord() } }.catch { }
     }
 
     /** The list Add missing writes to (PANT-12, D7), or null when there is none. Follows the open database like [locationRows]. */
@@ -701,7 +719,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 
@@ -726,6 +744,8 @@ open class DatabaseRegistry(
             val price = e.price.toBigDecimalOrNull() ?: return null
             return ItemPriceRecord(e.id, e.storeId, e.nameKey, price, e.seenAt, e.createdAt, e.deletedAt)
         }
+
+        fun toHouseRecord(e: HouseEntity) = HouseRecord(e.id, e.name, e.address, e.buildYear, e.notes)
 
         fun toItemRecord(e: ListItemEntity) = ListItemRecord(
             id = e.id, listId = e.listId, name = e.name, nameKey = e.nameKey, checked = e.checked == true,

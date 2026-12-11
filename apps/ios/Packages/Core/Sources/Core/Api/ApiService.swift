@@ -117,4 +117,6 @@ public protocol ApiService: Sendable {
     func shareList(listId: UUID) async -> Result<String, ApiFailure>
     /// `DELETE /lists/{id}/share` (204): the current link stops working. Same failure mapping as `shareList`.
     func stopSharing(listId: UUID) async -> Result<Void, ApiFailure>
+    /// `POST /devices` (PANT-16): stores this install's push token for the signed-in user (204). `platform` is `ios`.
+    func registerDevice(platform: String, token: String) async -> Result<Void, ApiFailure>
 }

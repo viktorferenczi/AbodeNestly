@@ -6,6 +6,7 @@ import type {
   Invite,
   Member,
   Product,
+  RegisterDeviceRequest,
   Profile,
   Role,
   SignAttachmentRequest,
@@ -68,6 +69,8 @@ export interface ApiClient {
   stopSharing(listId: string): Promise<ApiResult<null>>;
   /** SHOP-13: GET /shared/{token}. Public: no Authorization header is sent. 404 → `not_found` (unknown, revoked, deleted or module off). */
   getSharedList(token: string): Promise<ApiResult<SharedListResponse>>;
+  /** PANT-16: POST /devices. Stores this install's push token for the signed-in user (204). */
+  registerDevice(body: RegisterDeviceRequest): Promise<ApiResult<null>>;
 }
 
 /** PUTs the bytes to the signed `upload_url` (plain fetch, no bearer: the URL carries the token). */
@@ -395,6 +398,10 @@ export function createHttpApiClient(baseUrl: string, supabase: SupabaseClient): 
         return json ? { ok: true, value: json as SharedListResponse } : { ok: false, error: { code: 'unknown' } };
       }
       return { ok: false, error: { code: response.status === 404 ? 'not_found' : 'unknown' } };
+    },
+    async registerDevice(body) {
+      const result = await call<null>('POST', '/devices', body, (s) => s === 204 || s === 200, () => ({ code: 'unknown' }));
+      return result.ok ? { ok: true, value: null } : result;
     },
     acceptInvite(code) {
       return call<{ household_id: string }>(

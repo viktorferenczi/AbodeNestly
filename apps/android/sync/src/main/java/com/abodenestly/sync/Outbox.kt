@@ -20,7 +20,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tables the server accepts in `POST /sync` today (SHOP-08-api). Everything else stays queued and is never sent. */
-val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient")
+val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house")
 
 /** The household-scoped tables SPEC §6.2 lets a client write. Names go into SQL, so [Outbox] checks against this set. */
 internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("asset", "maint_task", "contractor")
@@ -119,6 +119,29 @@ private fun storePatch(raw: SupportSQLiteDatabase, table: String, id: String, fi
     // Nothing left after dropping server-owned columns (SPEC §6.2): nothing to send.
     val sendable = sendableFields(table, fields)
     if (!localOnly && sendable.isNotEmpty()) queue(raw, table, "upsert", id, sendable, now)
+}
+
+/**
+ * PANT-16 AC3: sets `read_at` on every listed notice that is still unread and queues one `{ read_at }` upsert for each, all in one
+ * transaction (the web `markRead`). Returns how many were marked; the caller kicks sync when it is above 0. Twin: iOS `markNoticesRead`.
+ */
+suspend fun DatabaseRegistry.markNoticesRead(householdId: UUID, ids: List<String>, now: Instant = Instant.now()): Int {
+    requireWritable("notification")
+    if (ids.isEmpty()) return 0
+    return withOpenFor(householdId) { db ->
+        db.runInTransaction(Callable {
+            val raw = db.openHelper.writableDatabase
+            val fields = buildJsonObject { put("read_at", JsonPrimitive(syncStamp(now))) }
+            var marked = 0
+            for (id in ids) {
+                val unread = raw.query("SELECT read_at FROM notification WHERE id = ?", arrayOf(id)).use { it.moveToFirst() && it.isNull(0) }
+                if (!unread) continue
+                storePatch(raw, "notification", id, fields, now, localOnly = false)
+                marked += 1
+            }
+            marked
+        })
+    }
 }
 
 /** The `list_item` half of [writeItem]: a whole new row, or only the changed columns of an existing one. */

@@ -9,6 +9,8 @@
     <!-- SHOP-14: voice add. Asked when the sheet opens; typing the item works without it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- PANT-16: push notifications. Asked from the inbox ("Turn on notifications"); the app works without it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+ package visibility: without this SpeechRecognizer cannot see a recognition service and reports none. -->
     <queries>
@@ -56,6 +58,18 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- PANT-16: FCM. Without Firebase keys in the build (FirebaseSetup) the service is never started. -->
+        <service
+            android:name=".PushMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Pushes the system shows from their notification block use this channel (created in AbodeNestlyApp). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="notices" />
     </application>
 
 </manifest>

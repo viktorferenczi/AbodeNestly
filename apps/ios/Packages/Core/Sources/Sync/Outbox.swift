@@ -5,14 +5,14 @@ import GRDB
 /// Which tables the sync loop sends and which columns it never sends.
 public enum SyncTables {
     /// Tables the server accepts mutations for (api/_lib/sync/tables.ts). Rows queued for other tables wait, unsent and
-    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08, `recipe` and `recipe_ingredient` with PANT-12, `house` with MAINT-01.
-    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item", "recipe", "recipe_ingredient", "house"]
+    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08, `recipe` and `recipe_ingredient` with PANT-12, `notification` (only `read_at`) with PANT-16, `house` with MAINT-01.
+    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item", "recipe", "recipe_ingredient", "notification", "house"]
 
     /// Every table SPEC §6.2 names; the closed set a write may target (table names go into SQL text).
     static let known: Set<String> = [
         "household", "member", "invite", "activity", "attachment", "store", "shopping_list", "list_item",
         "store_item_order", "item_price", "location", "category", "pantry_item", "pantry_movement", "unit_conversion",
-        "recipe", "recipe_ingredient", "house", "contractor", "asset", "maint_task", "task_consumable", "maint_log",
+        "recipe", "recipe_ingredient", "notification", "house", "contractor", "asset", "maint_task", "task_consumable", "maint_log",
     ]
 
     /// Columns the server writes itself (SPEC §6.2); they never travel in an upsert's `data`. Mirrors api/_lib/sync/tables.ts.

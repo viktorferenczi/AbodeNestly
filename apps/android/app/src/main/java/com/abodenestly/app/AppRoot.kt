@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +31,7 @@ import com.abodenestly.core.api.ApiService
 import com.abodenestly.core.attachments.AttachmentLoader
 import com.abodenestly.core.attachments.NoAttachmentLoader
 import com.abodenestly.core.auth.AppTab
+import com.abodenestly.core.auth.TabBar
 import com.abodenestly.core.auth.Destination
 import com.abodenestly.core.auth.Landing
 import com.abodenestly.core.auth.LandingHousehold
@@ -40,7 +39,11 @@ import com.abodenestly.core.auth.LastHouseholdStore
 import com.abodenestly.core.auth.SessionState
 import com.abodenestly.core.auth.SessionStatus
 import com.abodenestly.core.auth.SessionViewModel
+import com.abodenestly.core.inbox.Inbox
+import com.abodenestly.core.inbox.InboxScreen
 import com.abodenestly.core.members.MembersCache
+import com.abodenestly.core.push.PushRegistrar
+import com.abodenestly.core.push.PushRouter
 import com.abodenestly.core.search.RecentSearchStore
 import com.abodenestly.core.notificationprefs.NotificationPrefsScreen
 import com.abodenestly.core.recentlydeleted.RecentlyDeletedScreen
@@ -48,7 +51,10 @@ import com.abodenestly.core.search.SearchScreen
 import com.abodenestly.core.search.searchModules
 import com.abodenestly.core.search.tab
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.abodenestly.contract.models.Household
@@ -64,6 +70,7 @@ import com.abodenestly.core.home.HomeEvent
 import com.abodenestly.core.home.HomeModules
 import com.abodenestly.core.home.HomeScreen
 import com.abodenestly.pantry.PantryPhotoSetup
+import com.abodenestly.maintenance.MaintenanceTab
 import com.abodenestly.pantry.PantryTab
 import com.abodenestly.scanner.BarcodeDrainEffect
 import com.abodenestly.scanner.PendingLookup
@@ -80,6 +87,8 @@ import com.abodenestly.core.sync.SyncSheetState
 import com.abodenestly.core.sync.SyncSheetViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,7 +129,12 @@ fun AppRoot(
     foreground: StateFlow<Boolean>,
     /** PANT-10: shows stored item photos; the default shows none (previews and tests). */
     attachments: AttachmentLoader = NoAttachmentLoader,
+    /** PANT-16: registers the push token from the inbox; `null` (previews and tests) leaves registration out. */
+    push: PushRegistrar? = null,
+    /** PANT-16 AC2: carries a tapped eat-soon notice to the Pantry tab; the default is a router nobody writes to. */
+    pushRouter: PushRouter? = null,
 ) {
+    val router = pushRouter ?: remember { PushRouter() }
     val state by session.state.collectAsState()
     val online by network.isOnline.collectAsState()
     val inForeground by foreground.collectAsState()
@@ -138,7 +152,7 @@ fun AppRoot(
             SessionStatus.SignedOut -> SignInScreen(signIn, isOnline = online)
             SessionStatus.SignedIn -> SignedInShell(
                 state, welcome, api, lastHousehold, membersCache, householdCache, webBaseUrl, profileDeps, database, householdsCache, sync, recentSearches, network.isOnline, realtime, inForeground,
-                attachments = attachments,
+                attachments = attachments, push = push, router = router,
                 onSwitch = switchTo, onSelectTab = session::selectTab, onSettingsShown = session::settingsShown,
                 meId = session.userId, email = session.email, isOnline = online, onRetry = session::retry, onSignOut = session::signOut,
                 onLeft = session::leftHousehold, onHouseholdChanged = session::updateHousehold,
@@ -167,6 +181,8 @@ private fun SignedInShell(
     realtime: RealtimeSubscribing,
     foreground: Boolean,
     attachments: AttachmentLoader,
+    push: PushRegistrar?,
+    router: PushRouter,
     onSwitch: suspend (UUID, Boolean) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onSettingsShown: () -> Unit,
@@ -187,6 +203,8 @@ private fun SignedInShell(
     val canSwitch = (state.destination is Destination.Household || state.destination == Destination.Home) && !state.loadFailed
     // Search (CORE-09) is a flag over the shell like Members/Settings; the magnifier sits on Home's TopBar (DESIGN B8).
     var showSearch by rememberSaveable(currentHouseholdId) { mutableStateOf(false) }
+    // The inbox (PANT-16, DESIGN B10) is a flag over the shell too; the bell sits beside the magnifier on Home's TopBar.
+    var showInbox by rememberSaveable(currentHouseholdId) { mutableStateOf(false) }
     var searchHouseholdId by remember { mutableStateOf<UUID?>(state.household?.id) }
     LaunchedEffect(state.household) { searchHouseholdId = state.household?.id ?: lastHousehold.read() }
     // Offline at launch the landing read can fail; the cached households list still knows the module flags.
@@ -200,6 +218,27 @@ private fun SignedInShell(
     }
     val searchModules = (state.household?.let(HomeModules::of) ?: cachedModules)?.searchModules()
     val canSearch = canSwitch && searchHouseholdId != null && searchModules != null && !showWelcome
+    val canInbox = canSwitch && searchHouseholdId != null && !showWelcome
+    // The bell's unread count follows the local notices, so it also counts offline.
+    val unread by remember(searchHouseholdId, database) {
+        searchHouseholdId?.let { id -> database.noticeRows(id).map(Inbox::unreadCount) } ?: flowOf(0)
+    }.collectAsState(initial = 0)
+    // PANT-16 AC2: a tapped eat-soon notice lands on the Pantry tab, which opens the item and then clears the request. With Pantry
+    // off nothing could show it, so the request is dropped; with the flags still unknown it waits.
+    val pendingItem by router.pantryItem.collectAsState()
+    val pantryFlag = (state.household?.let(HomeModules::of) ?: cachedModules)?.pantry
+    LaunchedEffect(pendingItem, pantryFlag) {
+        val item = pendingItem ?: return@LaunchedEffect
+        when (pantryFlag) {
+            true -> {
+                showInbox = false
+                showSearch = false
+                onSelectTab(AppTab.Pantry)
+            }
+            false -> router.consumePantryItem(item)
+            null -> Unit
+        }
+    }
     // SHOP-09: the household's Realtime subscription, for as long as the shell and the foreground last. Its flags come from the
     // landing read or the cached households list, like search's; a change kicks the same sync engine as every other trigger.
     val shellModules = state.household?.let(HomeModules::of) ?: cachedModules
@@ -230,10 +269,23 @@ private fun SignedInShell(
                 state.householdName ?: "AbodeNestly", state.profile?.displayName,
                 onTitleClick = if (canSwitch && meId != null) ({ showSwitcher = true }) else null,
                 status = syncUi.chip, onStatusClick = { showSync = true },
-                actions = if (canSearch && !showSearch && state.selectedTab == AppTab.Home) {
+                actions = if ((canSearch || canInbox) && !showSearch && !showInbox && state.selectedTab == AppTab.Home) {
                     {
-                        IconButton(onClick = { showSearch = true }, modifier = Modifier.testTag("topbar.search")) {
-                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                        if (canSearch) {
+                            IconButton(onClick = { showSearch = true }, modifier = Modifier.testTag("topbar.search")) {
+                                Icon(Icons.Filled.Search, contentDescription = "Search")
+                            }
+                        }
+                        if (canInbox) {
+                            IconButton(onClick = { showInbox = true }, modifier = Modifier.testTag("topbar.inbox")) {
+                                if (unread > 0) {
+                                    BadgedBox(badge = { Badge { Text(unread.toString()) } }) {
+                                        Icon(Icons.Filled.Notifications, contentDescription = Inbox.bellLabel(unread))
+                                    }
+                                } else {
+                                    Icon(Icons.Filled.Notifications, contentDescription = Inbox.bellLabel(0))
+                                }
+                            }
                         }
                     }
                 } else null,
@@ -262,6 +314,22 @@ private fun SignedInShell(
                         )
                     }
                 }
+                showInbox && canInbox -> {
+                    BackHandler { showInbox = false }
+                    Column(Modifier.fillMaxSize()) {
+                        TextButton(onClick = { showInbox = false }, modifier = Modifier.testTag("inbox.back")) { Text("Back") }
+                        InboxScreen(
+                            searchHouseholdId!!, pantryOn = pantryFlag == true, database = database, sync = sync,
+                            onOpen = { target ->
+                                showInbox = false
+                                when (target) {
+                                    is Inbox.Target.PantryItem -> router.openPantryItem(target.id)
+                                }
+                            },
+                            modifier = Modifier.weight(1f), push = push,
+                        )
+                    }
+                }
                 showWelcome -> {
                     BackHandler { showWelcome = false }
                     Column(Modifier.fillMaxSize()) {
@@ -273,6 +341,7 @@ private fun SignedInShell(
                     state.destination, state.household, state.profile, state.selectedTab, state.settingsRequested, onSelectTab, onSettingsShown,
                     api, lastHousehold, membersCache, householdCache, householdsCache, webBaseUrl, profileDeps, database, sync, onlineFlow, meId, email, isOnline, onSignOut, onLeft, onHouseholdChanged, onProfileChanged,
                     attachments = attachments,
+                    openItemId = pendingItem, onItemOpened = { pendingItem?.let(router::consumePantryItem) },
                 )
             }
         }
@@ -352,10 +421,11 @@ private fun Tabs(
     onHouseholdChanged: (Household) -> Unit,
     onProfileChanged: (Profile) -> Unit,
     attachments: AttachmentLoader,
+    openItemId: String? = null,
+    onItemOpened: () -> Unit = {},
 ) {
-    val tabs = Landing.visibleTabs(household)
-    // Settings can switch the selected module off; the tab shell proper is X7, this only keeps a hidden tab from staying selected.
-    val selected = if (selectedTab in tabs) selectedTab else AppTab.Home
+    // X7: a module switched off (here or on another device) drops its tab, and a selection on it falls back to Home.
+    val selected = Landing.resolve(selectedTab, household)
     // Store the fallback, so a household switch keeps the tab that is on screen rather than the hidden one.
     LaunchedEffect(selected, selectedTab) { if (selected != selectedTab) onSelectTab(selected) }
     // No NavHost yet, so Members is a flag over the Home tab. The household may be unknown offline at launch; fall back to the last one used.
@@ -463,7 +533,10 @@ private fun Tabs(
             ShoppingTab(members, database, sync, onlineFlow, meId, Modifier.weight(1f), scanner = rememberScannerSetup(api::product), share = remember(api, webBaseUrl) { ShareSetup.forApi(webBaseUrl, api) }, voice = rememberVoiceSetup(), pantryOn = (household?.let(HomeModules::of) ?: cachedModules)?.pantry == true, api = api)
         } else if (selected == AppTab.Pantry && members != null) {
             // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
-            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product), photos = remember(api, attachments, meId) { PantryPhotoSetup(api, attachments, meId) }, api = api)
+            PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product), photos = remember(api, attachments, meId) { PantryPhotoSetup(api, attachments, meId) }, api = api, openItemId = openItemId, onItemOpened = onItemOpened)
+        } else if (selected == AppTab.Maintenance && members != null) {
+            // MAINT-01: the module owns its screens and its tag (`tab.maintenance.content`). Module off: the tab is absent, so this never composes.
+            MaintenanceTab(members, database, sync, onlineFlow, Modifier.weight(1f))
         } else {
             Box(Modifier.weight(1f).fillMaxSize().testTag("tab.${selected.key}.content"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,17 +549,7 @@ private fun Tabs(
                 }
             }
         }
-        NavigationBar(containerColor = LocalTokens.current.surface) {
-            tabs.forEach { tab ->
-                NavigationBarItem(
-                    selected = tab == selected,
-                    onClick = { onSelectTab(tab) },
-                    icon = {},
-                    label = { Text(tab.key.replaceFirstChar { it.uppercase() }) },
-                    modifier = Modifier.testTag("tab.${tab.key}"),
-                )
-            }
-        }
+        TabBar(household, selected, onSelectTab)
     }
 }
 

@@ -56,27 +56,27 @@ class RealtimeTest {
     }
 
     @Test
-    fun `the subscription is for the household and carries exactly the ten published tables when every module is on`() = runBlocking<Unit> {
+    fun `the subscription is for the household and carries exactly the eleven published tables when every module is on`() = runBlocking<Unit> {
         val job = start { }
         awaitUntil { realtime.active == 1 }
 
         val call = realtime.calls.single()
         assertEquals(household.toString(), call.householdId)
         assertEquals(
-            setOf("location", "invite", "activity", "attachment", "notification_pref", "store", "shopping_list", "list_item", "store_item_order", "item_price"),
+            setOf("location", "invite", "activity", "attachment", "notification_pref", "notification", "store", "shopping_list", "list_item", "store_item_order", "item_price"),
             call.tables.toSet(),
         )
-        assertEquals(10, call.tables.size)
+        assertEquals(11, call.tables.size)
         job.cancelAndJoin()
     }
 
     @Test
-    fun `AC4 with shopping off only the five core tables are bound and no shopping table`() = runBlocking<Unit> {
+    fun `AC4 with shopping off only the six core tables are bound and no shopping table`() = runBlocking<Unit> {
         val job = start(RealtimeTables.tables(shopping = false, pantry = true, maintenance = true)) { }
         awaitUntil { realtime.active == 1 }
 
         val tables = realtime.calls.single().tables
-        assertEquals(listOf("location", "invite", "activity", "attachment", "notification_pref"), tables)
+        assertEquals(listOf("location", "invite", "activity", "attachment", "notification_pref", "notification"), tables)
         assertTrue(tables.none { it in RealtimeTables.shopping })
         job.cancelAndJoin()
     }

@@ -118,6 +118,22 @@ describe('PANT-02: pantry items (D1, D2)', () => {
     expect((await screen.findByRole('combobox', { name: 'Location' }) as HTMLSelectElement).value).toBe('z');
   });
 
+  it('PANT-16: ?item=<id> (a tapped eat-soon push) opens that item, then the parameter is dropped', async () => {
+    await seed(defaults(), [item('p1', 'Milk', 'f')]);
+    const { router } = await renderAt('/pantry?item=p1');
+    expect(await screen.findByRole('heading', { name: 'Edit item' })).toBeTruthy();
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Milk');
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
+  it('PANT-16: ?item= naming a missing or deleted item just shows the pantry', async () => {
+    await seed(defaults(), [item('p1', 'Milk', 'f', { deleted_at: '2026-12-01T00:00:00.000Z' })]);
+    const { router } = await renderAt('/pantry?item=p1');
+    await screen.findByTestId('pantry');
+    expect(screen.queryByRole('heading', { name: 'Edit item' })).toBeNull();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
   it('AC2 an expiry shows as the row caption; a past one shows the danger caption and the Expired state on the sheet', async () => {
     await seed();
     await renderAt('/pantry');

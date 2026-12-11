@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct AbodeNestlyApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var appDelegate
     @State private var environment = AppEnvironment.shared
 
     var body: some Scene {

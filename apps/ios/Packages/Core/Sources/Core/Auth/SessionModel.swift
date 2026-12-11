@@ -34,6 +34,8 @@ public final class SessionModel {
     public var settingsRequested = false
     /// The TopBar magnifier was tapped (CORE-09): the shell shows Search on the Home tab.
     public var searchRequested = false
+    /// The TopBar bell was tapped (PANT-16): the shell shows the notification inbox on the Home tab.
+    public var inboxRequested = false
     /// The module flags of the household in `destination`, for tab filtering.
     public private(set) var household: LandingHousehold?
     /// Online, memberships could not be read: a blocking error with retry.

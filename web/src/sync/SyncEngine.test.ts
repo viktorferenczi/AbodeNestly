@@ -104,6 +104,16 @@ describe('SHOP-08: sync loop', () => {
     expect(engine.getPhase()).toBe('idle');
   });
 
+  it('MAINT-01: a queued house edit is pushed and a pulled house is stored', async () => {
+    const { api, db, engine, write } = await setup();
+    await write.upsert('house', { id: 'x1', household_id: 'h1', name: 'Home', address: null, build_year: 1987, notes: null, deleted_at: null } as never);
+    api.syncPullResults = [{ ok: true, value: { cursor: 2, has_more: false, changes: { house: [{ id: 'x2', household_id: 'h1', name: 'Cabin', deleted_at: null }] } } }];
+    await engine.kick();
+    expect(api.syncPushCalls[0]!.mutations.map((m) => `${m.table}:${m.row_id}`)).toEqual(['house:x1']);
+    expect(await db.outbox.count()).toBe(0);
+    expect((await db.house.toArray()).map((r) => r.id).sort()).toEqual(['x1', 'x2']);
+  });
+
   it('pulls again while has_more', async () => {
     const { api, db, engine } = await setup();
     api.syncPullResults = [

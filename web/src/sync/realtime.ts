@@ -7,7 +7,7 @@ import type { Modules } from '../core/household/HouseholdProvider.tsx';
  * the pantry and maintenance tables). Every table here carries `household_id`.
  */
 export const REALTIME_TABLES: Record<'core' | 'shopping' | 'pantry' | 'maintenance', readonly string[]> = {
-  core: ['location', 'invite', 'activity', 'attachment', 'notification_pref'],
+  core: ['location', 'invite', 'activity', 'attachment', 'notification_pref', 'notification'],
   shopping: ['store', 'shopping_list', 'list_item', 'store_item_order', 'item_price'],
   pantry: [],
   maintenance: [],

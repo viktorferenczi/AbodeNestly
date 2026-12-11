@@ -1686,7 +1686,8 @@ create table contractor (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint contractor_name_not_blank check (btrim(name) <> '')
 );
 call setup_scoped('contractor');
 
@@ -1708,7 +1709,8 @@ create table asset (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   deleted_at      timestamptz,
-  sync_seq        bigint not null default nextval('sync_seq_global')
+  sync_seq        bigint not null default nextval('sync_seq_global'),
+  constraint asset_name_not_blank check (btrim(name) <> '')
 );
 call setup_scoped('asset');
 
@@ -1768,7 +1770,7 @@ create table maint_log (
 call setup_scoped('maint_log');
 create index maint_log_asset_idx on maint_log(asset_id, done_at);
 
--- Seasonal/checklist templates: global rows have household_id null
+-- Seasonal/checklist templates: global rows have household_id null (readable by every member, never writable)
 create table checklist_template (
   id            uuid primary key default gen_random_uuid(),
   household_id  uuid references household(id) on delete cascade,
@@ -1777,7 +1779,8 @@ create table checklist_template (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint checklist_template_name_not_blank check (btrim(name) <> '')
 );
 create table checklist_template_item (
   id            uuid primary key default gen_random_uuid(),
@@ -1788,14 +1791,28 @@ create table checklist_template_item (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz,
-  sync_seq      bigint not null default nextval('sync_seq_global')
+  sync_seq      bigint not null default nextval('sync_seq_global'),
+  constraint checklist_template_item_title_not_blank check (btrim(title) <> '')
 );
+create trigger checklist_template_sync before insert or update on checklist_template
+  for each row execute function set_sync_fields();
+create trigger checklist_template_item_sync before insert or update on checklist_template_item
+  for each row execute function set_sync_fields();
+create index checklist_template_sync_idx on checklist_template (household_id, sync_seq);
+create index checklist_template_item_sync_idx on checklist_template_item (household_id, sync_seq);
+create index checklist_template_item_template_idx on checklist_template_item (template_id);
 alter table checklist_template enable row level security;
 alter table checklist_template_item enable row level security;
 create policy tpl_select on checklist_template for select using (household_id is null or is_member(household_id));
-create policy tpl_write on checklist_template for all using (household_id is not null and is_member(household_id));
+create policy tpl_insert on checklist_template for insert with check (household_id is not null and is_member(household_id));
+create policy tpl_update on checklist_template for update using (household_id is not null and is_member(household_id))
+  with check (household_id is not null and is_member(household_id));
+create policy tpl_delete on checklist_template for delete using (household_id is not null and is_member(household_id));
 create policy tpli_select on checklist_template_item for select using (household_id is null or is_member(household_id));
-create policy tpli_write on checklist_template_item for all using (household_id is not null and is_member(household_id));
+create policy tpli_insert on checklist_template_item for insert with check (household_id is not null and is_member(household_id));
+create policy tpli_update on checklist_template_item for update using (household_id is not null and is_member(household_id))
+  with check (household_id is not null and is_member(household_id));
+create policy tpli_delete on checklist_template_item for delete using (household_id is not null and is_member(household_id));
 
 -- Rolling next_due is done in the API (needs an rrule library); keep the
 -- "done" write path explicit: insert maint_log, then API updates next_due.
