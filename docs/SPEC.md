@@ -316,7 +316,7 @@ Plain CRUD goes **through Supabase directly** from the clients (RLS enforces acc
 | POST | `/lists/{id}/share` | Create/rotate read-only share link | — | `{ url }` |
 | DELETE | `/lists/{id}/share` | Revoke share link | — | `204` |
 | GET | `/shared/{token}` **public** | Read-only list view data (§11: name and unchecked items only; 404 if shopping is off) | — | `{ list: { name }, items: { name, quantity }[] }` |
-| POST | `/templates/{id}/apply` | Create tasks from checklist template | `{ house_id? }` | `MaintTask[]` |
+| POST | `/templates/{id}/apply` | Create tasks from checklist template (a global template needs `house_id` or `household_id`) | `{ house_id?, household_id? }` | `MaintTask[]` |
 | GET | `/export/maintenance.pdf` | Export maintenance log | `household_id`, `from?`, `to?` | `application/pdf` |
 | GET | `/reports/maintenance-costs` | Cost report | `household_id`, `year?`, `asset_id?` | `CostReport` |
 | GET | `/pantry/usage` | Consumption stats | `household_id` | `UsageStat[]` |
