@@ -13,7 +13,7 @@ import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, StoreDetail, Stores } from '../shopping/index.ts';
 import { EatSoon, Inbox, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
-import { House } from '../maintenance/index.ts';
+import { AssetDetail, Assets, House } from '../maintenance/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -71,8 +71,10 @@ export function createAppRouter() {
               children: [
                 { path: '/maintenance', element: <Placeholder /> },
                 { path: '/maintenance/house', element: <House /> },
+                { path: '/maintenance/assets', element: <Assets /> },
+                { path: '/maintenance/assets/:id', element: <AssetDetail /> },
                 // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
-                ...['/maintenance/assets/:id', '/maintenance/tasks/:id', '/maintenance/contractors'].map((path) => ({
+                ...['/maintenance/tasks/:id', '/maintenance/contractors'].map((path) => ({
                   path,
                   element: <Placeholder />,
                 })),

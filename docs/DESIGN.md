@@ -446,6 +446,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: photo header · name, kind, brand, model, serial (copyable) · room · purchase date/price · warranty until with badge · attachments (manuals) · tasks for this asset · log entries with total cost this year · "QR label" → E10 · edit.
 - States: `populated` · `warranty-expiring` · `warranty-expired` · `no-tasks`.
 - Offline: full; attachment upload queued.
+- Web (MAINT-02-web): E8 is `/maintenance/assets` (rows grouped by room, rooms by name, "No room" last; the caption reads "Warranty until 1 Mar 2028", "Warranty ends 5 Jan 2027 · soon" in the warn tone from 30 days ahead, or "Warranty ended 1 Dec 2026" in the danger tone); "+" opens a sheet and a saved new asset opens its E9. E9 is `/maintenance/assets/:id`: the facts, a Copy button on the serial, "Photos and manuals" (the CORE-11 `AttachmentPicker`, so an upload made offline waits for the network) and the tasks that name the asset ("No tasks for this asset yet." when none). Edit opens E11 in a sheet; the House field shows only when the household has a house. The QR label, "Scan QR", cost totals and log entries belong to MAINT-14, MAINT-10 and MAINT-06.
 
 ### E10. QR label
 - Route: sheet · Purpose: MAINT-14.
