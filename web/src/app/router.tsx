@@ -68,19 +68,20 @@ export function createAppRouter() {
             },
             {
               element: <RequireModule module="maintenance" />,
-              children: [{ path: '/maintenance/house', element: <House /> }],
+              children: [
+                { path: '/maintenance', element: <Placeholder /> },
+                { path: '/maintenance/house', element: <House /> },
+                // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
+                ...['/maintenance/assets/:id', '/maintenance/tasks/:id', '/maintenance/contractors'].map((path) => ({
+                  path,
+                  element: <Placeholder />,
+                })),
+              ],
             },
-            { path: '/maintenance', element: <Placeholder /> },
             // DESIGN B10: the inbox holds every notice type, so it is not behind a module gate.
             { path: '/inbox', element: <Inbox /> },
             { path: '/search', element: <Search /> },
             { path: '/deleted', element: <RecentlyDeleted /> },
-            // Entity destinations of search rows (DESIGN B8); the module list stories replace these.
-            ...[
-              '/maintenance/assets/:id',
-              '/maintenance/tasks/:id',
-              '/maintenance/contractors',
-            ].map((path) => ({ path, element: <Placeholder /> })),
             { path: '/profile', element: <Profile /> },
             { path: '/profile/notifications', element: <NotificationPrefs /> },
           ],
