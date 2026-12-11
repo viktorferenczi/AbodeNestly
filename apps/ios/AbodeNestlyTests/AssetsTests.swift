@@ -55,6 +55,14 @@ func assetRow(
     return row
 }
 
+private extension Calendar {
+    func with(zone: String) -> Calendar {
+        var copy = self
+        copy.timeZone = TimeZone(identifier: zone)!
+        return copy
+    }
+}
+
 private func day(_ text: String) -> Date { Assets.day(text)! }
 
 @Suite("MAINT-02 asset logic")
@@ -83,9 +91,26 @@ struct AssetLogicTests {
         #expect(all["warranty_until"] == .string("2029-03-12"))
         #expect(all["purchase_price"] == .double(1299.9))
         let bare = Assets.fields(AssetForm(name: "Boiler"))
-        for key in ["kind", "brand", "model", "serial", "room", "purchase_date", "purchase_price", "warranty_until", "notes"] {
+        for key in ["kind", "brand", "model", "serial", "room", "purchase_date", "purchase_price", "warranty_until", "notes", "house_id"] {
             #expect(bare[key] == .null, "\(key)")
         }
+    }
+
+    @Test("MAINT-02: the house is written as its lowercase id, or null for none")
+    func house() {
+        let id = UUID()
+        #expect(Assets.fields(AssetForm(name: "Boiler", houseId: id))["house_id"] == .string(id.uuidString.lowercased()))
+        #expect(Assets.fields(AssetForm(name: "Boiler"))["house_id"] == .null)
+    }
+
+    @Test("MAINT-02: a date toggled on defaults to the device's own calendar day")
+    func localToday() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        // 2027-01-15 20:00 UTC is already 2027-01-16 in Tokyo.
+        let late = Date(timeIntervalSince1970: 1_800_000_000 + 12 * 3600)
+        #expect(Assets.dayText(Assets.localToday(now: late, calendar: tokyo)) == "2027-01-16")
+        #expect(Assets.dayText(Assets.localToday(now: late, calendar: Calendar(identifier: .gregorian).with(zone: "UTC"))) == "2027-01-15")
     }
 
     @Test("MAINT-02: days round-trip in UTC and a day that does not exist is refused")
@@ -181,6 +206,18 @@ struct AssetModelTests {
         #expect(queued.first?.data.contains(#""serial":"NEW-123""#) == true)
         // The upload queue is the attachment control's (CORE-11); an asset edit never writes to it.
         #expect(try await h.db.outboxForTesting().allSatisfy { $0.table == "asset" })
+    }
+
+    @Test("MAINT-02: the house of an asset is saved and read back")
+    func houseRoundTrip() async throws {
+        let houseId = UUID()
+        let id = UUID()
+        let h = try await AssetHarness(makeId: { id })
+        var form = AssetForm(name: "Boiler")
+        form.houseId = houseId
+        #expect(await h.model.save(id: nil, form: form))
+        await h.settle { h.model.assets.count == 1 }
+        #expect(h.model.assets.first?.houseId == houseId)
     }
 
     @Test("MAINT-02: a form with a problem writes nothing")

@@ -45,7 +45,7 @@ public struct AssetDetailView: View {
         .sheet(isPresented: $editing) {
             if let row = model.asset(assetId) {
                 NavigationStack {
-                    AssetFormView(draft: AssetFormView.Draft(form: AssetForm(row))) { form in
+                    AssetFormView(draft: AssetFormView.Draft(form: AssetForm(row)), houses: model.houses) { form in
                         let saved = await model.save(id: row.id, form: form)
                         if saved { editing = false }
                         return saved

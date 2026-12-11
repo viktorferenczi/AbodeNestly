@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import SwiftUI
 import Sync
@@ -18,11 +19,13 @@ public struct AssetFormView: View {
         public init(form: AssetForm = AssetForm()) { self.form = form }
     }
 
+    private let houses: [HouseRow]
     private let onSave: (AssetForm) async -> Bool
     @State private var draft: Draft
 
-    public init(draft: Draft = Draft(), onSave: @escaping (AssetForm) async -> Bool) {
+    public init(draft: Draft = Draft(), houses: [HouseRow] = [], onSave: @escaping (AssetForm) async -> Bool) {
         _draft = State(initialValue: draft)
+        self.houses = houses
         self.onSave = onSave
     }
 
@@ -45,6 +48,13 @@ public struct AssetFormView: View {
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("asset.form.serial")
                 TextField("Room", text: $draft.form.room).accessibilityIdentifier("asset.form.room")
+                if !houses.isEmpty {
+                    Picker("House", selection: $draft.form.houseId) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(houses) { house in Text(house.name).tag(Optional(house.id)) }
+                    }
+                    .accessibilityIdentifier("asset.form.house")
+                }
             }
             Section {
                 OptionalDayField(title: "Purchase date", day: $draft.form.purchaseDate, id: "asset.form.purchase")
@@ -100,7 +110,7 @@ struct OptionalDayField: View {
     var body: some View {
         Toggle(title, isOn: Binding(
             get: { day != nil },
-            set: { day = $0 ? (day ?? Assets.day(Assets.dayText(Date())) ?? Date()) : nil }
+            set: { day = $0 ? (day ?? Assets.localToday()) : nil }
         ))
         .accessibilityIdentifier("\(id).toggle")
         if let value = day {

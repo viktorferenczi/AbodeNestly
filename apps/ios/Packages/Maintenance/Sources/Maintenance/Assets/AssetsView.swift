@@ -41,7 +41,7 @@ public struct AssetsView: View {
         }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                AssetFormView { form in
+                AssetFormView(houses: model.houses) { form in
                     let saved = await model.save(id: nil, form: form)
                     if saved { creating = false }
                     return saved
@@ -56,6 +56,7 @@ public struct AssetsView: View {
             }
         }
         .task { await model.start() }
+        .task { await model.startHouses() }
         .accessibilityIdentifier("assets.screen")
     }
 

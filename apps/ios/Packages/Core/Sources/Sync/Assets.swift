@@ -4,6 +4,7 @@ import GRDB
 /// A live `asset` row (MAINT-02). Dates are `YYYY-MM-DD` text as stored; money is a `Decimal`.
 public struct AssetRow: Sendable, Equatable, Identifiable {
     public var id: UUID
+    public var houseId: UUID?
     public var name: String
     public var kind: String?
     public var brand: String?
@@ -19,9 +20,10 @@ public struct AssetRow: Sendable, Equatable, Identifiable {
     public init(
         id: UUID, name: String, kind: String? = nil, brand: String? = nil, model: String? = nil, serial: String? = nil,
         room: String? = nil, purchaseDate: String? = nil, purchasePrice: Decimal? = nil, warrantyUntil: String? = nil,
-        qrCode: String? = nil, notes: String? = nil
+        qrCode: String? = nil, notes: String? = nil, houseId: UUID? = nil
     ) {
         self.id = id
+        self.houseId = houseId
         self.name = name
         self.kind = kind
         self.brand = brand
@@ -46,7 +48,7 @@ extension HouseholdDatabase {
             try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, name, kind, brand, model, serial, room, purchase_date, purchase_price, warranty_until, qr_code, notes
+                SELECT id, house_id, name, kind, brand, model, serial, room, purchase_date, purchase_price, warranty_until, qr_code, notes
                 FROM asset WHERE household_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id
                 """,
                 arguments: [key]
@@ -58,7 +60,8 @@ extension HouseholdDatabase {
                     id: id, name: name, kind: row["kind"] as String?, brand: row["brand"] as String?, model: row["model"] as String?,
                     serial: row["serial"] as String?, room: row["room"] as String?, purchaseDate: row["purchase_date"] as String?,
                     purchasePrice: price, warrantyUntil: row["warranty_until"] as String?, qrCode: row["qr_code"] as String?,
-                    notes: row["notes"] as String?
+                    notes: row["notes"] as String?,
+                    houseId: (row["house_id"] as String?).flatMap { UUID(uuidString: $0) }
                 )
             }
         }

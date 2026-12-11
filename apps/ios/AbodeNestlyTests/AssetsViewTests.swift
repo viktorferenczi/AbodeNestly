@@ -98,6 +98,14 @@ struct AssetsViewTests {
         ))
     }
 
+    @Test("MAINT-02: E11 offers the house picker only when the household has a house")
+    func housePicker() async throws {
+        let none = AssetFormView(draft: AssetFormView.Draft()) { _ in true }
+        #expect(!has(none, "asset.form.house"))
+        let with = AssetFormView(draft: AssetFormView.Draft(), houses: [HouseRow(id: UUID(), name: "Main house")]) { _ in true }
+        #expect(has(with, "asset.form.house"))
+    }
+
     @Test("MAINT-02: a bad price shows an inline message and keeps Save off")
     func badPrice() async throws {
         let form = AssetFormView(draft: AssetFormView.Draft(form: AssetForm(name: "Boiler", price: "lots"))) { _ in true }

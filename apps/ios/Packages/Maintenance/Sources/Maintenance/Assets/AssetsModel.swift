@@ -14,6 +14,8 @@ public final class AssetsModel {
     /// Set when a write could not be stored locally.
     public private(set) var writeFailed = false
     public private(set) var currency = "EUR"
+    /// The household's houses, for the E11 picker.
+    public private(set) var houses: [HouseRow] = []
 
     @ObservationIgnored public let householdId: UUID
     @ObservationIgnored private let database: HouseholdDatabase
@@ -48,6 +50,11 @@ public final class AssetsModel {
         }
         // A stream that ended at once (database not open): nothing cached to show.
         loaded = true
+    }
+
+    /// Follows the household's houses for the picker.
+    public func startHouses() async {
+        for await rows in await database.observeHouses(householdId: householdId) { houses = rows }
     }
 
     /// Saves a new asset (`id` nil) or the fields of an existing one. `true` once it is stored locally and queued; a

@@ -14,10 +14,13 @@ public struct AssetForm: Equatable, Sendable {
     public var price = ""
     public var warrantyUntil: Date?
     public var notes = ""
+    /// The house the asset belongs to; nil for none (DESIGN E11).
+    public var houseId: UUID?
 
     public init(
         name: String = "", kind: String = "", brand: String = "", model: String = "", serial: String = "", room: String = "",
-        purchaseDate: Date? = nil, price: String = "", warrantyUntil: Date? = nil, notes: String = ""
+        purchaseDate: Date? = nil, price: String = "", warrantyUntil: Date? = nil, notes: String = "",
+        houseId: UUID? = nil
     ) {
         self.name = name
         self.kind = kind
@@ -29,13 +32,14 @@ public struct AssetForm: Equatable, Sendable {
         self.price = price
         self.warrantyUntil = warrantyUntil
         self.notes = notes
+        self.houseId = houseId
     }
 
     public init(_ row: AssetRow) {
         self.init(
             name: row.name, kind: row.kind ?? "", brand: row.brand ?? "", model: row.model ?? "", serial: row.serial ?? "",
             room: row.room ?? "", purchaseDate: row.purchaseDate.flatMap(Assets.day), price: row.purchasePrice.map(Assets.priceText) ?? "",
-            warrantyUntil: row.warrantyUntil.flatMap(Assets.day), notes: row.notes ?? ""
+            warrantyUntil: row.warrantyUntil.flatMap(Assets.day), notes: row.notes ?? "", houseId: row.houseId
         )
     }
 }
@@ -97,6 +101,13 @@ public enum Assets {
         return String(format: "%04ld-%02ld-%02ld", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// Today's calendar day on the device, as the UTC midnight of that day, so a date toggled on defaults to the person's
+    /// own date and not the UTC one near midnight.
+    public static func localToday(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        return DateComponents(calendar: utc, year: parts.year, month: parts.month, day: parts.day).date ?? now
+    }
+
     /// The UTC midnight of a `YYYY-MM-DD` text, or nil for anything else.
     public static func day(_ text: String) -> Date? {
         let pieces = text.split(separator: "-", omittingEmptySubsequences: false)
@@ -153,6 +164,7 @@ public enum Assets {
             "purchase_price": price,
             "warranty_until": form.warrantyUntil.map { .string(dayText($0)) } ?? .null,
             "notes": trimmedOrNull(form.notes),
+            "house_id": form.houseId.map { .string($0.uuidString.lowercased()) } ?? .null,
         ]
     }
 
