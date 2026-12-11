@@ -486,6 +486,13 @@ open class DatabaseRegistry(
         else db.shoppingLists().observeStoreRows(id.toString()).catch { }
     }
 
+    /** The household's live assets (MAINT-02), by name, re-emitted when one changes. Follows the open database like [observeHouses]. */
+    fun observeAssets(id: UUID): Flow<List<AssetRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else db.search().observeAssets(id.toString()).map { rows -> rows.map(::toAssetRecord) }.catch { }
+    }
+
     /** The household's live houses (MAINT-01), oldest first, re-emitted when one changes. Follows the open database like [observeStores]. */
     fun observeHouses(id: UUID): Flow<List<HouseRecord>> = current.flatMapLatest { open ->
         val db = database
@@ -719,7 +726,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 
@@ -744,6 +751,10 @@ open class DatabaseRegistry(
             val price = e.price.toBigDecimalOrNull() ?: return null
             return ItemPriceRecord(e.id, e.storeId, e.nameKey, price, e.seenAt, e.createdAt, e.deletedAt)
         }
+
+        fun toAssetRecord(e: AssetEntity) = AssetRecord(
+            e.id, e.name, e.kind, e.brand, e.model, e.serial, e.room, e.purchaseDate, e.purchasePrice, e.warrantyUntil, e.qrCode, e.notes,
+        )
 
         fun toHouseRecord(e: HouseEntity) = HouseRecord(e.id, e.name, e.address, e.buildYear, e.notes)
 

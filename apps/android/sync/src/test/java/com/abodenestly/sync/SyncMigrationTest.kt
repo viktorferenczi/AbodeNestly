@@ -402,4 +402,56 @@ class SyncMigrationTest {
         })
         assertEquals(listOf("house"), registry.outboxForTesting().map { it.tableName })
     }
+
+    @Test
+    fun `MAINT-02 14 to 15 widens asset, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-14 file, built from the committed schema export.
+        val v14 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/14.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v14["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO asset (id, household_id, name) VALUES ('a1', '$household', 'Boiler')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 14")
+        }
+
+        registry.open(household) // Room runs MIGRATION_14_15 and validates the widened table against the v15 entities.
+        assertEquals(listOf(AssetRecord("a1", "Boiler")), registry.observeAssets(household).first())
+        assertEquals(0L, registry.readCursor())
+        // A pulled asset is stored with its fields; the price lands as its canonical digit text, whether it arrives as a number or a string.
+        registry.applyPull(household, SyncPullPage(cursor = 3, changes = mapOf(
+            "asset" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("a1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("name", JsonPrimitive("Boiler"))
+                put("kind", JsonPrimitive("boiler"))
+                put("serial", JsonPrimitive("SN-1"))
+                put("purchase_date", JsonPrimitive("2025-03-01"))
+                put("purchase_price", JsonPrimitive("1200.50"))
+                put("warranty_until", JsonPrimitive("2027-03-01"))
+                put("qr_code", JsonPrimitive("abc123"))
+                put("sync_seq", JsonPrimitive(3))
+            }),
+        )))
+        val asset = registry.observeAssets(household).first().single()
+        assertEquals("boiler", asset.kind)
+        assertEquals("SN-1", asset.serial)
+        assertEquals("2025-03-01", asset.purchaseDate)
+        assertEquals("1200.5", asset.purchasePrice)
+        assertEquals("2027-03-01", asset.warrantyUntil)
+        assertEquals("abc123", asset.qrCode)
+        assertEquals(3L, registry.readCursor())
+        // A local edit queues on the asset table.
+        registry.upsert(household, "asset", kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("a1"))
+            put("serial", JsonPrimitive("SN-2"))
+        })
+        assertEquals(listOf("asset"), registry.outboxForTesting().map { it.tableName })
+    }
 }
