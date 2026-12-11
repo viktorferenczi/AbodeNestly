@@ -2,7 +2,7 @@
 -- a1 owns Home, a2 is a member, a3 left. Cabin has the maintenance module off.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(16);
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'a1@example.com', 'authenticated', 'authenticated'),
