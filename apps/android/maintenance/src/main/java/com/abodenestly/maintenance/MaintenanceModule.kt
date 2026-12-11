@@ -1,4 +1,4 @@
 package com.abodenestly.maintenance
 
-/** Namespace for the maintenance module. Screens arrive with the feature stories. */
+/** Namespace for the Maintenance module. Screens: House (MAINT-01). */
 object MaintenanceModule

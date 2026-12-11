@@ -70,6 +70,7 @@ import com.abodenestly.core.home.HomeEvent
 import com.abodenestly.core.home.HomeModules
 import com.abodenestly.core.home.HomeScreen
 import com.abodenestly.pantry.PantryPhotoSetup
+import com.abodenestly.maintenance.MaintenanceTab
 import com.abodenestly.pantry.PantryTab
 import com.abodenestly.scanner.BarcodeDrainEffect
 import com.abodenestly.scanner.PendingLookup
@@ -533,6 +534,9 @@ private fun Tabs(
         } else if (selected == AppTab.Pantry && members != null) {
             // PANT-01: the module owns its screens and its tag (`tab.pantry.content`). Module off: the tab is absent, so this never composes.
             PantryTab(members, database, sync, onlineFlow, shoppingOn = (household?.let(HomeModules::of) ?: cachedModules)?.shopping == true, modifier = Modifier.weight(1f), meId = meId, membersCache = membersCache, scanner = rememberScannerSetup(api::product), photos = remember(api, attachments, meId) { PantryPhotoSetup(api, attachments, meId) }, api = api, openItemId = openItemId, onItemOpened = onItemOpened)
+        } else if (selected == AppTab.Maintenance && members != null) {
+            // MAINT-01: the module owns its screens and its tag (`tab.maintenance.content`). Module off: the tab is absent, so this never composes.
+            MaintenanceTab(members, database, sync, onlineFlow, Modifier.weight(1f))
         } else {
             Box(Modifier.weight(1f).fillMaxSize().testTag("tab.${selected.key}.content"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
