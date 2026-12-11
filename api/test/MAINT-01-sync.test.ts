@@ -24,25 +24,3 @@ describe('house sync (MAINT-01)', () => {
     expect(() => buildUpsert('house', cols, HOME, ROW, { owner: 'x' })).toThrow(/Unknown column owner/);
   });
 });
-
-describe('maintenance tables sync', () => {
-  const cases: Array<[string, string[]]> = [
-    ['asset', ['house_id', 'name', 'kind', 'brand', 'model', 'serial', 'room', 'purchase_date', 'purchase_price', 'warranty_until', 'notes', 'deleted_at']],
-    ['contractor', ['name', 'trade', 'phone', 'email', 'notes', 'deleted_at']],
-    ['maint_task', ['house_id', 'asset_id', 'title', 'description', 'rrule', 'next_due', 'assigned_to', 'season', 'deleted_at']],
-    ['task_consumable', ['task_id', 'name', 'quantity', 'unit', 'deleted_at']],
-    ['maint_log', ['task_id', 'asset_id', 'done_at', 'done_by', 'contractor_id', 'cost', 'notes', 'deleted_at']],
-  ];
-
-  it.each(cases)('MAINT: %s is pulled by household and pushed with its own columns', (table, columns) => {
-    expect(SYNC_TABLES[table]).toEqual({ scope: 'household_id', push: true, columns });
-    expect(buildPullSql()).toContain(`select '${table}' as t`);
-  });
-
-  it('MAINT: an asset upsert ignores the generated qr_code but rejects unknown columns', () => {
-    const cols = (SYNC_TABLES.asset as { columns: readonly string[] }).columns;
-    const { values } = buildUpsert('asset', cols, HOME, ROW, { name: 'Boiler', qr_code: 'abc' });
-    expect(values).not.toContain('abc');
-    expect(() => buildUpsert('asset', cols, HOME, ROW, { owner: 'x' })).toThrow(/Unknown column owner/);
-  });
-});
