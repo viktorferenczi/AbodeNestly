@@ -215,6 +215,30 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ConsumablesToListResponse"
+  "/tasks/{id}/done":
+    post:
+      summary: "Mark a maintenance task done: writes the log and rolls next_due of a recurring task"
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/MaintLogInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DoneTaskResponse"
   /pantry/can-make:
     get:
       summary: "Recipes whose ingredients are all in stock"
@@ -915,6 +939,181 @@ components:
           - updated_at
           - deleted_at
           - sync_seq
+    MaintLogInput:
+      type: object
+      properties:
+        done_at:
+          type: string
+          format: date
+        done_by:
+          type:
+            - string
+            - "null"
+          format: uuid
+        contractor_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        cost:
+          type:
+            - number
+            - "null"
+        notes:
+          type:
+            - string
+            - "null"
+      required:
+        - done_at
+    DoneTaskResponse:
+      type: object
+      properties:
+        log:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            household_id:
+              type: string
+              format: uuid
+            task_id:
+              type:
+                - string
+                - "null"
+              format: uuid
+            asset_id:
+              type:
+                - string
+                - "null"
+              format: uuid
+            done_at:
+              type: string
+              format: date
+            done_by:
+              type:
+                - string
+                - "null"
+              format: uuid
+            contractor_id:
+              type:
+                - string
+                - "null"
+              format: uuid
+            cost:
+              type:
+                - number
+                - "null"
+            notes:
+              type:
+                - string
+                - "null"
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+            deleted_at:
+              type:
+                - string
+                - "null"
+              format: date-time
+            sync_seq:
+              type: integer
+          required:
+            - id
+            - household_id
+            - task_id
+            - asset_id
+            - done_at
+            - done_by
+            - contractor_id
+            - cost
+            - notes
+            - created_at
+            - updated_at
+            - deleted_at
+            - sync_seq
+        task:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            household_id:
+              type: string
+              format: uuid
+            house_id:
+              type:
+                - string
+                - "null"
+              format: uuid
+            asset_id:
+              type:
+                - string
+                - "null"
+              format: uuid
+            title:
+              type: string
+            description:
+              type:
+                - string
+                - "null"
+            rrule:
+              type:
+                - string
+                - "null"
+            next_due:
+              type:
+                - string
+                - "null"
+              format: date
+            assigned_to:
+              type:
+                - string
+                - "null"
+              format: uuid
+            season:
+              type:
+                - string
+                - "null"
+              enum:
+                - spring
+                - summer
+                - autumn
+                - winter
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+            deleted_at:
+              type:
+                - string
+                - "null"
+              format: date-time
+            sync_seq:
+              type: integer
+          required:
+            - id
+            - household_id
+            - house_id
+            - asset_id
+            - title
+            - description
+            - rrule
+            - next_due
+            - assigned_to
+            - season
+            - created_at
+            - updated_at
+            - deleted_at
+            - sync_seq
+      required:
+        - log
+        - task
     CanMakeResponse:
       type: array
       items:

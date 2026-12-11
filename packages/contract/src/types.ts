@@ -32,6 +32,44 @@ export interface House extends Synced {
   notes: string | null;
 }
 
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export interface MaintTask extends Synced {
+  house_id: UUID | null;
+  asset_id: UUID | null;
+  title: string;
+  description: string | null;
+  rrule: string | null; // RFC 5545 RRULE value, e.g. "FREQ=MONTHLY;INTERVAL=3"; null = one-off
+  next_due: ISODate | null;
+  assigned_to: UUID | null;
+  season: Season | null;
+}
+
+export interface MaintLog extends Synced {
+  task_id: UUID | null;
+  asset_id: UUID | null;
+  done_at: ISODate;
+  done_by: UUID | null;
+  contractor_id: UUID | null;
+  cost: number | null;
+  notes: string | null;
+}
+
+/**
+ * `POST /tasks/{id}/done` body (MAINT-05). `done_by` defaults to the caller when absent (null records nobody).
+ * `done_at` must be a real calendar date.
+ */
+export interface MaintLogInput {
+  done_at: ISODate;
+  done_by?: UUID | null;
+  contractor_id?: UUID | null;
+  cost?: number | null;
+  notes?: string | null;
+}
+
+/** `POST /tasks/{id}/done` response: the log row and the task with `next_due` rolled (unchanged for a one-off). */
+export type DoneTaskResponse = { log: MaintLog; task: MaintTask };
+
 export interface Store extends Synced {
   name: string;
 }
