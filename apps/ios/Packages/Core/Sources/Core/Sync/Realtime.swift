@@ -6,7 +6,7 @@ import Sync
 /// that publishes it (`docs/schema.sql` shows the end state). Every table here carries `household_id`.
 /// Web twin: `REALTIME_TABLES` in `web/src/sync/realtime.ts`.
 public enum RealtimeTables {
-    public static let core = ["location", "invite", "activity", "attachment", "notification_pref"]
+    public static let core = ["location", "invite", "activity", "attachment", "notification_pref", "notification"]
     public static let shopping = ["store", "shopping_list", "list_item", "store_item_order", "item_price"]
     /// Empty until a migration publishes a pantry table; it joins in that change.
     public static let pantry: [String] = []

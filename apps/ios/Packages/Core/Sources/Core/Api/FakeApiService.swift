@@ -23,6 +23,7 @@ public final class FakeApiService: ApiService, SyncTransport {
         case product(barcode: String)
         case shareList(listId: UUID)
         case stopSharing(listId: UUID)
+        case registerDevice(platform: String, token: String)
         case syncPush(SyncPushBody)
         case syncPull(householdId: String, since: Int, limit: Int)
         case refreshSession
@@ -51,6 +52,7 @@ public final class FakeApiService: ApiService, SyncTransport {
         var productQueue: [ProductLookupResult] = []
         var shareResult: Result<String, ApiFailure> = .failure(.unknown)
         var stopResult: Result<Void, ApiFailure> = .success(())
+        var registerDeviceResult: Result<Void, ApiFailure> = .success(())
         var signQueue: [Result<SignedUpload, ApiFailure>] = []
         /// Results for the next `/sync` calls, in order; with none queued a push applies everything and a pull is empty.
         var pushResults: [Result<SyncPushResult, SyncFailure>] = []
@@ -238,6 +240,14 @@ public final class FakeApiService: ApiService, SyncTransport {
         state.withLock { $0.calls.append(.stopSharing(listId: listId)) }
         await suspendIfHeld()
         return state.withLock { $0.stopResult }
+    }
+
+    public func setRegisterDeviceResult(_ result: Result<Void, ApiFailure>) { state.withLock { $0.registerDeviceResult = result } }
+
+    public func registerDevice(platform: String, token: String) async -> Result<Void, ApiFailure> {
+        state.withLock { $0.calls.append(.registerDevice(platform: platform, token: token)) }
+        await suspendIfHeld()
+        return state.withLock { $0.registerDeviceResult }
     }
 
     // MARK: /sync

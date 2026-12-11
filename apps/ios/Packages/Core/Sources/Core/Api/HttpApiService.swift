@@ -359,6 +359,19 @@ public final class HttpApiService: ApiService {
         }
     }
 
+    public func registerDevice(platform: String, token: String) async -> Result<Void, ApiFailure> {
+        struct Body: Encodable {
+            let platform: String
+            let token: String
+        }
+        do {
+            let (_, status) = try await post("devices", body: JSONEncoder().encode(Body(platform: platform, token: token)))
+            return (200..<300).contains(status) ? .success(()) : .failure(status == 400 ? .validation : .unknown)
+        } catch {
+            return .failure(Self.failure(for: error))
+        }
+    }
+
     /// The API's own error code wins; with no parseable body the status decides.
     static func shareFailure(status: Int, code: String?) -> ApiFailure {
         switch code {

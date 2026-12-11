@@ -92,6 +92,8 @@ public final class PantryItemsModel {
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     /// A write is running: a second tap on Save does nothing.
     @ObservationIgnored private var busy = false
+    /// An item a push asked for before the first read finished (`requestOpen`).
+    @ObservationIgnored private var wantedOpen: UUID?
 
     public init(
         householdId: UUID, database: HouseholdDatabase, locations: PantrySettingsModel,
@@ -173,6 +175,10 @@ public final class PantryItemsModel {
         for await rows in await database.observePantryItems(householdId: householdId) {
             stored = rows
             loaded = true
+            if let wanted = wantedOpen {
+                wantedOpen = nil
+                if let row = rows.first(where: { $0.id == wanted }) { open(row) }
+            }
             if case .edit(let snapshot)? = sheet, !rows.contains(where: { $0.id == snapshot.id }) { sheet = nil }
         }
         // A stream that ended at once (database not open): nothing cached to show.
@@ -190,6 +196,16 @@ public final class PantryItemsModel {
     public func open(_ item: PantryItemRow) {
         openHistory = nil
         sheet = .edit(item)
+    }
+
+    /// PANT-16 AC2: a tapped eat-soon push or inbox row names an item by id. Opens its D2 sheet now, or as soon as the local
+    /// items have loaded (a cold start); an id that is not a live item opens nothing.
+    public func requestOpen(_ id: UUID) {
+        if let row = stored.first(where: { $0.id == id }) {
+            open(row)
+        } else if !loaded {
+            wantedOpen = id
+        }
     }
 
     public func closeSheet() {
