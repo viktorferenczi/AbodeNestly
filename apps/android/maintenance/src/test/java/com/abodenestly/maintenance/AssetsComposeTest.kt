@@ -3,6 +3,7 @@ package com.abodenestly.maintenance
 import android.content.Context
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -106,12 +107,8 @@ class AssetsComposeTest {
         await("assets.list")
         await("assets.row.warranty.Expiring", unmerged = true)
         await("assets.row.warranty.Active", unmerged = true)
-        assertEquals("Warranty ends 2026-12-20", warrantyText("assets.row.warranty.Expiring"))
+        rule.onNodeWithTag("assets.row.warranty.Expiring", useUnmergedTree = true).assertTextEquals("Warranty ends 2026-12-20")
     }
-
-    private fun warrantyText(tag: String): String =
-        rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config
-            .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
 
     @Test
     fun `MAINT-02 a bad price shows an inline message and keeps Save off`() {
