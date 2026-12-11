@@ -138,16 +138,16 @@ describe('SHOP-08: sync loop', () => {
 
   it('does not overwrite a row that still has a queued change, but still advances the cursor', async () => {
     const { api, db, engine } = await setup();
-    // maint_task is held back (the server does not accept it yet), so its mutation stays queued through a full push and pull.
-    await db.maint_task.put({ id: 'p1', household_id: 'h1', title: 'mine', deleted_at: null });
-    await db.outbox.add({ table: 'maint_task', op: 'upsert', payload: { id: 'm', table: 'maint_task', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
+    // contractor is held back (the server does not accept it yet), so its mutation stays queued through a full push and pull.
+    await db.contractor.put({ id: 'p1', household_id: 'h1', name: 'mine', deleted_at: null });
+    await db.outbox.add({ table: 'contractor', op: 'upsert', payload: { id: 'm', table: 'contractor', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
     api.syncPullResults = [
-      { ok: true, value: { cursor: 3, has_more: false, changes: { maint_task: [{ id: 'p1', household_id: 'h1', title: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', title: 'new', deleted_at: null }] } } },
+      { ok: true, value: { cursor: 3, has_more: false, changes: { contractor: [{ id: 'p1', household_id: 'h1', name: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', name: 'new', deleted_at: null }] } } },
     ];
     await engine.kick();
     expect(api.syncPullCalls).toHaveLength(1);
-    expect((await db.maint_task.get('p1'))?.title).toBe('mine');
-    expect((await db.maint_task.get('p2'))?.title).toBe('new');
+    expect((await db.contractor.get('p1'))?.name).toBe('mine');
+    expect((await db.contractor.get('p2'))?.name).toBe('new');
     expect(await readCursor(db)).toBe(3);
   });
 

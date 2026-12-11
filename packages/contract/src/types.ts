@@ -47,6 +47,19 @@ export interface Asset extends Synced {
   notes: string | null;
 }
 
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export interface MaintTask extends Synced {
+  house_id: UUID | null;
+  asset_id: UUID | null;
+  title: string;
+  description: string | null;
+  rrule: string | null; // RFC 5545 RRULE value, e.g. "FREQ=MONTHLY;INTERVAL=3"; null is a one-off
+  next_due: ISODate | null;
+  assigned_to: UUID | null;
+  season: Season | null;
+}
+
 export interface Store extends Synced {
   name: string;
 }
