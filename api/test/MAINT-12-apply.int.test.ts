@@ -124,11 +124,12 @@ describe('POST /templates/{id}/apply (MAINT-12-api)', () => {
   });
 
   it("MAINT-12: another household's template is 404 for a non-member, and a global one cannot target their household", async () => {
+    const before = await taskCount(bobHome);
     const tpl = await seedTemplate(aliceHome, 'Alice only', [['Secret', null]]);
     expect((await apply(bob.token, tpl)).status).toBe(404);
     const global = await seedTemplate(null, 'Global', [['Shared', null]]);
     expect((await apply(bob.token, global, { household_id: aliceHome })).status).toBe(404);
-    expect(await taskCount(bobHome)).toBe(0);
+    expect(await taskCount(bobHome)).toBe(before);
   });
 
   it('MAINT-12: maintenance off is module_disabled and no task is created', async () => {
