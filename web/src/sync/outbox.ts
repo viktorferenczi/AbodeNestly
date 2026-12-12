@@ -11,6 +11,7 @@ const SERVER_OWNED: ReadonlySet<string> = new Set([
   'sync_seq',
   'name_key',
   'share_token',
+  'qr_code',
 ]);
 
 /** Tables whose `name_key` is a real, client-sent column (the item_price key); everywhere else the server derives it. Mirrors push.ts. */

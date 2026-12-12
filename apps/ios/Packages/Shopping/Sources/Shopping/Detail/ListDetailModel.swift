@@ -392,7 +392,8 @@ public final class ListDetailModel {
     public func answerRestock(yes: Bool) -> Task<Void, Never> {
         guard let item = restockPrompt else { return Task {} }
         restockPrompt = nil
-        guard yes, let pantryItemId = item.pantryItemId else { return Task {} }
+        // X2: Yes writes only while the pantry module is on; if it was switched off while the prompt was open, nothing is queued.
+        guard yes, pantryOn, let pantryItemId = item.pantryItemId else { return Task {} }
         return Task { [database, kick] in
             if (try? await database.restock(pantryItemId: pantryItemId, quantity: item.quantity)) == true { await kick() }
         }
