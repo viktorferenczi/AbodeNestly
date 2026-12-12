@@ -65,6 +65,7 @@ async function renderInbox(opts: { household?: Household; push?: PushDeps } = {}
           { path: '/inbox', element: <SyncProvider engine={sync}><Inbox push={opts.push} /></SyncProvider> },
           { path: '/pantry', element: <Where /> },
           { path: '/maintenance/tasks/:id', element: <Where /> },
+          { path: '/maintenance/assets/:id', element: <Where /> },
         ],
       },
     ],
@@ -139,6 +140,13 @@ describe('PANT-16: inbox screen (DESIGN B10)', () => {
     const db = await openHouseholdDb('h1');
     expect((await db.notification.get('a'))?.read_at).not.toBeNull();
     await db.close();
+  });
+
+  it('MAINT-11 AC1: tapping a warranty row opens that asset and marks it read', async () => {
+    await seed([notice('a', { type: 'warranty', title: 'Warranty ending', body: 'Boiler', data: { asset_id: 'a1' } })]);
+    await renderInbox();
+    fireEvent.click(await screen.findByTestId('inbox.row'));
+    expect((await screen.findByTestId('where')).textContent).toBe('/maintenance/assets/a1');
   });
 
   it('MAINT-08: with maintenance off a tap only marks the row read', async () => {

@@ -25,6 +25,8 @@ export function noticeTarget(row: Pick<Notification, 'type' | 'data'>, modules: 
   if (row.type === 'eat_soon' && typeof itemId === 'string' && itemId && modules.pantry) return `/pantry?item=${encodeURIComponent(itemId)}`;
   const taskId = row.data?.task_id;
   if (row.type === 'task_due' && typeof taskId === 'string' && taskId && modules.maintenance) return `/maintenance/tasks/${encodeURIComponent(taskId)}`;
+  const assetId = row.data?.asset_id;
+  if (row.type === 'warranty' && typeof assetId === 'string' && assetId && modules.maintenance) return `/maintenance/assets/${encodeURIComponent(assetId)}`;
   return null;
 }
 
