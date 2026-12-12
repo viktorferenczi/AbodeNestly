@@ -61,9 +61,15 @@ import java.time.ZoneOffset
  * its schedule line (a tap edits one), and "+" adds one. Fully offline: it only reads and writes the local database.
  */
 @Composable
-fun TasksScreen(viewModel: TasksViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, today: () -> LocalDate = { LocalDate.now(ZoneOffset.UTC) }) {
+fun TasksScreen(
+    viewModel: TasksViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    today: () -> LocalDate = { LocalDate.now(ZoneOffset.UTC) },
+    initialEditing: String? = null,
+) {
     val ui by viewModel.state.collectAsState()
-    TasksContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier)
+    TasksContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier, initialEditing = initialEditing)
 }
 
 /** DESIGN E2, E3, E5 states: `empty`, `populated` (the list), `editing` (new or existing). Pure of the view model so component tests drive it with plain state. */
@@ -74,9 +80,10 @@ internal fun TasksContent(
     onBack: () -> Unit,
     today: () -> LocalDate = { LocalDate.now(ZoneOffset.UTC) },
     modifier: Modifier = Modifier,
+    initialEditing: String? = null,
 ) {
     val tokens = LocalTokens.current
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf(initialEditing) }
     Column(modifier.fillMaxSize().background(tokens.bg).testTag("tasks.screen")) {
         TextButton(
             onClick = onBack,
