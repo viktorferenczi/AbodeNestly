@@ -10,6 +10,7 @@ import { FakeApiClient } from '../core/api/FakeApiClient.ts';
 import { AuthProvider } from '../core/auth/AuthProvider.tsx';
 import { FakeAuthClient } from '../core/auth/FakeAuthClient.ts';
 import { writeLastHousehold } from '../core/auth/lastHousehold.ts';
+import { todayISO } from '../lib/dates.ts';
 import { FakeSync } from '../sync/FakeSync.ts';
 import { openHouseholdDb } from '../sync/db.ts';
 import { SyncProvider } from '../sync/SyncEngine.ts';
@@ -88,7 +89,6 @@ afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 50));
 });
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 const swipeRight = (el: HTMLElement) => {
   fireEvent.pointerDown(el, { clientX: 100 });
   fireEvent.pointerMove(el, { clientX: 300 });
@@ -112,7 +112,7 @@ describe('MAINT-07: maintenance dashboard', () => {
   });
 
   it('AC1/AC2 a late task is Overdue and a task due today is Due this month', async () => {
-    await seed({ tasks: [task('t1', 'Late job', { next_due: '2000-01-01' }), task('t2', 'Today job', { next_due: iso(new Date()) })] });
+    await seed({ tasks: [task('t1', 'Late job', { next_due: '2000-01-01' }), task('t2', 'Today job', { next_due: todayISO() })] });
     await renderAt('/maintenance');
     const overdue = await screen.findByRole('list', { name: 'Overdue' });
     expect(overdue.textContent).toContain('Late job');
