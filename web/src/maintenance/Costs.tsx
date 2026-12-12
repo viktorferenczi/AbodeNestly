@@ -5,12 +5,14 @@ import { todayISO } from '../lib/dates.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { barShare, costReport, costYears } from './Costs.ts';
+import { ExportPdfButton } from './ExportPdfButton.tsx';
+import { yearRange } from './ExportPdf.ts';
 import { money } from './Log.ts';
 import styles from './Tasks.module.css';
 
 const monthName = (m: number) => new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, 1)));
 
-// DESIGN E15: the year's total, the cost per asset and per month, from the local logs, so it works offline. Export PDF is MAINT-13.
+// DESIGN E15: the year's total, the cost per asset and per month, from the local logs, so it works offline.
 export function Costs() {
   const { status, db, household, modules } = useHousehold();
   const householdId = household?.id;
@@ -58,6 +60,7 @@ export function Costs() {
             <strong>Total {report.year}: </strong>
             {money(report.total, currency)}
           </p>
+          <ExportPdfButton range={yearRange(year)} />
           <section className={styles.section} aria-label="By asset">
             <h3 className={styles.sectionHead}>By asset</h3>
             <ul className={styles.bars}>
