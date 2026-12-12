@@ -215,6 +215,30 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ConsumablesToListResponse"
+  "/templates/{id}/apply":
+    post:
+      summary: "Create a task per item of a checklist template"
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ApplyTemplateRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApplyTemplateResponse"
   /pantry/can-make:
     get:
       summary: "Recipes whose ingredients are all in stock"
@@ -911,6 +935,93 @@ components:
           - pantry_item_id
           - maint_task_id
           - created_by
+          - created_at
+          - updated_at
+          - deleted_at
+          - sync_seq
+    ApplyTemplateRequest:
+      type: object
+      properties:
+        house_id:
+          type: string
+          format: uuid
+        household_id:
+          type: string
+          format: uuid
+    ApplyTemplateResponse:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+            format: uuid
+          household_id:
+            type: string
+            format: uuid
+          house_id:
+            type:
+              - string
+              - "null"
+            format: uuid
+          asset_id:
+            type:
+              - string
+              - "null"
+            format: uuid
+          title:
+            type: string
+          description:
+            type:
+              - string
+              - "null"
+          rrule:
+            type:
+              - string
+              - "null"
+          next_due:
+            type:
+              - string
+              - "null"
+            format: date
+          assigned_to:
+            type:
+              - string
+              - "null"
+            format: uuid
+          season:
+            type:
+              - string
+              - "null"
+            enum:
+              - spring
+              - summer
+              - autumn
+              - winter
+          created_at:
+            type: string
+            format: date-time
+          updated_at:
+            type: string
+            format: date-time
+          deleted_at:
+            type:
+              - string
+              - "null"
+            format: date-time
+          sync_seq:
+            type: integer
+        required:
+          - id
+          - household_id
+          - house_id
+          - asset_id
+          - title
+          - description
+          - rrule
+          - next_due
+          - assigned_to
+          - season
           - created_at
           - updated_at
           - deleted_at
