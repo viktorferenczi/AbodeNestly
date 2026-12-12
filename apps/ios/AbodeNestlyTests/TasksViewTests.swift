@@ -79,7 +79,7 @@ struct TaskDetailViewTests {
 @Suite("MAINT-03 task form view", .serialized)
 struct TaskFormViewTests {
     private func form(_ draft: TaskFormView.Draft = .init(), assets: [AssetRow] = []) -> TaskFormView {
-        TaskFormView(draft: draft, assets: assets, today: today()) { _ in true }
+        TaskFormView(draft: draft, assets: assets, today: today(), locale: Locale(identifier: "en_US")) { _ in true }
     }
 
     @Test("MAINT-03: new, Save is off until there is a title, and the next line follows the Monthly default")
@@ -125,7 +125,7 @@ struct TaskFormViewTests {
         let saved = SavedTask()
         let row = MaintTaskRow(id: UUID(), title: "Boiler service", rrule: "FREQ=MONTHLY;INTERVAL=3", nextDue: "2027-03-12")
         let draft = TaskFormView.Draft(form: TaskForm(row))
-        let view = TaskFormView(draft: draft, today: today()) { await saved.set($0); return true }
+        let view = TaskFormView(draft: draft, today: today(), locale: Locale(identifier: "en_US")) { await saved.set($0); return true }
         _ = try view.inspect().find(text: "Next: Mar 12, 2027")
         try view.inspect().find(viewWithAccessibilityIdentifier: "task.form.title").textField().setInput("Boiler annual service")
         try view.inspect().find(viewWithAccessibilityIdentifier: "task.form.save").button().tap()

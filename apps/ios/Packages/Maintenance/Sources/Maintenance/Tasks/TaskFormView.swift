@@ -22,15 +22,18 @@ public struct TaskFormView: View {
 
     private let assets: [AssetRow]
     private let today: Date
+    private let locale: Locale
     private let onSave: (TaskForm) async -> Bool
     @State private var draft: Draft
 
     public init(
-        draft: Draft = Draft(), assets: [AssetRow] = [], today: Date = Assets.localToday(), onSave: @escaping (TaskForm) async -> Bool
+        draft: Draft = Draft(), assets: [AssetRow] = [], today: Date = Assets.localToday(), locale: Locale = .current,
+        onSave: @escaping (TaskForm) async -> Bool
     ) {
         _draft = State(initialValue: draft)
         self.assets = assets
         self.today = today
+        self.locale = locale
         self.onSave = onSave
     }
 
@@ -42,7 +45,7 @@ public struct TaskFormView: View {
 
     /// "Next: Mar 12, 2027", from the local rule; empty while the interval is not valid.
     private var nextLine: String? {
-        Tasks.firstDue(draft.form, today: today).map { "Next: \(Assets.display(day: $0))" }
+        Tasks.firstDue(draft.form, today: today).map { "Next: \(Assets.display(day: $0, locale: locale))" }
     }
 
     public var body: some View {
