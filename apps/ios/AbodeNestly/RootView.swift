@@ -804,7 +804,12 @@ private struct MaintenanceScreen: View {
                         open: { url in UIApplication.shared.open(url) }
                     )
                 case .task(let id):
-                    TaskDetailView(model: tasks, taskId: id, isOnline: environment.network.isOnline)
+                    TaskDetailView(
+                        model: tasks, taskId: id, isOnline: environment.network.isOnline, me: userId,
+                        files: { [environment, householdId, userId] logId in
+                            AnyView(LogPhotosHost(logId: logId, householdId: householdId, userId: userId, environment: environment))
+                        }
+                    )
                 case .asset(let id):
                     AssetDetailView(
                         model: assets, assetId: id, isOnline: environment.network.isOnline,
@@ -842,6 +847,27 @@ private struct AssetFilesHost: View {
         let network = environment.network
         _model = State(initialValue: AttachmentPicker(
             householdId: householdId, entity: .asset, entityId: asset.id, userId: userId, photoOnly: false,
+            database: environment.database, api: environment.api, auth: environment.auth,
+            isOnline: { network.isOnline }
+        ))
+    }
+
+    var body: some View {
+        AttachmentPickerView(model: model, removable: false, isOnline: environment.network.isOnline)
+    }
+}
+
+/// The photos of a log entry in the Mark done sheet (MAINT-05, AC4): the CORE-11 control for this log, photo only. A photo
+/// picked offline waits in the upload queue and the log still queues. Owns its model so a re-render never resets an upload.
+private struct LogPhotosHost: View {
+    @State private var model: AttachmentPicker
+    let environment: AppEnvironment
+
+    init(logId: UUID, householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+        self.environment = environment
+        let network = environment.network
+        _model = State(initialValue: AttachmentPicker(
+            householdId: householdId, entity: .maintLog, entityId: logId, userId: userId, photoOnly: true,
             database: environment.database, api: environment.api, auth: environment.auth,
             isOnline: { network.isOnline }
         ))

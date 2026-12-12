@@ -400,6 +400,29 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // MAINT-05: the log of a finished task (the server's columns, SPEC §6.2). Created here because no earlier version made a
+        // stub. `cost` is TEXT like `asset.purchase_price`, so the digits typed are the digits stored.
+        migrator.registerMigration("v18") { db in
+            try db.create(table: "maint_log") { t in
+                t.primaryKey("id", .text)
+                t.column("household_id", .text).notNull()
+                t.column("task_id", .text)
+                t.column("asset_id", .text)
+                t.column("done_at", .text)
+                t.column("done_by", .text)
+                t.column("contractor_id", .text)
+                t.column("cost", .text)
+                t.column("notes", .text)
+                t.column("created_at", .text)
+                t.column("updated_at", .text)
+                t.column("deleted_at", .text)
+                t.column("sync_seq", .integer)
+            }
+            try db.execute(sql: "CREATE INDEX maint_log_household_idx ON maint_log (household_id)")
+            try db.execute(sql: "CREATE INDEX maint_log_task_idx ON maint_log (task_id) WHERE deleted_at IS NULL")
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

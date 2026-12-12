@@ -3,18 +3,26 @@ import Sync
 import UI
 
 /// DESIGN E3: the title, its asset, the schedule line ("Every 3 months · next Mar 12, 2027"), the description, with Edit
-/// opening E5. State `overdue` has a danger header. Mark done, history and consumables are MAINT-05, MAINT-06 and MAINT-16.
+/// opening E5. State `overdue` has a danger header. Mark done opens E4 (MAINT-05); history and consumables are MAINT-06 and MAINT-16.
 /// Fully offline.
 public struct TaskDetailView: View {
     @Bindable private var model: TasksModel
     private let taskId: UUID
     private let isOnline: Bool
+    private let me: UUID?
+    private let files: (UUID) -> AnyView
     @State private var editing = false
+    @State private var markDone: MarkDoneModel?
 
-    public init(model: TasksModel, taskId: UUID, isOnline: Bool) {
+    public init(
+        model: TasksModel, taskId: UUID, isOnline: Bool, me: UUID? = nil,
+        files: @escaping (UUID) -> AnyView = { _ in AnyView(EmptyView()) }
+    ) {
         self.model = model
         self.taskId = taskId
         self.isOnline = isOnline
+        self.me = me
+        self.files = files
     }
 
     public var body: some View {
@@ -58,6 +66,19 @@ public struct TaskDetailView: View {
                 }
             }
         }
+        .sheet(item: $markDone) { done in
+            NavigationStack {
+                MarkDoneView(model: done, me: me, isOnline: isOnline, files: files) { markDone = nil }
+                    .task { await done.startContractors() }
+                    .navigationTitle("Mark done")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { markDone = nil }.accessibilityIdentifier("markdone.cancel")
+                        }
+                    }
+            }
+        }
         .accessibilityIdentifier("task.detail")
     }
 
@@ -89,5 +110,15 @@ public struct TaskDetailView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                markDone = model.markDoneModel(for: row, me: me, isOnline: { isOnline })
+            } label: {
+                Text("Mark done").frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(Tokens.screenPadding)
+            .accessibilityIdentifier("task.detail.markdone")
+        }
     }
 }

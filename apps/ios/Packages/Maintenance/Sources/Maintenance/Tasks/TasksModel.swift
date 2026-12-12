@@ -47,6 +47,14 @@ public final class TasksModel {
 
     public func isOverdue(_ row: MaintTaskRow) -> Bool { Tasks.isOverdue(nextDue: row.nextDue, today: today) }
 
+    /// The model of the Mark done sheet (E4) for `task`, on this household's database.
+    public func markDoneModel(for task: MaintTaskRow, me: UUID?, isOnline: @escaping @MainActor () -> Bool) -> MarkDoneModel {
+        MarkDoneModel(
+            task: task, householdId: householdId, me: me, database: database, kick: kick, isOnline: isOnline, now: now,
+            makeId: makeId, calendar: calendar
+        )
+    }
+
     /// Follows the local rows until the view goes away or the household's database closes.
     public func start() async {
         for await rows in await database.observeMaintTasks(householdId: householdId) {

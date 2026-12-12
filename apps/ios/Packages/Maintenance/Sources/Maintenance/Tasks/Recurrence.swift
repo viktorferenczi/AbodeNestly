@@ -80,6 +80,31 @@ public struct Recurrence: Equatable, Sendable {
     }
 }
 
+extension Recurrence {
+    /// The date a recurring task is due next after it was finished on `doneAt` (MAINT-05): the twin of `nextDue` in
+    /// `api/_lib/recurrence.ts`. The series is anchored on the current due date (the done date when the task has none) and
+    /// the answer is its first date after both the due date and the done date, so doing a job early does not skip the
+    /// occurrence it was early for and a job done late jumps to an occurrence still ahead. A monthly or yearly series
+    /// skips a date that does not exist (the 31st in a short month), as RFC 5545 does. All dates are UTC days. Nil when no
+    /// date is found within a sane number of steps.
+    public func nextDue(currentDue: Date?, doneAt: Date) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let anchor = calendar.startOfDay(for: currentDue ?? doneAt)
+        let after = max(anchor, calendar.startOfDay(for: doneAt))
+        let anchorParts = calendar.dateComponents([.day, .month], from: anchor)
+        for step in 1...5000 {
+            guard let candidate = calendar.date(byAdding: unit.component, value: step * interval, to: anchor) else { return nil }
+            if unit == .month || unit == .year {
+                let parts = calendar.dateComponents([.day, .month], from: candidate)
+                guard parts.day == anchorParts.day, unit == .month || parts.month == anchorParts.month else { continue }
+            }
+            if candidate > after { return candidate }
+        }
+        return nil
+    }
+}
+
 /// The presets of the RRulePicker; `custom` takes an interval and a unit.
 public enum TaskFrequency: String, CaseIterable, Identifiable, Sendable {
     case weekly, monthly, quarterly, twiceYearly, yearly, custom
