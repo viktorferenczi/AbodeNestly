@@ -1,4 +1,4 @@
-import type { Household, MaintTask, Profile } from '@abodenestly/contract';
+import type { Asset, Household, MaintTask, Profile } from '@abodenestly/contract';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

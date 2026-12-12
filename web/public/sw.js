@@ -8,6 +8,8 @@ function targetOf(payload) {
   if (payload && payload.type === 'eat_soon' && typeof data.pantry_item_id === 'string' && data.pantry_item_id) return '/pantry?item=' + encodeURIComponent(data.pantry_item_id);
   // MAINT-08: a task-due push opens the task.
   if (payload && payload.type === 'task_due' && typeof data.task_id === 'string' && data.task_id) return '/maintenance/tasks/' + encodeURIComponent(data.task_id);
+  // MAINT-11: a warranty push opens the asset.
+  if (payload && payload.type === 'warranty' && typeof data.asset_id === 'string' && data.asset_id) return '/maintenance/assets/' + encodeURIComponent(data.asset_id);
   return '/inbox';
 }
 
@@ -21,7 +23,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'AbodeNestly', {
       body: payload.body || '',
-      tag: payload.data && payload.data.pantry_item_id ? 'eat-soon-' + payload.data.pantry_item_id : payload.data && payload.data.task_id ? 'task-due-' + payload.data.task_id : undefined,
+      tag: payload.data && payload.data.pantry_item_id ? 'eat-soon-' + payload.data.pantry_item_id : payload.data && payload.data.task_id ? 'task-due-' + payload.data.task_id : payload.data && payload.data.asset_id ? 'warranty-' + payload.data.asset_id : undefined,
       data: { url: targetOf(payload) },
     }),
   );

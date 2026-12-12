@@ -99,7 +99,9 @@ for (const route of routes) {
                 },
               },
             }
-          : {}),
+          : 'contentType' in route.response
+            ? { content: { [route.response.contentType]: { schema: { type: 'string', format: 'binary' } } } }
+            : {}),
       },
     },
   };
