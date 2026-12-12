@@ -75,7 +75,7 @@ fun ShoppingTab(
             BackHandler { openListId = null }
             // Keyed by household and list: each open list reads its own rows and keeps its own typed text.
             val detail: ListDetailViewModel = viewModel(key = "shopping.list.$householdId.$id") {
-                ListDetailViewModel(householdId, id, userId, database, kick = { sync.kick() }, isOnline = isOnline)
+                ListDetailViewModel(householdId, id, userId, database, kick = { sync.kick() }, isOnline = isOnline, api = api)
             }
             LaunchedEffect(pantryOn) { detail.setPantryOn(pantryOn) }
             ListDetailScreen(detail, onBack = { openListId = null }, onManageStores = { storesOpen = true }, scanner = scanner, share = share, voice = voice)

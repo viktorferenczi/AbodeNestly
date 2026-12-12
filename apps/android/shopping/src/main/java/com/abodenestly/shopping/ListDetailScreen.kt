@@ -3,6 +3,7 @@ package com.abodenestly.shopping
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -47,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -75,6 +80,7 @@ import com.abodenestly.ui.QuickAddBar
 import com.abodenestly.ui.Tokens
 import com.abodenestly.ui.UndoToast
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * DESIGN C2 list detail and its C3 item sheet: the items with their checkboxes, the quick-add bar with autocomplete, and
@@ -329,6 +335,23 @@ internal fun ListDetailContent(
                 Text("Try: 2 l milk", style = MaterialTheme.typography.bodyLarge, color = tokens.text2, modifier = Modifier.testTag("list.empty"))
             }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("list.items")) {
+                if (ui.reordering) {
+                    item(key = "h.reorder") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Tokens.ScreenPadding).testTag("list.reorder.bar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Reordering: drag a handle or use Move up and Move down", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, color = tokens.text2,
+                            )
+                            TextButton(
+                                onClick = { onEvent(ListDetailEvent.DoneReorder) },
+                                modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("list.reorder.done"),
+                            ) { Text("Done", color = tokens.accent) }
+                        }
+                    }
+                }
                 if (ui.allChecked) {
                     item(key = "h.allDone") {
                         Column(
@@ -347,7 +370,7 @@ internal fun ListDetailContent(
                         }
                     }
                 }
-                items(unchecked, key = { it.id }) { item ->
+                itemsIndexed(unchecked, key = { _, item -> item.id }) { index, item ->
                     // A pending check shows ticked and struck through in place; its box takes the check back.
                     val pendingCheck = item.id in ui.pendingCheckIds
                     ItemRow(
@@ -356,6 +379,17 @@ internal fun ListDetailContent(
                         ticked = pendingCheck, struck = pendingCheck,
                         onToggle = { onEvent(if (pendingCheck) ListDetailEvent.Undo(item.id) else ListDetailEvent.Check(item.id)) },
                         onOpen = { onEvent(ListDetailEvent.OpenEdit(item.id)) },
+                        onLongPress = { onEvent(ListDetailEvent.StartReorder) },
+                        reorder = if (ui.reordering) {
+                            ReorderControls(
+                                canUp = index > 0, canDown = index < unchecked.lastIndex,
+                                onUp = { onEvent(ListDetailEvent.Drop(index, index - 1)) },
+                                onDown = { onEvent(ListDetailEvent.Drop(index, index + 1)) },
+                                onDragBy = { steps -> onEvent(ListDetailEvent.Drop(index, (index + steps).coerceIn(0, unchecked.lastIndex))) },
+                            )
+                        } else {
+                            null
+                        },
                     )
                 }
                 if (checked.isNotEmpty()) {
@@ -427,20 +461,54 @@ internal fun ListDetailContent(
 private fun ItemRow(
     item: ListItemRecord, tag: String, caption: String?, badge: String?, taskBadge: String?, modifier: Modifier,
     ticked: Boolean, struck: Boolean, onToggle: () -> Unit, onOpen: () -> Unit,
+    /** SHOP-07: a long-press starts reordering (unchecked rows only). */
+    onLongPress: (() -> Unit)? = null,
+    /** SHOP-07: set while reordering: the handle, Move up and Move down replace the box. */
+    reorder: ReorderControls? = null,
 ) {
     val tokens = LocalTokens.current
+    var dragY by remember { mutableStateOf(0f) }
+    var heightPx by remember { mutableStateOf(1) }
     val qty = ItemSheetLogic.formatQty(item.quantity, item.unit)
     val note = item.note?.takeIf { it.isNotBlank() }
     val spoken = listOfNotNull(item.name, qty.ifEmpty { null }, badge, taskBadge, note, caption).joinToString(", ")
     val toggleLabel = if (ticked) "Uncheck ${item.name}" else "Check off ${item.name}"
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Beside the row body, not inside it: the body keeps opening C3. The box is at least 48 dp (Material's touch target).
-        Checkbox(
-            checked = ticked,
-            onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(checkedColor = tokens.accent),
-            modifier = Modifier.padding(start = 4.dp).testTag("$tag.check").semantics { contentDescription = toggleLabel },
-        )
+    Row(
+        Modifier.fillMaxWidth().onSizeChanged { heightPx = it.height.coerceAtLeast(1) }.graphicsLayer { translationY = dragY },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (reorder != null) {
+            // The handle drags the row by whole rows; the buttons are the non-gesture twin (TalkBack, switch access).
+            Box(
+                Modifier.padding(start = 4.dp).defaultMinSize(Tokens.MinTouchTarget, Tokens.MinTouchTarget)
+                    .pointerInput(heightPx) {
+                        detectVerticalDragGestures(
+                            onDragStart = { dragY = 0f },
+                            onDragEnd = {
+                                val steps = (dragY / heightPx).roundToInt()
+                                dragY = 0f
+                                if (steps != 0) reorder.onDragBy(steps)
+                            },
+                            onDragCancel = { dragY = 0f },
+                            onVerticalDrag = { change, delta ->
+                                change.consume()
+                                dragY += delta
+                            },
+                        )
+                    }
+                    .testTag("$tag.handle")
+                    .semantics { contentDescription = "Drag ${item.name}" },
+                contentAlignment = Alignment.Center,
+            ) { Text("≡", style = MaterialTheme.typography.titleLarge, color = tokens.text2) }
+        } else {
+            // Beside the row body, not inside it: the body keeps opening C3. The box is at least 48 dp (Material's touch target).
+            Checkbox(
+                checked = ticked,
+                onCheckedChange = { onToggle() },
+                colors = CheckboxDefaults.colors(checkedColor = tokens.accent),
+                modifier = Modifier.padding(start = 4.dp).testTag("$tag.check").semantics { contentDescription = toggleLabel },
+            )
+        }
         ListRow(
             title = item.name,
             subtitle = if (note != null || caption != null || badge != null || taskBadge != null) {
@@ -466,15 +534,42 @@ private fun ItemRow(
             trailing = qty.ifEmpty { null }?.let { text ->
                 @Composable { Text(text, style = MaterialTheme.typography.bodyMedium, color = tokens.text2, modifier = Modifier.testTag("$tag.qty")) }
             },
-            onClick = onOpen,
+            onClick = if (reorder != null) null else onOpen,
+            onLongClick = if (reorder != null) null else onLongPress,
             struck = struck,
             modifier = Modifier.weight(1f).then(modifier).testTag(tag).semantics {
                 if (qty.isNotEmpty() || note != null || caption != null || badge != null || taskBadge != null) contentDescription = spoken
-                customActions = listOf(CustomAccessibilityAction(if (ticked) "Uncheck" else "Check off") { onToggle(); true })
+                customActions = if (reorder != null) {
+                    listOfNotNull(
+                        if (reorder.canUp) CustomAccessibilityAction("Move up") { reorder.onUp(); true } else null,
+                        if (reorder.canDown) CustomAccessibilityAction("Move down") { reorder.onDown(); true } else null,
+                    )
+                } else {
+                    listOf(CustomAccessibilityAction(if (ticked) "Uncheck" else "Check off") { onToggle(); true })
+                }
             },
         )
+        if (reorder != null) {
+            IconButton(
+                onClick = reorder.onUp, enabled = reorder.canUp,
+                modifier = Modifier.testTag("$tag.up").semantics { contentDescription = "Move ${item.name} up" },
+            ) { Text("▲", color = if (reorder.canUp) tokens.accent else tokens.text2) }
+            IconButton(
+                onClick = reorder.onDown, enabled = reorder.canDown,
+                modifier = Modifier.testTag("$tag.down").semantics { contentDescription = "Move ${item.name} down" },
+            ) { Text("▼", color = if (reorder.canDown) tokens.accent else tokens.text2) }
+        }
     }
 }
+
+/** SHOP-07: what an unchecked row needs while C2 is `reordering`; [onDragBy] gets the whole rows the handle was dragged over. */
+internal class ReorderControls(
+    val canUp: Boolean,
+    val canDown: Boolean,
+    val onUp: () -> Unit,
+    val onDown: () -> Unit,
+    val onDragBy: (Int) -> Unit,
+)
 
 /**
  * The list's store chip (DESIGN C2): the store name, or a muted "Add store" when the list has none or its store was

@@ -29,6 +29,8 @@ data class ListItemRecord(
     val pantryItemId: String? = null,
     /** The maintenance task a `maintenance`-sourced line came from (SHOP-17); null otherwise. */
     val maintTaskId: String? = null,
+    /** SHOP-07: where a drag put the row; null until the row has been dragged. Dragged rows sort before the learned order. */
+    val manualPosition: Int? = null,
 )
 
 /**
