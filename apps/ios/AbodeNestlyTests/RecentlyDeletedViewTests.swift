@@ -39,7 +39,8 @@ private struct DeletedHarness {
     }
 
     func settle() async {
-        for _ in 0..<400 where !model.loaded { await Task.yield() }
+        // Real time, not yields: the first read is database I/O and a loaded CI runner can take longer than any yield count.
+        for _ in 0..<2000 where !model.loaded { try? await Task.sleep(for: .milliseconds(5)) }
         for _ in 0..<50 { await Task.yield() }
     }
 
