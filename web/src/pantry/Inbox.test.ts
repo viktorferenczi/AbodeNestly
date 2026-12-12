@@ -90,6 +90,14 @@ describe('PANT-16 inbox', () => {
     expect(noticeTarget(due({ pantry_item_id: 'p1' }), on)).toBeNull();
   });
 
+  it('MAINT-11 AC1: a warranty notice targets its asset, but not with maintenance off or no asset id', () => {
+    const warranty = (data: Notification['data']) => notice('n', { type: 'warranty', data });
+    expect(noticeTarget(warranty({ asset_id: 'a1' }), on)).toBe('/maintenance/assets/a1');
+    expect(noticeTarget(warranty({ asset_id: 'a1' }), { ...on, maintenance: false })).toBeNull();
+    expect(noticeTarget(warranty({}), on)).toBeNull();
+    expect(noticeTarget(warranty({ task_id: 't1' }), on)).toBeNull();
+  });
+
   it('MAINT-08 AC2/AC3: the inbox shows only the rows the pull delivered, so a member with no task_due row (not assigned, or the preference off) sees none', () => {
     const rows = inboxRows([notice('a', { type: 'task_due', data: { task_id: 't1' } })]);
     expect(rows.map((r) => r.id)).toEqual(['a']);
