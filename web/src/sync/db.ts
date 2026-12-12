@@ -57,6 +57,9 @@ export type AttachmentOutboxRow = {
 export type MetaRow = { key: string; value: number };
 
 /** One database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
+/** A drag's teach of the store order, kept until `drainOrders` has written it to the server (latest per store and name wins). */
+export type OrderQueueRow = { household_id: string; store_id: string; name_key: string; mean_position: number; samples: number };
+
 export class HouseholdDb extends Dexie {
   shopping_list!: Table<ShoppingList, string>;
   activity!: Table<Activity, string>;
@@ -85,6 +88,7 @@ export class HouseholdDb extends Dexie {
   member!: Table<PulledRow & { user_id: string }, [string, string]>;
   invite!: Table<PulledRow & { id: string }, string>;
   store_item_order!: Table<PulledRow & { store_id: string; name_key: string; mean_position?: number; samples?: number }, [string, string]>;
+  order_queue!: Table<OrderQueueRow, [string, string]>;
   meta!: Table<MetaRow, string>;
 
   constructor(householdId: string) {
@@ -169,6 +173,8 @@ export class HouseholdDb extends Dexie {
     this.version(16)
       .stores({ maint_log: 'id, household_id, task_id, asset_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // SHOP-07: store-order teaches waiting for a connection. Local only: `store_item_order` has no id, so /sync cannot carry it.
+    this.version(17).stores({ order_queue: '[store_id+name_key], household_id' });
   }
 }
 

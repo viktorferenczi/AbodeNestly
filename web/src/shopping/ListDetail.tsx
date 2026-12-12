@@ -14,7 +14,9 @@ import { deleteItem, formatQty, unitSuggestions, updateItem } from './ItemSheet.
 import { clearChecked, createCheckOffQueue, uncheck } from './CheckOff.ts';
 import { ItemSheet, type Pricing } from './ItemSheet.tsx';
 import { lastBoughtLookup, priceCaption, saveWithPrice } from './Price.ts';
-import { sortByAisle } from './AisleOrder.ts';
+import { moveTarget, sortByAisle } from './AisleOrder.ts';
+import { moveItem } from './Reorder.ts';
+import { useDrainOrders } from './useDrainOrders.ts';
 import { UNDO_MS } from './Lists.ts';
 import { StorePickerSheet } from './StorePickerSheet.tsx';
 import { createStore, setListStore } from './Stores.ts';
@@ -45,6 +47,10 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
   const householdId = household?.id;
   useDrainLookups(db, householdId, deps);
+  const drainOrders = useDrainOrders(db, householdId);
+  // SHOP-07: C2's reordering state. `dragging` is the id of the row being dragged.
+  const [reordering, setReordering] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
   // The row as it was when its sheet opened: the form starts from it, so Save diffs against it, not against a row a pull changed meanwhile.
   const [editing, setEditing] = useState<ListItem | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string }[]>([]);
@@ -164,9 +170,16 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
 
   const isTemplate = data.list.is_template;
 
+  const place = (from: number, to: number) => {
+    if (moveTarget(from, to, view.unchecked.length) === null) return;
+    void moveItem(db, deps, { householdId, storeId: view.storeId, items: view.unchecked, from, to }).then(drainOrders, () => undefined);
+  };
+
   const row = (i: ListItem, muted: boolean) => {
+    const at = view.unchecked.findIndex((x) => x.id === i.id);
     const waiting = pendingChecks.has(i.id);
     const ticked = muted || waiting;
+    const reorderable = !muted && !waiting;
     return (
       <ListRow
         key={i.id}
@@ -189,7 +202,44 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
             }
           },
         }}
-        onOpen={() => setEditing(i)}
+        onOpen={() => {
+          if (!reordering) setEditing(i);
+        }}
+        {...(reorderable
+          ? {
+              onLongPress: () => setReordering(true),
+              drag: {
+                dragging: dragging === i.id,
+                onDragStart: () => {
+                  setReordering(true);
+                  setDragging(i.id);
+                },
+                onDragEnd: () => setDragging(null),
+                onDrop: () => {
+                  const from = view.unchecked.findIndex((x) => x.id === dragging);
+                  setDragging(null);
+                  place(from, at);
+                },
+              },
+            }
+          : {})}
+        {...(reordering && reorderable
+          ? {
+              actions: (
+                <>
+                  <span className={styles.handle} aria-hidden="true">
+                    ≡
+                  </span>
+                  <button type="button" className={styles.move} aria-label={`Move ${i.name} up`} disabled={at === 0} onClick={() => place(at, at - 1)}>
+                    ↑
+                  </button>
+                  <button type="button" className={styles.move} aria-label={`Move ${i.name} down`} disabled={at === view.unchecked.length - 1} onClick={() => place(at, at + 1)}>
+                    ↓
+                  </button>
+                </>
+              ),
+            }
+          : {})}
       />
     );
   };
@@ -313,6 +363,14 @@ export function ListDetail({ onRestock }: { onRestock?: RestockHandler } = {}) {
             <p className={styles.hint}>All done</p>
             <button type="button" className={styles.clear} onClick={clearAll}>
               Clear checked
+            </button>
+          </div>
+        ) : null}
+        {reordering ? (
+          <div className={styles.reorderBar} role="status">
+            <span>Drag to reorder</span>
+            <button type="button" className={styles.clear} onClick={() => setReordering(false)}>
+              Done
             </button>
           </div>
         ) : null}

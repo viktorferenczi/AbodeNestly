@@ -146,3 +146,33 @@
   background: var(--color-text);
   color: var(--color-bg);
 }
+
+.reorderBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+  margin: var(--space-2, 8px) 0;
+  color: var(--color-text-muted, #5f6368);
+}
+
+.handle {
+  padding: 0 var(--space-2, 8px);
+  cursor: grab;
+  user-select: none;
+}
+
+.move {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
