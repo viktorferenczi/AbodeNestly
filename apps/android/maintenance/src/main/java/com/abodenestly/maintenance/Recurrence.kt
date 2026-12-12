@@ -45,7 +45,7 @@ data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1) {
         fun parse(rrule: String): Recurrence? {
             var unit: RecurrenceUnit? = null
             var interval = 1
-            for (part in rrule.split(';')) {
+            for (part in rrule.split(';').filter { it.isNotEmpty() }) {
                 val pair = part.split('=', limit = 2)
                 if (pair.size != 2) return null
                 when (pair[0].uppercase()) {

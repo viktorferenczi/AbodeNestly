@@ -137,7 +137,7 @@ private fun TaskRow(task: TaskRecord, today: LocalDate, onOpen: () -> Unit) {
         subtitle = {
             Text(
                 Tasks.schedule(task.rrule, task.nextDue), style = MaterialTheme.typography.bodyMedium,
-                color = if (overdue) tokens.danger else tokens.text2, modifier = Modifier.testTag("tasks.row.schedule"),
+                color = if (overdue) tokens.danger else tokens.text2, modifier = Modifier.testTag("tasks.row.${task.id}.schedule"),
             )
         },
         onClick = onOpen,

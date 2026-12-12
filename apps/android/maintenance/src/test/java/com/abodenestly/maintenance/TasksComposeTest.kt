@@ -96,8 +96,8 @@ class TasksComposeTest {
         type("tasks.form.title", "Service boiler")
         tap("tasks.form.freq.Monthly")
         saveAndWait("Service boiler")
-        await("tasks.row.schedule", unmerged = true)
-        rule.onNodeWithTag("tasks.row.schedule", useUnmergedTree = true).assertTextEquals("Every month · next Jan 1, 2027")
+        await("tasks.row.n0.schedule", unmerged = true)
+        rule.onNodeWithTag("tasks.row.n0.schedule", useUnmergedTree = true).assertTextEquals("Every month · next Jan 1, 2027")
         assertEquals("FREQ=MONTHLY", vm.state.value.tasks.single().rrule)
         assertEquals(1, runBlocking { registry.outboxForTesting().count { it.tableName == "maint_task" } })
     }
@@ -174,8 +174,8 @@ class TasksComposeTest {
     @Test
     fun `MAINT-03 a task due before today shows in the list as overdue text`() {
         show(seed = { r -> r.withSearchDao { it.upsertMaintTask(MaintTaskEntity("t1", hid, "Late", rrule = "FREQ=WEEKLY", nextDue = "2026-11-20")) } })
-        await("tasks.row.schedule", unmerged = true)
-        rule.onNodeWithTag("tasks.row.schedule", useUnmergedTree = true).assertTextEquals("Every week · next Nov 20, 2026")
+        await("tasks.row.t1.schedule", unmerged = true)
+        rule.onNodeWithTag("tasks.row.t1.schedule", useUnmergedTree = true).assertTextEquals("Every week · next Nov 20, 2026")
     }
 
     @Test

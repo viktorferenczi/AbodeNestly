@@ -91,6 +91,7 @@ class TasksTest {
         assertNull(Recurrence.parse("INTERVAL=2"))
         assertNull(Recurrence.parse("FREQ=DAILY;INTERVAL=0"))
         assertNull(Recurrence.parse("garbage"))
+        assertEquals(Recurrence(RecurrenceUnit.Month, 2), Recurrence.parse("FREQ=MONTHLY;INTERVAL=2;"))
     }
 
     @Test
