@@ -2,7 +2,7 @@ import Foundation
 import Sync
 
 /// Why a checklists call did not work, as the screen words it (MAINT-12).
-public enum ChecklistsFailure: Equatable, Sendable {
+public enum ChecklistsFailure: Error, Equatable, Sendable {
     case offline
     case notFound
     case moduleDisabled
