@@ -75,6 +75,8 @@ export interface ApiClient {
   registerDevice(body: RegisterDeviceRequest): Promise<ApiResult<null>>;
   /** MAINT-05: POST /tasks/{id}/done. Writes the log and rolls a recurring task's `next_due`; 404 → `not_found`, 400 → `validation`, module off → `module_disabled`. */
   doneTask(taskId: string, body: MaintLogInput): Promise<ApiResult<DoneTaskResponse>>;
+  /** MAINT-13: GET /export/maintenance.pdf. `from` and `to` are `YYYY-MM-DD` and both optional. */
+  exportMaintenancePdf(householdId: string, range?: { from?: string; to?: string }): Promise<ApiResult<Blob>>;
 }
 
 /** PUTs the bytes to the signed `upload_url` (plain fetch, no bearer: the URL carries the token). */
@@ -412,6 +414,26 @@ export function createHttpApiClient(baseUrl: string, supabase: SupabaseClient): 
         return json ? { ok: true, value: json as SharedListResponse } : { ok: false, error: { code: 'unknown' } };
       }
       return { ok: false, error: { code: response.status === 404 ? 'not_found' : 'unknown' } };
+    },
+    async exportMaintenancePdf(householdId, range) {
+      const q = new URLSearchParams({ household_id: householdId });
+      if (range?.from) q.set('from', range.from);
+      if (range?.to) q.set('to', range.to);
+      let response: Response;
+      try {
+        response = await send('GET', `/export/maintenance.pdf?${q.toString()}`);
+      } catch {
+        return { ok: false, error: { code: 'network' } };
+      }
+      if (response.status === 200) {
+        try {
+          const blob = await response.blob();
+          return blob.size > 0 ? { ok: true, value: blob } : { ok: false, error: { code: 'unknown' } };
+        } catch {
+          return { ok: false, error: { code: 'network' } };
+        }
+      }
+      return { ok: false, error: toDoneFailure(response.status, (await readJson(response)) as ApiError | null) };
     },
     doneTask(taskId, body) {
       return call<DoneTaskResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/done`, body, (s) => s === 200 || s === 201, toDoneFailure);

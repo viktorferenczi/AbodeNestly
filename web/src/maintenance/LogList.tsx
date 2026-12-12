@@ -8,6 +8,8 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 import { ListRow } from '../ui/ListRow.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { liveAssets } from './Assets.ts';
+import { ExportPdfButton } from './ExportPdfButton.tsx';
+import { yearRange } from './ExportPdf.ts';
 import { filterLogs, liveLogs, logYears, money, whoName } from './Log.ts';
 import styles from './Tasks.module.css';
 
@@ -42,6 +44,7 @@ export function LogList() {
       </Link>
       <div className={styles.head}>
         <h2 className={styles.heading}>Log</h2>
+        {data.logs.length > 0 ? <ExportPdfButton range={yearRange(filter.year ? Number(filter.year) : null)} /> : null}
       </div>
       {data.logs.length === 0 ? (
         <EmptyState title="No entries yet" text="When you mark a task done, it is written down here." />

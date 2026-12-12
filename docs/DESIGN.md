@@ -437,6 +437,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: filter by asset/year · rows: date, title, asset, cost, who · "Export PDF" in TopBar.
 - States: `empty` · `populated` · `exporting`.
 - Offline: list works; export needs API.
+- Web (MAINT-13-web): "Export PDF" sits in the log header (once there are entries) and exports the selected year, or the whole log when no year is picked (`GET /export/maintenance.pdf?household_id&from&to`). It is disabled offline with "Connect to the internet to export."; while the request runs it reads "Exporting…"; the file goes to the share sheet where the browser shares files, else a download named `maintenance-<year>.pdf`. A failure shows an alert and leaves the list alone; the same button retries. The cost report (E15) gets the same button once MAINT-10-web is merged.
 
 ### E7. Log entry detail
 - Route: `/maintenance/log/:id` · Purpose: MAINT-06.
