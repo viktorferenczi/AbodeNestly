@@ -82,6 +82,20 @@ describe('PANT-16 inbox', () => {
     expect(noticeTarget(notice('n', { type: 'task_due' }), on)).toBeNull();
   });
 
+  it('MAINT-08 AC1: a task-due notice targets its task, but not with maintenance off or no task id', () => {
+    const due = (data: Notification['data']) => notice('n', { type: 'task_due', data });
+    expect(noticeTarget(due({ task_id: 't1' }), on)).toBe('/maintenance/tasks/t1');
+    expect(noticeTarget(due({ task_id: 't1' }), { ...on, maintenance: false })).toBeNull();
+    expect(noticeTarget(due({}), on)).toBeNull();
+    expect(noticeTarget(due({ pantry_item_id: 'p1' }), on)).toBeNull();
+  });
+
+  it('MAINT-08 AC2/AC3: the inbox shows only the rows the pull delivered, so a member with no task_due row (not assigned, or the preference off) sees none', () => {
+    const rows = inboxRows([notice('a', { type: 'task_due', data: { task_id: 't1' } })]);
+    expect(rows.map((r) => r.id)).toEqual(['a']);
+    expect(inboxRows([]).filter((r) => r.type === 'task_due')).toEqual([]);
+  });
+
   it.each([
     [30_000, 'Just now'],
     [5 * 60_000, '5 min ago'],

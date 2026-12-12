@@ -64,6 +64,7 @@ async function renderInbox(opts: { household?: Household; push?: PushDeps } = {}
         children: [
           { path: '/inbox', element: <SyncProvider engine={sync}><Inbox push={opts.push} /></SyncProvider> },
           { path: '/pantry', element: <Where /> },
+          { path: '/maintenance/tasks/:id', element: <Where /> },
         ],
       },
     ],
@@ -126,6 +127,38 @@ describe('PANT-16: inbox screen (DESIGN B10)', () => {
     fireEvent.click(await screen.findByTestId('inbox.row'));
     await waitFor(() => expect(screen.getByTestId('inbox.row').getAttribute('data-unread')).toBe('false'));
     expect(screen.queryByTestId('where')).toBeNull();
+  });
+
+  const taskNotice = (id: string) => notice(id, { type: 'task_due', title: 'Maintenance due', body: 'Service boiler', data: { task_id: 't1' } });
+
+  it('MAINT-08 AC1: tapping a task-due row opens that task and marks it read', async () => {
+    await seed([taskNotice('a')]);
+    await renderInbox();
+    fireEvent.click(await screen.findByTestId('inbox.row'));
+    expect((await screen.findByTestId('where')).textContent).toBe('/maintenance/tasks/t1');
+    const db = await openHouseholdDb('h1');
+    expect((await db.notification.get('a'))?.read_at).not.toBeNull();
+    await db.close();
+  });
+
+  it('MAINT-08: with maintenance off a tap only marks the row read', async () => {
+    await seed([taskNotice('a')]);
+    await renderInbox({ household: house({ module_maintenance: false }) });
+    fireEvent.click(await screen.findByTestId('inbox.row'));
+    await waitFor(() => expect(screen.getByTestId('inbox.row').getAttribute('data-unread')).toBe('false'));
+    expect(screen.queryByTestId('where')).toBeNull();
+  });
+
+  it('MAINT-08 AC4: a cached task-due notice shows with no network', async () => {
+    await seed([taskNotice('a')]);
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      await renderInbox();
+      expect(await screen.findByText('Maintenance due')).toBeTruthy();
+      expect(screen.getByText('Service boiler')).toBeTruthy();
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).onLine;
+    }
   });
 
   it('AC5 cached notices show with no network', async () => {

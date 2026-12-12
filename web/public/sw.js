@@ -4,8 +4,10 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 function targetOf(payload) {
-  const id = payload && payload.data && payload.data.pantry_item_id;
-  if (payload && payload.type === 'eat_soon' && typeof id === 'string' && id) return '/pantry?item=' + encodeURIComponent(id);
+  const data = (payload && payload.data) || {};
+  if (payload && payload.type === 'eat_soon' && typeof data.pantry_item_id === 'string' && data.pantry_item_id) return '/pantry?item=' + encodeURIComponent(data.pantry_item_id);
+  // MAINT-08: a task-due push opens the task.
+  if (payload && payload.type === 'task_due' && typeof data.task_id === 'string' && data.task_id) return '/maintenance/tasks/' + encodeURIComponent(data.task_id);
   return '/inbox';
 }
 
@@ -19,7 +21,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'AbodeNestly', {
       body: payload.body || '',
-      tag: payload.data && payload.data.pantry_item_id ? 'eat-soon-' + payload.data.pantry_item_id : undefined,
+      tag: payload.data && payload.data.pantry_item_id ? 'eat-soon-' + payload.data.pantry_item_id : payload.data && payload.data.task_id ? 'task-due-' + payload.data.task_id : undefined,
       data: { url: targetOf(payload) },
     }),
   );
