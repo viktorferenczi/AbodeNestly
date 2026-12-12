@@ -21,17 +21,19 @@ public struct TaskFormView: View {
     }
 
     private let assets: [AssetRow]
+    private let people: MaintenancePeople
     private let today: Date
     private let locale: Locale
     private let onSave: (TaskForm) async -> Bool
     @State private var draft: Draft
 
     public init(
-        draft: Draft = Draft(), assets: [AssetRow] = [], today: Date = Assets.localToday(), locale: Locale = .current,
+        draft: Draft = Draft(), assets: [AssetRow] = [], people: MaintenancePeople = MaintenancePeople(), today: Date = Assets.localToday(), locale: Locale = .current,
         onSave: @escaping (TaskForm) async -> Bool
     ) {
         _draft = State(initialValue: draft)
         self.assets = assets
+        self.people = people
         self.today = today
         self.locale = locale
         self.onSave = onSave
@@ -62,6 +64,14 @@ public struct TaskFormView: View {
                         ForEach(assets) { asset in Text(asset.name).tag(Optional(asset.id)) }
                     }
                     .accessibilityIdentifier("task.form.asset")
+                }
+                if !people.members.isEmpty {
+                    Picker("Assignee", selection: $draft.form.assignedTo) {
+                        ForEach(Tasks.assigneeOptions(people: people, current: draft.form.assignedTo)) { option in
+                            Text(option.label).tag(option.id)
+                        }
+                    }
+                    .accessibilityIdentifier("task.form.assignee")
                 }
             }
             Section("Repeats") {

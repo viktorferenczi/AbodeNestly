@@ -41,7 +41,7 @@ public struct TasksView: View {
         }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                TaskFormView(assets: model.assets, today: model.today) { form in
+                TaskFormView(assets: model.assets, people: model.people, today: model.today) { form in
                     let saved = await model.save(id: nil, form: form)
                     if saved { creating = false }
                     return saved
@@ -82,23 +82,32 @@ public struct TasksView: View {
         List {
             ForEach(model.tasks) { row in
                 Button { onOpen(row.id) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).foregroundStyle(Tokens.text)
-                        if let asset = model.assetName(row.assetId) {
-                            Text(asset)
-                                .font(.caption)
-                                .foregroundStyle(Tokens.maintenance)
-                                .accessibilityIdentifier("tasks.row.asset")
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.title).foregroundStyle(Tokens.text)
+                            if let asset = model.assetName(row.assetId) {
+                                Text(asset)
+                                    .font(.caption)
+                                    .foregroundStyle(Tokens.maintenance)
+                                    .accessibilityIdentifier("tasks.row.asset")
+                            }
+                            Text(model.schedule(row))
+                                .font(.footnote)
+                                .foregroundStyle(model.isOverdue(row) ? Tokens.danger : Tokens.text2)
+                                .accessibilityIdentifier("tasks.row.schedule")
                         }
-                        Text(model.schedule(row))
-                            .font(.footnote)
-                            .foregroundStyle(model.isOverdue(row) ? Tokens.danger : Tokens.text2)
-                            .accessibilityIdentifier("tasks.row.schedule")
+                        Spacer(minLength: 0)
+                        if let assignee = model.assignee(row) {
+                            AvatarView(initials: assignee.initials, size: 28)
+                                .accessibilityIdentifier("tasks.row.assignee")
+                        }
                     }
                     .frame(maxWidth: .infinity, minHeight: Tokens.minTouchTarget, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // The avatar is hidden from VoiceOver, so the assignee is read as the row's value.
+                .accessibilityValue(model.assignee(row).map { "Assigned to \($0.label)" } ?? "")
                 .accessibilityIdentifier("tasks.row")
             }
         }

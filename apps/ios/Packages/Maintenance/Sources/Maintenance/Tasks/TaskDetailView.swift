@@ -43,7 +43,7 @@ public struct TaskDetailView: View {
         .sheet(isPresented: $editing) {
             if let row = model.task(taskId) {
                 NavigationStack {
-                    TaskFormView(draft: TaskFormView.Draft(form: TaskForm(row)), assets: model.assets, today: model.today) { form in
+                    TaskFormView(draft: TaskFormView.Draft(form: TaskForm(row)), assets: model.assets, people: model.people, today: model.today) { form in
                         let saved = await model.save(id: row.id, form: form)
                         if saved { editing = false }
                         return saved
@@ -80,6 +80,21 @@ public struct TaskDetailView: View {
                         Text(asset).foregroundStyle(Tokens.text).accessibilityIdentifier("task.detail.asset")
                     }
                 }
+                let assignee = model.assignee(row)
+                if let assignee {
+                    HStack(spacing: 8) {
+                        Text("Assignee").foregroundStyle(Tokens.text2)
+                        Spacer()
+                        AvatarView(initials: assignee.initials, size: 28)
+                        Text(assignee.label).foregroundStyle(Tokens.text)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("task.detail.assignee")
+                }
+                Text(Tasks.reminderNote(assignee))
+                    .font(.footnote)
+                    .foregroundStyle(Tokens.text2)
+                    .accessibilityIdentifier("task.detail.reminder")
             }
             if let description = row.description, !description.isEmpty {
                 Section("Description") {

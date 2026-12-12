@@ -13,10 +13,12 @@ public struct TaskForm: Equatable, Sendable {
     public var customUnit: RecurrenceUnit = .month
     /// The first (next) due day; nil lets the rule pick it, one step after today.
     public var nextDue: Date?
+    /// The member the task is for; nil is "Nobody", the whole household (MAINT-15).
+    public var assignedTo: UUID?
 
     public init(
         title: String = "", description: String = "", assetId: UUID? = nil, frequency: TaskFrequency = .monthly,
-        customInterval: String = "1", customUnit: RecurrenceUnit = .month, nextDue: Date? = nil
+        customInterval: String = "1", customUnit: RecurrenceUnit = .month, nextDue: Date? = nil, assignedTo: UUID? = nil
     ) {
         self.title = title
         self.description = description
@@ -25,6 +27,7 @@ public struct TaskForm: Equatable, Sendable {
         self.customInterval = customInterval
         self.customUnit = customUnit
         self.nextDue = nextDue
+        self.assignedTo = assignedTo
     }
 
     /// An existing task for the edit sheet. A one-off or an RRULE this app cannot read opens as the default repeat.
@@ -34,7 +37,7 @@ public struct TaskForm: Equatable, Sendable {
             title: row.title, description: row.description ?? "", assetId: row.assetId,
             frequency: recurrence.map(TaskFrequency.matching) ?? .monthly,
             customInterval: String(recurrence?.interval ?? 1), customUnit: recurrence?.unit ?? .month,
-            nextDue: row.nextDue.flatMap(Assets.day)
+            nextDue: row.nextDue.flatMap(Assets.day), assignedTo: row.assignedTo
         )
     }
 }
@@ -86,6 +89,7 @@ public enum Tasks {
             "title": .string(form.title.trimmingCharacters(in: .whitespacesAndNewlines)),
             "description": trimmedOrNull(form.description),
             "asset_id": form.assetId.map { .string($0.uuidString.lowercased()) } ?? .null,
+            "assigned_to": form.assignedTo.map { .string($0.uuidString.lowercased()) } ?? .null,
             "rrule": recurrence(form).map { .string($0.rrule) } ?? .null,
             "next_due": firstDue(form, today: today).map { .string(Assets.dayText($0)) } ?? .null,
         ]

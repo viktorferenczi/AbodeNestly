@@ -26,14 +26,17 @@ final class TaskHarness {
     private var followers: [Task<Void, Never>] = []
     private var seededOutbox = 0
 
-    init(makeId: @escaping @MainActor () -> UUID = { UUID() }, seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }) async throws {
+    init(
+        makeId: @escaping @MainActor () -> UUID = { UUID() }, people: @escaping @MainActor () -> MaintenancePeople = { MaintenancePeople() },
+        seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }
+    ) async throws {
         let db = try await openSyncDatabase(household)
         self.db = db
         try await seed(db, household)
         seededOutbox = try await db.outboxForTesting().count
         let kicks = kicks
         model = TasksModel(
-            householdId: household, database: db, kick: { await kicks.add() }, now: { taskNow }, makeId: makeId, calendar: utcCalendar
+            householdId: household, database: db, kick: { await kicks.add() }, now: { taskNow }, makeId: makeId, calendar: utcCalendar, people: people
         )
         let model = model
         followers = [Task { await model.start() }, Task { await model.startAssets() }]
@@ -54,10 +57,11 @@ final class TaskHarness {
     deinit { followers.forEach { $0.cancel() } }
 }
 
-func taskRow(_ id: UUID = UUID(), title: String, rrule: String? = nil, nextDue: String? = nil, assetId: UUID? = nil) -> [String: JSONValue] {
+func taskRow(_ id: UUID = UUID(), title: String, rrule: String? = nil, nextDue: String? = nil, assetId: UUID? = nil, assignedTo: UUID? = nil) -> [String: JSONValue] {
     [
         "id": .string(id.uuidString.lowercased()), "title": .string(title), "rrule": rrule.map { JSONValue.string($0) } ?? .null,
         "next_due": nextDue.map { JSONValue.string($0) } ?? .null, "asset_id": assetId.map { JSONValue.string($0.uuidString.lowercased()) } ?? .null,
+        "assigned_to": assignedTo.map { JSONValue.string($0.uuidString.lowercased()) } ?? .null,
         "description": .null, "deleted_at": .null, "created_at": .string("2026-01-01T00:00:00.000Z"),
     ]
 }
