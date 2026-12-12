@@ -7,6 +7,7 @@ import { useSync } from '../sync/SyncEngine.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { AssetFormFields } from './AssetSheet.tsx';
+import { QrLabelSheet } from './QrLabelSheet.tsx';
 import { assetFormOf, saveAsset, warrantyCaption, warrantyState, type AssetForm } from './Assets.ts';
 import { liveHouses } from './House.ts';
 import styles from './Assets.module.css';
@@ -19,7 +20,7 @@ const money = (value: number, currency: string) => {
   }
 };
 
-// DESIGN E9. The QR label (MAINT-14), cost totals (MAINT-10) and log entries (MAINT-06) are other stories.
+// DESIGN E9. The QR label opens E10 (MAINT-14). Cost totals (MAINT-10) and log entries (MAINT-06) are other stories.
 export function AssetDetail() {
   const { id = '' } = useParams();
   const { status, db, household, modules } = useHousehold();
@@ -29,6 +30,7 @@ export function AssetDetail() {
   syncRef.current = sync;
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [labelOpen, setLabelOpen] = useState(false);
   const asset = useLiveQuery(async () => (db ? ((await db.asset.get(id)) ?? null) : undefined), [db, id]);
   const houses = useLiveQuery(async () => (db && householdId ? liveHouses(await db.house.where('household_id').equals(householdId).toArray()) : []), [db, householdId]);
   const tasks = useLiveQuery(async () => (db ? (await db.maint_task.filter((t) => t.asset_id === id && t.deleted_at == null).toArray()) : []), [db, id]);
@@ -70,9 +72,14 @@ export function AssetDetail() {
       {back}
       <div className={styles.head}>
         <h2 className={styles.heading}>{asset.name}</h2>
-        <button type="button" className={styles.secondary} onClick={() => setEditing(true)}>
-          Edit
-        </button>
+        <span className={styles.labelActions}>
+          <button type="button" className={styles.secondary} onClick={() => setLabelOpen(true)}>
+            QR label
+          </button>
+          <button type="button" className={styles.secondary} onClick={() => setEditing(true)}>
+            Edit
+          </button>
+        </span>
       </div>
       <div className={styles.facts}>
         {fact('Kind', asset.kind)}
@@ -120,6 +127,7 @@ export function AssetDetail() {
           </ul>
         )}
       </section>
+      {labelOpen ? <QrLabelSheet asset={asset} onClose={() => setLabelOpen(false)} /> : null}
       {editing ? (
         <Sheet title="Edit asset" onClose={() => setEditing(false)}>
           <AssetFormFields key={asset.id} id="asset-edit" initial={assetFormOf(asset)} houses={houses ?? []} onSave={save} />

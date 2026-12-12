@@ -22,13 +22,14 @@ const POLL_MS = 200;
 
 const detectorCtor = (): DetectorCtor | undefined => (globalThis as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
 
-export const browserScannerDevice: ScannerDevice = {
+/** A camera scanner for the given BarcodeDetector formats. */
+export const createScannerDevice = (formats: string[]): ScannerDevice => ({
   supported: () => detectorCtor() !== undefined && typeof navigator.mediaDevices?.getUserMedia === 'function',
   async start(video, onCode) {
     const Ctor = detectorCtor();
     if (!Ctor) throw new DOMException('BarcodeDetector missing', 'NotSupportedError');
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const detector = new Ctor({ formats: FORMATS });
+    const detector = new Ctor({ formats });
     video.srcObject = stream;
     await video.play().catch(() => undefined);
     const track = stream.getVideoTracks()[0];
@@ -60,4 +61,9 @@ export const browserScannerDevice: ScannerDevice = {
       },
     };
   },
-};
+});
+
+export const browserScannerDevice: ScannerDevice = createScannerDevice(FORMATS);
+
+/** MAINT-14: asset labels are QR codes. */
+export const qrScannerDevice: ScannerDevice = createScannerDevice(['qr_code']);

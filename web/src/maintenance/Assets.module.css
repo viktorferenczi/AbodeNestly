@@ -159,3 +159,44 @@
   color: inherit;
   font: inherit;
 }
+
+.label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: #fff;
+  color: #000;
+}
+
+.qr {
+  width: min(70vw, 320px);
+  height: auto;
+}
+
+.labelName {
+  margin: 0;
+  font-size: var(--font-heading);
+  font-weight: 600;
+  text-align: center;
+}
+
+.labelActions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.scan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.scanVideo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-card);
+  background: #000;
+  object-fit: cover;
+}
