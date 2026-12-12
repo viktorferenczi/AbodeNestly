@@ -1,8 +1,10 @@
 import type {
   Activity,
+  Asset,
   Attachment,
   Category,
   House,
+  MaintTask,
   AttachmentEntity,
   ItemPrice,
   ListItem,
@@ -22,7 +24,6 @@ import Dexie, { type Table } from 'dexie';
 
 // Minimal local rows for CORE-09 search; each module's list story appends columns with its own version bump.
 type NamedRow = { id: string; household_id: string; name: string; deleted_at: string | null };
-export type MaintTaskRow = { id: string; household_id: string; title: string; deleted_at: string | null };
 export type OutboxRow = { seq?: number; table: string; op: string; payload: unknown };
 /** SHOP-08: a mutation the server rejected. Same `seq` as the outbox row it came from, so a retry keeps its place. */
 export type OutboxFailedRow = {
@@ -63,8 +64,8 @@ export class HouseholdDb extends Dexie {
   pantry_movement!: Table<PantryMovement, string>;
   recipe!: Table<Recipe, string>;
   recipe_ingredient!: Table<RecipeIngredient, string>;
-  asset!: Table<NamedRow, string>;
-  maint_task!: Table<MaintTaskRow, string>;
+  asset!: Table<Asset, string>;
+  maint_task!: Table<MaintTask, string>;
   house!: Table<House, string>;
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;
@@ -153,6 +154,10 @@ export class HouseholdDb extends Dexie {
     // MAINT-01: the house profile, pushable and pulled, so the cursor resets like version 6.
     this.version(13)
       .stores({ house: 'id, household_id' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // MAINT-02: assets, pushable and pulled, so the cursor resets like version 6. The `asset` store exists since version 3.
+    this.version(14)
+      .stores({ asset: 'id, household_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

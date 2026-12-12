@@ -41,8 +41,15 @@ fun MaintenanceTab(
     modifier: Modifier = Modifier,
 ) {
     var houseOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var assetsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     Box(modifier.fillMaxSize().testTag("tab.maintenance.content")) {
-        if (houseOpen) {
+        if (assetsOpen) {
+            BackHandler { assetsOpen = false }
+            val assets: AssetsViewModel = viewModel(key = "maintenance.assets.$householdId") {
+                AssetsViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+            }
+            AssetsScreen(assets, onBack = { assetsOpen = false })
+        } else if (houseOpen) {
             BackHandler { houseOpen = false }
             // Keyed by household: the screen follows that household's database, and a switch starts a fresh model.
             val house: HouseViewModel = viewModel(key = "maintenance.house.$householdId") {
@@ -50,13 +57,13 @@ fun MaintenanceTab(
             }
             HouseScreen(house, onBack = { houseOpen = false })
         } else {
-            MaintenanceHome(onOpenHouse = { houseOpen = true })
+            MaintenanceHome(onOpenHouse = { houseOpen = true }, onOpenAssets = { assetsOpen = true })
         }
     }
 }
 
 @Composable
-internal fun MaintenanceHome(onOpenHouse: () -> Unit) {
+internal fun MaintenanceHome(onOpenHouse: () -> Unit, onOpenAssets: () -> Unit = {}) {
     val tokens = LocalTokens.current
     Column(Modifier.fillMaxSize().background(tokens.bg).testTag("maintenance.home")) {
         Text(
@@ -64,5 +71,6 @@ internal fun MaintenanceHome(onOpenHouse: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(Tokens.ScreenPadding).semantics { heading() },
         )
         ListRow(title = "House", onClick = onOpenHouse, modifier = Modifier.testTag("maintenance.house"))
+        ListRow(title = "Assets", onClick = onOpenAssets, modifier = Modifier.testTag("maintenance.assets"))
     }
 }

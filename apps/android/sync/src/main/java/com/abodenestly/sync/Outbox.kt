@@ -20,13 +20,13 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tables the server accepts in `POST /sync` today (SHOP-08-api). Everything else stays queued and is never sent. */
-val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house")
+val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house", "asset")
 
 /** The household-scoped tables SPEC §6.2 lets a client write. Names go into SQL, so [Outbox] checks against this set. */
-internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("asset", "maint_task", "contractor")
+internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("maint_task", "contractor")
 
 /** Columns the server owns; they never go out in `data` (SPEC §6.2). */
-internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token")
+internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token", "qr_code")
 
 /** Tables whose `name_key` is a real, client-sent column (the item_price key); elsewhere the server derives it. Mirrors push.ts. */
 internal val CLIENT_NAME_KEY_TABLES: Set<String> = setOf("item_price")
@@ -298,7 +298,7 @@ internal fun contentValues(raw: SupportSQLiteDatabase, table: String, row: JsonO
     return ContentValues().apply {
         row.forEach { (key, value) ->
             if (key !in columns) return@forEach
-            val money = if (table == "item_price" && key == "price" && value is JsonPrimitive && value !is JsonNull) value.content.toBigDecimalOrNull() else null
+            val money = if (((table == "item_price" && key == "price") || (table == "asset" && key == "purchase_price")) && value is JsonPrimitive && value !is JsonNull) value.content.toBigDecimalOrNull() else null
             // Money is stored as its canonical digit text, never through a Double (AGENTS.md §4); a pulled number or string lands the same.
             if (money != null) put(key, priceText(money)) else putJson(key, value)
         }

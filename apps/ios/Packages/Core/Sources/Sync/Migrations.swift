@@ -360,6 +360,34 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // MAINT-02: the server's `asset` columns. The table exists since v3 (id, household_id, name, deleted_at), so the
+        // rest are added, like v8 did for `pantry_item`. Money and dates follow the earlier tables: `purchase_price` is
+        // exact decimal TEXT (as `item_price.price`), the two `date` columns are `YYYY-MM-DD`. The cursor resets so
+        // assets below it arrive with their new columns.
+        migrator.registerMigration("v15") { db in
+            for (name, type) in [
+                ("house_id", "TEXT"), ("kind", "TEXT"), ("brand", "TEXT"), ("model", "TEXT"), ("serial", "TEXT"), ("room", "TEXT"),
+                ("purchase_date", "TEXT"), ("purchase_price", "TEXT"), ("warranty_until", "TEXT"), ("qr_code", "TEXT"),
+                ("notes", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT"), ("sync_seq", "INTEGER"),
+            ] {
+                try db.execute(sql: "ALTER TABLE asset ADD COLUMN \(name) \(type)")
+            }
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
+        // MAINT-03: the server's `maint_task` columns. The table exists since v3 (id, household_id, title, deleted_at), so the
+        // rest are added like v15 did for `asset`. `rrule` is the RFC 5545 value (null = one-off); `next_due` and the
+        // `date` columns are `YYYY-MM-DD`. The cursor resets so tasks below it arrive with their new columns.
+        migrator.registerMigration("v16") { db in
+            for (name, type) in [
+                ("house_id", "TEXT"), ("asset_id", "TEXT"), ("description", "TEXT"), ("rrule", "TEXT"), ("next_due", "TEXT"),
+                ("assigned_to", "TEXT"), ("season", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT"), ("sync_seq", "INTEGER"),
+            ] {
+                try db.execute(sql: "ALTER TABLE maint_task ADD COLUMN \(name) \(type)")
+            }
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }

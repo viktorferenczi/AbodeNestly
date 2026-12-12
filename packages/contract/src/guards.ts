@@ -7,6 +7,7 @@ import type {
   SignAttachmentRequest,
   ConsumablesToListRequest,
   MaintLogInput,
+  ApplyTemplateRequest,
   UpdateModulesRequest,
   RegisterDeviceRequest,
 } from './types.ts';
@@ -53,6 +54,14 @@ export function isMaintLogInput(v: unknown): v is MaintLogInput {
     absentOrNull(v.contractor_id, isUuidString) &&
     absentOrNull(v.cost, (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0) &&
     absentOrNull(v.notes, (x) => typeof x === 'string')
+  );
+}
+
+export function isApplyTemplateRequest(v: unknown): v is ApplyTemplateRequest {
+  return (
+    isRecord(v) &&
+    (v.house_id === undefined || isUuidString(v.house_id)) &&
+    (v.household_id === undefined || isUuidString(v.household_id))
   );
 }
 

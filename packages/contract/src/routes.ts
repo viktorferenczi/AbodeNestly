@@ -361,6 +361,21 @@ export const routes: Route[] = [
     },
   },
   {
+    method: 'post',
+    path: '/templates/{id}/apply',
+    summary: 'Create a task per item of a checklist template',
+    public: false,
+    requestBody: {
+      schemaName: 'ApplyTemplateRequest',
+      schema: { type: 'object', properties: { house_id: uuid, household_id: uuid } },
+    },
+    response: {
+      status: 200,
+      schemaName: 'ApplyTemplateResponse',
+      schema: { type: 'array', items: maintTaskSchema },
+    },
+  },
+  {
     method: 'get',
     path: '/pantry/can-make',
     summary: 'Recipes whose ingredients are all in stock',

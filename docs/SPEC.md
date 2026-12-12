@@ -316,7 +316,7 @@ Plain CRUD goes **through Supabase directly** from the clients (RLS enforces acc
 | POST | `/lists/{id}/share` | Create/rotate read-only share link | — | `{ url }` |
 | DELETE | `/lists/{id}/share` | Revoke share link | — | `204` |
 | GET | `/shared/{token}` **public** | Read-only list view data (§11: name and unchecked items only; 404 if shopping is off) | — | `{ list: { name }, items: { name, quantity }[] }` |
-| POST | `/templates/{id}/apply` | Create tasks from checklist template | `{ house_id? }` | `MaintTask[]` |
+| POST | `/templates/{id}/apply` | Create tasks from checklist template (a global template needs `house_id` or `household_id`) | `{ house_id?, household_id? }` | `MaintTask[]` |
 | GET | `/export/maintenance.pdf` | Export maintenance log | `household_id`, `from?`, `to?` | `application/pdf` |
 | GET | `/reports/maintenance-costs` | Cost report | `household_id`, `year?`, `asset_id?` | `CostReport` |
 | GET | `/pantry/usage` | Consumption stats | `household_id` | `UsageStat[]` |
@@ -1856,8 +1856,12 @@ begin
   select a.household_id, m.user_id, 'warranty', 'Warranty ending', a.name || ' warranty ends ' || to_char(a.warranty_until, 'DD Mon'),
          jsonb_build_object('asset_id', a.id)
   from asset a
+  join household h on h.id = a.household_id and h.module_maintenance and h.deleted_at is null
   join member m on m.household_id = a.household_id and m.left_at is null
-  where a.deleted_at is null and a.warranty_until = current_date + 30;
+  left join notification_pref np on np.user_id = m.user_id and np.household_id = a.household_id and np.type = 'warranty'
+  where a.deleted_at is null and a.warranty_until = current_date + 30 and coalesce(np.enabled, true)
+    and not exists (select 1 from notification n where n.type='warranty' and n.user_id=m.user_id
+                    and n.data->>'asset_id' = a.id::text and n.created_at > now() - interval '1 day');
 end $$;
 
 revoke execute on function enqueue_daily_notifications() from public, anon, authenticated, service_role;

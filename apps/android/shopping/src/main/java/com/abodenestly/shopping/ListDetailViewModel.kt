@@ -695,7 +695,8 @@ class ListDetailViewModel(
         val item = mutableState.value.restock ?: return
         mutableState.update { it.copy(restock = null) }
         val pantryItemId = item.pantryItemId
-        if (!yes || pantryItemId == null) return
+        // X2: Yes writes only while the pantry module is on; if it was switched off while the prompt was open, nothing is queued.
+        if (!yes || !mutableState.value.pantryOn || pantryItemId == null) return
         scope.launch {
             val written = try {
                 database.restock(householdId, pantryItemId, item.quantity, now())
