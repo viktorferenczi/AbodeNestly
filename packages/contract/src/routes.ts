@@ -25,6 +25,8 @@ export type Route = {
   // Only 204 may omit the body schema, so a 200/201 can never publish without one.
   response:
     | { status: 204; schemaName?: undefined; schema?: undefined }
+    // A binary body (a PDF): documented by its media type, with no JSON schema.
+    | { status: 200; contentType: string; schemaName?: undefined; schema?: undefined }
     | { status: number; schemaName: string; schema?: JsonSchema };
 };
 
@@ -374,6 +376,18 @@ export const routes: Route[] = [
       schemaName: 'ApplyTemplateResponse',
       schema: { type: 'array', items: maintTaskSchema },
     },
+  },
+  {
+    method: 'get',
+    path: '/export/maintenance.pdf',
+    summary: 'Export the maintenance log as a PDF',
+    public: false,
+    query: [
+      { name: 'household_id', schema: uuid, required: true },
+      { name: 'from', schema: { type: 'string', format: 'date' }, required: false },
+      { name: 'to', schema: { type: 'string', format: 'date' }, required: false },
+    ],
+    response: { status: 200, contentType: 'application/pdf' },
   },
   {
     method: 'get',
