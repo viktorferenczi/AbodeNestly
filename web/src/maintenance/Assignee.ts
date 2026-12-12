@@ -1,6 +1,6 @@
 import type { MaintTask } from '@abodenestly/contract';
 import type { MemberRow } from '../core/api/apiClient.ts';
-import { initials } from '../core/Members.ts';
+import { initials, memberName } from '../core/Members.ts';
 
 export type Assignee = { userId: string; name: string; initials: string; isMe: boolean };
 
@@ -8,7 +8,8 @@ export type Assignee = { userId: string; name: string; initials: string; isMe: b
 export function assigneeOf(task: Pick<MaintTask, 'assigned_to'>, me: string | null, members: MemberRow[]): Assignee | null {
   const id = task.assigned_to;
   if (!id) return null;
-  const name = members.find((m) => m.member.user_id === id)?.profile?.display_name ?? 'Member';
+  const row = members.find((m) => m.member.user_id === id);
+  const name = row ? memberName(row) : 'Member';
   return { userId: id, name, initials: initials(name === 'Member' ? undefined : name), isMe: id === me };
 }
 
