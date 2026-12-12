@@ -488,6 +488,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: Global section (Spring, Autumn, …) · Household section · tap → items preview with "Apply to house" → creates tasks → toast.
 - States: `global-only` · `with-custom` · `applying`.
 - Offline: apply needs API; preview works.
+- Web (MAINT-12-web): templates are not in the sync list, so they are read online under RLS (Seasonal = global rows, Your household = this household's). This household's templates and items are cached in the local-only Dexie store `template_cache` (version 17), so offline they still preview; seasonal ones are not cached and are not listed offline, and Apply is disabled offline. Tapping a row opens a sheet with its items and "Apply to house" (a house picker only when there are several houses); a successful apply stores the returned tasks locally, kicks sync and shows an "Added N tasks" status. "+" opens a sheet to add a household checklist (name, season, one task per line); it is an online direct write.
 
 ### E15. Cost report
 - Route: `/maintenance/reports` · Purpose: MAINT-10.

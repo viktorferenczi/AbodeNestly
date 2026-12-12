@@ -8,3 +8,4 @@ export { Contractors } from './Contractors.tsx';
 export { LogList } from './LogList.tsx';
 export { LogDetail } from './LogDetail.tsx';
 export { Dashboard } from './Dashboard.tsx';
+export { Templates } from './Templates.tsx';

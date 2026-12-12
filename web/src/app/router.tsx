@@ -13,7 +13,7 @@ import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, StoreDetail, Stores } from '../shopping/index.ts';
 import { EatSoon, Inbox, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
-import { AssetDetail, Assets, Contractors, Dashboard, House, LogDetail, LogList, TaskDetail, TasksList } from '../maintenance/index.ts';
+import { AssetDetail, Assets, Contractors, Dashboard, House, LogDetail, LogList, TaskDetail, TasksList, Templates } from '../maintenance/index.ts';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
 
@@ -75,6 +75,7 @@ export function createAppRouter() {
                 { path: '/maintenance/tasks', element: <TasksList /> },
                 { path: '/maintenance/tasks/:id', element: <TaskDetail /> },
                 { path: '/maintenance/contractors', element: <Contractors /> },
+                { path: '/maintenance/templates', element: <Templates /> },
                 { path: '/maintenance/log', element: <LogList /> },
                 { path: '/maintenance/log/:id', element: <LogDetail /> },
               ],

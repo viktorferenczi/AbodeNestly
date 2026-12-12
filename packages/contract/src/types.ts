@@ -57,6 +57,22 @@ export interface Contractor extends Synced {
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
+/** MAINT-12: `household_id` null is a global template (readable by every member, never writable). Not in the sync list. */
+export interface ChecklistTemplate {
+  id: UUID;
+  household_id: UUID | null;
+  name: string;
+  season: Season | null;
+}
+
+export interface ChecklistTemplateItem {
+  id: UUID;
+  household_id: UUID | null;
+  template_id: UUID;
+  title: string;
+  rrule: string | null;
+}
+
 export interface MaintTask extends Synced {
   house_id: UUID | null;
   asset_id: UUID | null;
