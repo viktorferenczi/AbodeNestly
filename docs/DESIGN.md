@@ -430,6 +430,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `new` · `edit`.
 - Offline: full.
 - Web (MAINT-15-web): E5 has an Assignee select (Nobody, Me, then the other members from the cached member list); saving writes `assigned_to` (null for Nobody). E3 shows the assignee as an initials avatar with the name and a line saying who the reminder goes to (only the assignee, or everyone in the household); E2 rows show the initials on the right.
+- iOS (MAINT-15-ios): E5 `TaskFormView` has an Assignee picker (Nobody, Me, then the other members from the members cache the app hands over as `MaintenancePeople`); it is hidden while the cache is empty. Saving writes `assigned_to` (null for Nobody) through the outbox, so it works offline. E3 `TaskDetailView` shows an Assignee row (avatar and name, "Me" for you) and a footnote: "The reminder goes only to …" or "The reminder goes to everyone in the household." E2 rows show the avatar on the right and read it to VoiceOver as the row's value. A member the cache cannot name is "Member" and stays selected.
 
 ### E6. Log
 - Route: `/maintenance/log` · Purpose: MAINT-06, 13.

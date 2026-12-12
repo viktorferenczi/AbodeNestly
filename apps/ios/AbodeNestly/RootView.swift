@@ -748,7 +748,14 @@ private struct MaintenanceScreen: View {
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         ))
         _tasks = State(initialValue: TasksModel(
-            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+            householdId: householdId, database: environment.database, kick: { await sync.kick() },
+            // MAINT-15: the assignee picker and avatars name members from the last members list read.
+            people: {
+                let rows = MembersModel.sortMembers(MembersCache().read(householdId: householdId) ?? [])
+                return MaintenancePeople(
+                    meId: userId, members: rows.map { MaintenancePeople.Person(id: $0.id, name: MembersModel.displayName($0)) }
+                )
+            }
         ))
         _contractors = State(initialValue: ContractorsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }

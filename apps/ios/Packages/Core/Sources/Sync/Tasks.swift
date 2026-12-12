@@ -10,14 +10,20 @@ public struct MaintTaskRow: Sendable, Equatable, Identifiable {
     public var assetId: UUID?
     public var rrule: String?
     public var nextDue: String?
+    /// The member the task is for (MAINT-15); nil is the whole household.
+    public var assignedTo: UUID?
 
-    public init(id: UUID, title: String, description: String? = nil, assetId: UUID? = nil, rrule: String? = nil, nextDue: String? = nil) {
+    public init(
+        id: UUID, title: String, description: String? = nil, assetId: UUID? = nil, rrule: String? = nil, nextDue: String? = nil,
+        assignedTo: UUID? = nil
+    ) {
         self.id = id
         self.title = title
         self.description = description
         self.assetId = assetId
         self.rrule = rrule
         self.nextDue = nextDue
+        self.assignedTo = assignedTo
     }
 }
 
@@ -31,7 +37,7 @@ extension HouseholdDatabase {
             try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, title, description, asset_id, rrule, next_due FROM maint_task
+                SELECT id, title, description, asset_id, rrule, next_due, assigned_to FROM maint_task
                 WHERE household_id = ? AND deleted_at IS NULL
                 ORDER BY next_due IS NULL, next_due, title COLLATE NOCASE, id
                 """,
@@ -41,7 +47,8 @@ extension HouseholdDatabase {
                 return MaintTaskRow(
                     id: id, title: title, description: row["description"] as String?,
                     assetId: (row["asset_id"] as String?).flatMap { UUID(uuidString: $0) }, rrule: row["rrule"] as String?,
-                    nextDue: row["next_due"] as String?
+                    nextDue: row["next_due"] as String?,
+                    assignedTo: (row["assigned_to"] as String?).flatMap { UUID(uuidString: $0) }
                 )
             }
         }

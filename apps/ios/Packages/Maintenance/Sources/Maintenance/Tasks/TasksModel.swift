@@ -22,11 +22,12 @@ public final class TasksModel {
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
     @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let peopleSource: @MainActor () -> MaintenancePeople
 
     public init(
         householdId: UUID, database: HouseholdDatabase, kick: @escaping @Sendable () async -> Void,
         now: @escaping @MainActor () -> Date = { Date() }, makeId: @escaping @MainActor () -> UUID = { UUID() },
-        calendar: Calendar = .current
+        calendar: Calendar = .current, people: @escaping @MainActor () -> MaintenancePeople = { MaintenancePeople() }
     ) {
         self.householdId = householdId
         self.database = database
@@ -34,10 +35,18 @@ public final class TasksModel {
         self.now = now
         self.makeId = makeId
         self.calendar = calendar
+        self.peopleSource = people
     }
 
     /// Today as the UTC day of the device's calendar date, the zone `next_due` is compared in.
     public var today: Date { Assets.localToday(now: now(), calendar: calendar) }
+
+    /// The household's members as last read from the members cache (MAINT-15); read when a screen builds, so a refreshed
+    /// list shows without reopening the household.
+    public var people: MaintenancePeople { peopleSource() }
+
+    /// Who a task is assigned to; nil when it is for everyone.
+    public func assignee(_ row: MaintTaskRow) -> Assignee? { Tasks.assignee(of: row.assignedTo, people: people) }
 
     public func task(_ id: UUID) -> MaintTaskRow? { tasks.first { $0.id == id } }
 
