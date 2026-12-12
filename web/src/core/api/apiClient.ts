@@ -1,5 +1,10 @@
 import type {
   ApiError,
+  ApplyTemplateRequest,
+  ApplyTemplateResponse,
+  ChecklistTemplate,
+  ChecklistTemplateItem,
+  Season,
   CreateHouseholdRequest,
   CreateInviteRequest,
   DoneTaskResponse,
@@ -21,6 +26,7 @@ import type {
   UpdateModulesRequest,
 } from '@abodenestly/contract';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { TemplateCacheRow } from '../../sync/db.ts';
 
 export type ApiFailure = {
   code: 'validation' | 'invalid_code' | 'network' | 'unknown' | 'last_owner' | 'forbidden' | 'not_found' | 'module_disabled' | 'retryable';
@@ -75,7 +81,21 @@ export interface ApiClient {
   registerDevice(body: RegisterDeviceRequest): Promise<ApiResult<null>>;
   /** MAINT-05: POST /tasks/{id}/done. Writes the log and rolls a recurring task's `next_due`; 404 → `not_found`, 400 → `validation`, module off → `module_disabled`. */
   doneTask(taskId: string, body: MaintLogInput): Promise<ApiResult<DoneTaskResponse>>;
+  /** MAINT-12: global templates and this household's, each with its live items. Read under RLS (no sync, no API route); needs a network. */
+  fetchTemplates(householdId: string): Promise<ApiResult<TemplateCacheRow[]>>;
+  /** MAINT-12: adds a household template and its items. Direct write under RLS, needs a network; nothing is left behind when the items fail. */
+  createTemplate(input: NewTemplate): Promise<ApiResult<null>>;
+  /** MAINT-12: POST /templates/{id}/apply. 404 → `not_found`, 400 → `validation`, module off → `module_disabled`. */
+  applyTemplate(templateId: string, body: ApplyTemplateRequest): Promise<ApiResult<ApplyTemplateResponse>>;
 }
+
+export type NewTemplate = {
+  id: string;
+  householdId: string;
+  name: string;
+  season: Season | null;
+  items: Array<{ id: string; title: string }>;
+};
 
 /** PUTs the bytes to the signed `upload_url` (plain fetch, no bearer: the URL carries the token). */
 export type UploadFn = (url: string, blob: Blob, mime: string) => Promise<ApiResult<null>>;
@@ -415,6 +435,51 @@ export function createHttpApiClient(baseUrl: string, supabase: SupabaseClient): 
     },
     doneTask(taskId, body) {
       return call<DoneTaskResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/done`, body, (s) => s === 200 || s === 201, toDoneFailure);
+    },
+    applyTemplate(templateId, body) {
+      return call<ApplyTemplateResponse>('POST', `/templates/${encodeURIComponent(templateId)}/apply`, body, (s) => s === 200 || s === 201, toDoneFailure);
+    },
+    async fetchTemplates(householdId) {
+      try {
+        const scope = `household_id.is.null,household_id.eq.${householdId}`;
+        const [templates, items] = await Promise.all([
+          supabase.from('checklist_template').select('*').is('deleted_at', null).or(scope),
+          supabase.from('checklist_template_item').select('*').is('deleted_at', null).or(scope).order('created_at'),
+        ]);
+        if (templates.error || items.error) return { ok: false, error: { code: 'unknown' } };
+        const byTemplate = new Map<string, ChecklistTemplateItem[]>();
+        for (const i of (items.data ?? []) as ChecklistTemplateItem[]) {
+          byTemplate.set(i.template_id, [...(byTemplate.get(i.template_id) ?? []), i]);
+        }
+        const rows = ((templates.data ?? []) as ChecklistTemplate[]).map((t) => ({
+          id: t.id,
+          household_id: t.household_id,
+          name: t.name,
+          season: t.season,
+          items: byTemplate.get(t.id) ?? [],
+        }));
+        return { ok: true, value: rows };
+      } catch {
+        return { ok: false, error: { code: 'network' } };
+      }
+    },
+    async createTemplate(input) {
+      try {
+        const { error } = await supabase
+          .from('checklist_template')
+          .insert({ id: input.id, household_id: input.householdId, name: input.name, season: input.season });
+        if (error) return { ok: false, error: { code: 'unknown' } };
+        const items = input.items.map((i) => ({ id: i.id, household_id: input.householdId, template_id: input.id, title: i.title }));
+        const added = items.length ? await supabase.from('checklist_template_item').insert(items) : { error: null };
+        if (added.error) {
+          // A template with no items would apply to nothing; remove it so the retry starts clean.
+          await supabase.from('checklist_template').delete().eq('id', input.id);
+          return { ok: false, error: { code: 'unknown' } };
+        }
+        return { ok: true, value: null };
+      } catch {
+        return { ok: false, error: { code: 'network' } };
+      }
     },
     async registerDevice(body) {
       const result = await call<null>('POST', '/devices', body, (s) => s === 204 || s === 200, () => ({ code: 'unknown' }));

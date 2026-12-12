@@ -3,6 +3,8 @@ import type {
   Asset,
   Attachment,
   Category,
+  ChecklistTemplate,
+  ChecklistTemplateItem,
   Contractor,
   House,
   MaintLog,
@@ -57,6 +59,9 @@ export type AttachmentOutboxRow = {
 export type MetaRow = { key: string; value: number };
 
 /** One database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
+/** MAINT-12: a checklist template with its live items, as read online and cached for the offline preview. */
+export type TemplateCacheRow = ChecklistTemplate & { items: ChecklistTemplateItem[] };
+
 export class HouseholdDb extends Dexie {
   shopping_list!: Table<ShoppingList, string>;
   activity!: Table<Activity, string>;
@@ -75,6 +80,7 @@ export class HouseholdDb extends Dexie {
   category!: Table<Category, string>;
   unit_conversion!: Table<UnitConversion, [string, string, string]>;
   contractor!: Table<Contractor, string>;
+  template_cache!: Table<TemplateCacheRow, string>;
   attachment!: Table<Attachment, string>;
   attachment_outbox!: Table<AttachmentOutboxRow, string>;
   notification_pref!: Table<NotificationPref, [string, string, string]>;
@@ -169,6 +175,9 @@ export class HouseholdDb extends Dexie {
     this.version(16)
       .stores({ maint_log: 'id, household_id, task_id, asset_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // MAINT-12: the last online read of this household's checklist templates, so E14 can preview them offline. Local only:
+    // never pushed or pulled, so the cursor stays. Global templates are not cached.
+    this.version(17).stores({ template_cache: 'id, household_id' });
   }
 }
 

@@ -1,4 +1,6 @@
 import type {
+  ApplyTemplateRequest,
+  ApplyTemplateResponse,
   DoneTaskResponse,
   MaintLogInput,
   Household,
@@ -15,7 +17,8 @@ import type {
   SyncPushResponse,
   UpdateModulesRequest,
 } from '@abodenestly/contract';
-import type { ApiClient, ApiResult, MemberRow } from './apiClient.ts';
+import type { TemplateCacheRow } from '../../sync/db.ts';
+import type { ApiClient, ApiResult, MemberRow, NewTemplate } from './apiClient.ts';
 
 // Hand-written fake (TESTING §2 forbids mocking libraries). Records calls, returns what the test sets.
 export class FakeApiClient implements ApiClient {
@@ -57,6 +60,12 @@ export class FakeApiClient implements ApiClient {
   getProductResult: ApiResult<Product> | ((barcode: string) => ApiResult<Product>) = { ok: false, error: { code: 'not_found' } };
   doneTaskCalls: Array<{ taskId: string; body: MaintLogInput }> = [];
   doneTaskResult: ApiResult<DoneTaskResponse> = { ok: false, error: { code: 'network' } };
+  fetchTemplatesCalls: string[] = [];
+  fetchTemplatesResult: ApiResult<TemplateCacheRow[]> = { ok: true, value: [] };
+  createTemplateCalls: NewTemplate[] = [];
+  createTemplateResult: ApiResult<null> = { ok: true, value: null };
+  applyTemplateCalls: Array<{ templateId: string; body: ApplyTemplateRequest }> = [];
+  applyTemplateResult: ApiResult<ApplyTemplateResponse> = { ok: false, error: { code: 'network' } };
   shareCalls: string[] = [];
   stopCalls: string[] = [];
   sharedCalls: string[] = [];
@@ -164,6 +173,21 @@ export class FakeApiClient implements ApiClient {
   doneTask(taskId: string, body: MaintLogInput) {
     this.doneTaskCalls.push({ taskId, body });
     return this.respond(() => this.doneTaskResult);
+  }
+
+  fetchTemplates(householdId: string) {
+    this.fetchTemplatesCalls.push(householdId);
+    return this.respond(() => this.fetchTemplatesResult);
+  }
+
+  createTemplate(input: NewTemplate) {
+    this.createTemplateCalls.push(input);
+    return this.respond(() => this.createTemplateResult);
+  }
+
+  applyTemplate(templateId: string, body: ApplyTemplateRequest) {
+    this.applyTemplateCalls.push({ templateId, body });
+    return this.respond(() => this.applyTemplateResult);
   }
 
   shareList(listId: string) {
