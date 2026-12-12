@@ -14,7 +14,8 @@ export const PRESETS = {
   twice: { label: 'Twice a year', rule: { freq: 'MONTHLY', interval: 6 } },
   yearly: { label: 'Yearly', rule: { freq: 'YEARLY', interval: 1 } },
 } as const satisfies Record<string, { label: string; rule: Rule }>;
-export type PresetKey = keyof typeof PRESETS | 'custom';
+/** `oneoff` is a task with no rule: one date, and finishing it does not reschedule it (MAINT-04). */
+export type PresetKey = keyof typeof PRESETS | 'custom' | 'oneoff';
 
 export const UNITS: { freq: Freq; label: string; one: string; many: string }[] = [
   { freq: 'DAILY', label: 'Days', one: 'day', many: 'days' },
@@ -79,7 +80,8 @@ export function shortDay(dateISO: string, today: string, locale?: string): strin
 /** DESIGN E3 schedule line: "Every 3 months · next 12 Mar". A rule this client cannot read is shown as stored. */
 export function scheduleLine(task: Pick<MaintTask, 'rrule' | 'next_due'>, today: string, locale?: string): string {
   const rule = parseRule(task.rrule);
-  const every = rule ? describeRule(rule) : task.rrule ? `Repeats (${task.rrule})` : 'One-off';
+  const every = rule ? describeRule(rule) : `Repeats (${task.rrule})`;
+  if (!task.rrule) return task.next_due ? `One-off · due ${shortDay(task.next_due, today, locale)}` : 'One-off';
   return task.next_due ? `${every} · next ${shortDay(task.next_due, today, locale)}` : every;
 }
 
@@ -91,9 +93,11 @@ export type TaskForm = {
   /** Custom only, as typed. */
   interval: string;
   unit: Freq;
-  /** `YYYY-MM-DD`; "First due" on a new task, "Next due" on an existing one. */
+  /** `YYYY-MM-DD`: when a recurring task is next due, or the day a one-off is due. */
   nextDue: string;
   description: string;
+  /** A member's user id, or empty for nobody in particular (MAINT-15). */
+  assignedTo: string;
 };
 
 /** A new task starts monthly, first due one period from today. */
@@ -105,6 +109,7 @@ export const newTaskForm = (today: string): TaskForm => ({
   unit: 'WEEKLY',
   nextDue: stepDate(today, PRESETS.monthly.rule),
   description: '',
+  assignedTo: '',
 });
 
 export function taskFormOf(t: MaintTask): TaskForm {
@@ -112,16 +117,18 @@ export function taskFormOf(t: MaintTask): TaskForm {
   return {
     title: t.title,
     assetId: t.asset_id ?? '',
-    preset: presetOf(rule),
+    preset: t.rrule == null ? 'oneoff' : presetOf(rule),
     interval: String(rule?.interval ?? 2),
     unit: rule?.freq ?? 'WEEKLY',
     nextDue: t.next_due ?? '',
     description: t.description ?? '',
+    assignedTo: t.assigned_to ?? '',
   };
 }
 
-/** The rule the form describes, or null while a custom interval is not a whole number from 1 to 999. */
+/** The rule the form describes, or null for a one-off or while a custom interval is not a whole number from 1 to 999. */
 export function formRule(f: Pick<TaskForm, 'preset' | 'interval' | 'unit'>): Rule | null {
+  if (f.preset === 'oneoff') return null;
   if (f.preset !== 'custom') return PRESETS[f.preset].rule;
   const n = f.interval.trim();
   if (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > MAX_INTERVAL) return null;
@@ -134,7 +141,7 @@ export type TaskProblems = { title?: 'empty'; interval?: 'interval'; nextDue?: '
 export function validateTask(f: TaskForm): TaskProblems {
   const out: TaskProblems = {};
   if (!f.title.trim()) out.title = 'empty';
-  if (!formRule(f)) out.interval = 'interval';
+  if (f.preset !== 'oneoff' && !formRule(f)) out.interval = 'interval';
   if (!isISODate(f.nextDue.trim())) out.nextDue = 'date';
   return out;
 }
@@ -155,15 +162,47 @@ export async function saveTask(
 ): Promise<string> {
   const f = input.form;
   const rule = formRule(f);
-  if (!rule) throw new Error('invalid schedule');
-  const fields = { title: f.title.trim(), asset_id: orNull(f.assetId), description: orNull(f.description), rrule: ruleString(rule), next_due: f.nextDue.trim() };
+  if (!rule && f.preset !== 'oneoff') throw new Error('invalid schedule');
+  const fields = { title: f.title.trim(), asset_id: orNull(f.assetId), assigned_to: orNull(f.assignedTo), description: orNull(f.description), rrule: rule ? ruleString(rule) : null, next_due: f.nextDue.trim() };
   if (input.id) {
     await mutate(db, deps).patch('maint_task', input.id, fields);
     return input.id;
   }
   const id = (deps.uuid ?? (() => crypto.randomUUID()))();
   const now = (deps.now ?? (() => new Date().toISOString()))();
-  const row: MaintTask = { id, household_id: input.householdId, house_id: null, assigned_to: null, season: null, ...fields, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
+  const row: MaintTask = { id, household_id: input.householdId, house_id: null, season: null, ...fields, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
   await mutate(db, deps).upsert('maint_task', row);
   return id;
+}
+
+const DAY_MS = 86_400_000;
+const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+
+/** The k-th date of the series anchored on `anchor`, or null when the period has no such day (RFC 5545 skips it: a monthly rule on the 31st has no February). */
+function occurrence(anchor: string, rule: Rule, k: number): string | null {
+  if (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') return iso(new Date(dayMs(anchor) + k * rule.interval * (rule.freq === 'WEEKLY' ? 7 : 1) * DAY_MS));
+  const a = new Date(`${anchor}T00:00:00Z`);
+  const months = k * rule.interval * (rule.freq === 'YEARLY' ? 12 : 1);
+  const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + months, a.getUTCDate()));
+  return d.getUTCDate() === a.getUTCDate() ? iso(d) : null;
+}
+
+/**
+ * The due date a task has once it is finished on `doneAt`, the same rule as the server (`api/_lib/recurrence.ts`, MAINT-05)
+ * so an offline save shows the date the server will confirm. A one-off keeps its date. A recurring task moves to the first
+ * date of its series (anchored on the current due date, or the done date when it has none) that is after both the current
+ * due date and the done date, and at least a day after it. Only rules this client writes are read; anything else is null
+ * ("unknown, wait for the server").
+ */
+export function rollNextDue(task: Pick<MaintTask, 'rrule' | 'next_due'>, doneAt: string): string | null {
+  if (!task.rrule) return task.next_due;
+  const rule = parseRule(task.rrule);
+  if (!rule) return null;
+  const anchor = task.next_due ?? doneAt;
+  const after = Math.max(dayMs(anchor), dayMs(doneAt));
+  for (let k = 1; k < 20_000; k++) {
+    const next = occurrence(anchor, rule, k);
+    if (next && dayMs(next) > after) return next;
+  }
+  return null;
 }

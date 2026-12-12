@@ -16,6 +16,7 @@ import acceptInvite from '../invites/[code]/accept.ts';
 import listShare from '../lists/[id]/share.ts';
 import pantryCanMake from '../pantry/can-make.ts';
 import pantryUsage from '../pantry/usage.ts';
+import maintenanceCosts from '../reports/maintenance-costs.ts';
 import product from '../products/[barcode].ts';
 import sharedList from '../shared/[token].ts';
 import sync from '../sync.ts';
@@ -34,6 +35,7 @@ const routes: Record<string, Handler> = {
   '/internal/cron/deliver-notifications': deliverNotifications,
   '/pantry/can-make': pantryCanMake,
   '/pantry/usage': pantryUsage,
+  '/reports/maintenance-costs': maintenanceCosts,
   '/sync': sync,
 };
 

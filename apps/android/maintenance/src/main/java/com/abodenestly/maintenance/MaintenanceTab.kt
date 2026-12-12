@@ -42,8 +42,22 @@ fun MaintenanceTab(
 ) {
     var houseOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var assetsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var tasksOpen by rememberSaveable(householdId) { mutableStateOf(false) }
+    var contractorsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     Box(modifier.fillMaxSize().testTag("tab.maintenance.content")) {
-        if (assetsOpen) {
+        if (contractorsOpen) {
+            BackHandler { contractorsOpen = false }
+            val contractors: ContractorsViewModel = viewModel(key = "maintenance.contractors.$householdId") {
+                ContractorsViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+            }
+            ContractorsScreen(contractors, onBack = { contractorsOpen = false })
+        } else if (tasksOpen) {
+            BackHandler { tasksOpen = false }
+            val tasks: TasksViewModel = viewModel(key = "maintenance.tasks.$householdId") {
+                TasksViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+            }
+            TasksScreen(tasks, onBack = { tasksOpen = false })
+        } else if (assetsOpen) {
             BackHandler { assetsOpen = false }
             val assets: AssetsViewModel = viewModel(key = "maintenance.assets.$householdId") {
                 AssetsViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
@@ -57,13 +71,13 @@ fun MaintenanceTab(
             }
             HouseScreen(house, onBack = { houseOpen = false })
         } else {
-            MaintenanceHome(onOpenHouse = { houseOpen = true }, onOpenAssets = { assetsOpen = true })
+            MaintenanceHome(onOpenHouse = { houseOpen = true }, onOpenAssets = { assetsOpen = true }, onOpenTasks = { tasksOpen = true }, onOpenContractors = { contractorsOpen = true })
         }
     }
 }
 
 @Composable
-internal fun MaintenanceHome(onOpenHouse: () -> Unit, onOpenAssets: () -> Unit = {}) {
+internal fun MaintenanceHome(onOpenHouse: () -> Unit, onOpenAssets: () -> Unit = {}, onOpenTasks: () -> Unit = {}, onOpenContractors: () -> Unit = {}) {
     val tokens = LocalTokens.current
     Column(Modifier.fillMaxSize().background(tokens.bg).testTag("maintenance.home")) {
         Text(
@@ -72,5 +86,7 @@ internal fun MaintenanceHome(onOpenHouse: () -> Unit, onOpenAssets: () -> Unit =
         )
         ListRow(title = "House", onClick = onOpenHouse, modifier = Modifier.testTag("maintenance.house"))
         ListRow(title = "Assets", onClick = onOpenAssets, modifier = Modifier.testTag("maintenance.assets"))
+        ListRow(title = "Tasks", onClick = onOpenTasks, modifier = Modifier.testTag("maintenance.tasks"))
+        ListRow(title = "Contractors", onClick = onOpenContractors, modifier = Modifier.testTag("maintenance.contractors"))
     }
 }

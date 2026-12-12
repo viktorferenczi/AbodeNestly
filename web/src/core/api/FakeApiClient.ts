@@ -1,4 +1,6 @@
 import type {
+  DoneTaskResponse,
+  MaintLogInput,
   Household,
   Invite,
   Product,
@@ -53,6 +55,8 @@ export class FakeApiClient implements ApiClient {
   };
   getProductCalls: string[] = [];
   getProductResult: ApiResult<Product> | ((barcode: string) => ApiResult<Product>) = { ok: false, error: { code: 'not_found' } };
+  doneTaskCalls: Array<{ taskId: string; body: MaintLogInput }> = [];
+  doneTaskResult: ApiResult<DoneTaskResponse> = { ok: false, error: { code: 'network' } };
   shareCalls: string[] = [];
   stopCalls: string[] = [];
   sharedCalls: string[] = [];
@@ -155,6 +159,11 @@ export class FakeApiClient implements ApiClient {
   getProduct(barcode: string) {
     this.getProductCalls.push(barcode);
     return this.respond(() => (typeof this.getProductResult === 'function' ? this.getProductResult(barcode) : this.getProductResult));
+  }
+
+  doneTask(taskId: string, body: MaintLogInput) {
+    this.doneTaskCalls.push({ taskId, body });
+    return this.respond(() => this.doneTaskResult);
   }
 
   shareList(listId: string) {
