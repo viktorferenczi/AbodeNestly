@@ -47,6 +47,14 @@ export interface Asset extends Synced {
   notes: string | null;
 }
 
+export interface Contractor extends Synced {
+  name: string;
+  trade: string | null;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+}
+
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export interface MaintTask extends Synced {

@@ -138,16 +138,16 @@ describe('SHOP-08: sync loop', () => {
 
   it('does not overwrite a row that still has a queued change, but still advances the cursor', async () => {
     const { api, db, engine } = await setup();
-    // contractor is held back (the server does not accept it yet), so its mutation stays queued through a full push and pull.
-    await db.contractor.put({ id: 'p1', household_id: 'h1', name: 'mine', deleted_at: null });
-    await db.outbox.add({ table: 'contractor', op: 'upsert', payload: { id: 'm', table: 'contractor', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
+    // attachment is pull-only (not pushable), so its mutation stays queued through a full push and pull.
+    await db.attachment.put({ id: 'p1', household_id: 'h1', storage_path: 'mine', deleted_at: null } as never);
+    await db.outbox.add({ table: 'attachment', op: 'upsert', payload: { id: 'm', table: 'attachment', op: 'upsert', row_id: 'p1', data: {}, client_ts: 'x' } });
     api.syncPullResults = [
-      { ok: true, value: { cursor: 3, has_more: false, changes: { contractor: [{ id: 'p1', household_id: 'h1', name: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', name: 'new', deleted_at: null }] } } },
+      { ok: true, value: { cursor: 3, has_more: false, changes: { attachment: [{ id: 'p1', household_id: 'h1', storage_path: 'old', deleted_at: null }, { id: 'p2', household_id: 'h1', storage_path: 'new', deleted_at: null }] } } },
     ];
     await engine.kick();
     expect(api.syncPullCalls).toHaveLength(1);
-    expect((await db.contractor.get('p1'))?.name).toBe('mine');
-    expect((await db.contractor.get('p2'))?.name).toBe('new');
+    expect((await db.attachment.get('p1'))?.storage_path).toBe('mine');
+    expect((await db.attachment.get('p2'))?.storage_path).toBe('new');
     expect(await readCursor(db)).toBe(3);
   });
 
