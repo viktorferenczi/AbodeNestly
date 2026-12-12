@@ -16,12 +16,15 @@ export function noticeIcon(type: string): string {
 }
 
 /**
- * Where a tap goes: an eat-soon notice opens the pantry item it names (PANT-16 AC2). Null when the notice has no
- * destination, or its module is off (X7), so the row only marks itself read.
+ * Where a tap goes: an eat-soon notice opens the pantry item it names (PANT-16 AC2) and a task-due notice opens the
+ * task it names (MAINT-08 AC1). Null when the notice has no destination, or its module is off (X7), so the row only
+ * marks itself read.
  */
 export function noticeTarget(row: Pick<Notification, 'type' | 'data'>, modules: Modules): string | null {
-  const id = row.data?.pantry_item_id;
-  if (row.type === 'eat_soon' && typeof id === 'string' && id && modules.pantry) return `/pantry?item=${encodeURIComponent(id)}`;
+  const itemId = row.data?.pantry_item_id;
+  if (row.type === 'eat_soon' && typeof itemId === 'string' && itemId && modules.pantry) return `/pantry?item=${encodeURIComponent(itemId)}`;
+  const taskId = row.data?.task_id;
+  if (row.type === 'task_due' && typeof taskId === 'string' && taskId && modules.maintenance) return `/maintenance/tasks/${encodeURIComponent(taskId)}`;
   return null;
 }
 
