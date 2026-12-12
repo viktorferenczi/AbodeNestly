@@ -60,6 +60,29 @@ const maintTaskSchema: JsonSchema = {
   ],
 };
 
+const maintLogSchema: JsonSchema = {
+  type: 'object',
+  properties: {
+    id: uuid,
+    household_id: uuid,
+    task_id: { type: ['string', 'null'], format: 'uuid' },
+    asset_id: { type: ['string', 'null'], format: 'uuid' },
+    done_at: { type: 'string', format: 'date' },
+    done_by: { type: ['string', 'null'], format: 'uuid' },
+    contractor_id: { type: ['string', 'null'], format: 'uuid' },
+    cost: { type: ['number', 'null'] },
+    notes: { type: ['string', 'null'] },
+    created_at: dateTime,
+    updated_at: dateTime,
+    deleted_at: nullableDateTime,
+    sync_seq: { type: 'integer' },
+  },
+  required: [
+    'id', 'household_id', 'task_id', 'asset_id', 'done_at', 'done_by', 'contractor_id', 'cost', 'notes',
+    'created_at', 'updated_at', 'deleted_at', 'sync_seq',
+  ],
+};
+
 export const routes: Route[] = [
   {
     method: 'get',
@@ -305,6 +328,35 @@ export const routes: Route[] = [
             'created_at', 'updated_at', 'deleted_at', 'sync_seq',
           ],
         },
+      },
+    },
+  },
+  {
+    method: 'post',
+    path: '/tasks/{id}/done',
+    summary: 'Mark a maintenance task done: writes the log and rolls next_due of a recurring task',
+    public: false,
+    requestBody: {
+      schemaName: 'MaintLogInput',
+      schema: {
+        type: 'object',
+        properties: {
+          done_at: { type: 'string', format: 'date' },
+          done_by: { type: ['string', 'null'], format: 'uuid' },
+          contractor_id: { type: ['string', 'null'], format: 'uuid' },
+          cost: { type: ['number', 'null'] },
+          notes: { type: ['string', 'null'] },
+        },
+        required: ['done_at'],
+      },
+    },
+    response: {
+      status: 200,
+      schemaName: 'DoneTaskResponse',
+      schema: {
+        type: 'object',
+        properties: { log: maintLogSchema, task: maintTaskSchema },
+        required: ['log', 'task'],
       },
     },
   },
