@@ -372,6 +372,56 @@ public final class HttpApiService: ApiService {
         }
     }
 
+    public func fetchTemplates(householdId: UUID) async -> Result<[ChecklistTemplateRow], ApiFailure> {
+        do {
+            let household = householdId.uuidString.lowercased()
+            let url = try restURL(table: "checklist_template", query: [
+                ("select", "id,household_id,name,season,checklist_template_item(id,title,rrule)"),
+                // Global rows are readable by every member; the household filter keeps another household's rows out.
+                ("or", "(household_id.is.null,household_id.eq.\(household))"),
+                ("deleted_at", "is.null"),
+                ("checklist_template_item.deleted_at", "is.null"),
+                ("checklist_template_item.order", "created_at.asc,id.asc"),
+                ("order", "name.asc,id.asc"),
+            ])
+            let (data, status) = try await perform(url: url, method: "GET", headers: restHeaders())
+            guard status == 200, let rows = try? PostgrestJSON.decoder.decode([ChecklistTemplateRow].self, from: data) else {
+                return .failure(.unknown)
+            }
+            return .success(rows)
+        } catch {
+            return .failure(Self.failure(for: error))
+        }
+    }
+
+    public func applyTemplate(id: UUID, houseId: UUID?, householdId: UUID) async -> Result<Int, ApiFailure> {
+        // `ApplyTemplateRequest` and `MaintTask` are not in the generated Swift models, so the body is built by hand and the
+        // response is only counted.
+        var fields = ["household_id": householdId.uuidString.lowercased()]
+        if let houseId { fields["house_id"] = houseId.uuidString.lowercased() }
+        do {
+            let body = try JSONSerialization.data(withJSONObject: fields)
+            let (data, status) = try await post("templates/\(id.uuidString.lowercased())/apply", body: body)
+            guard (200..<300).contains(status) else {
+                return .failure(Self.applyFailure(status: status, code: Self.errorCode(in: data)))
+            }
+            guard let tasks = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return .failure(.unknown) }
+            return .success(tasks.count)
+        } catch {
+            return .failure(Self.failure(for: error))
+        }
+    }
+
+    static func applyFailure(status: Int, code: String?) -> ApiFailure {
+        if code == "module_disabled" { return .moduleDisabled }
+        switch status {
+        case 400: return .validation
+        case 403: return .forbidden
+        case 404: return .notFound
+        default: return .unknown
+        }
+    }
+
     /// The API's own error code wins; with no parseable body the status decides.
     static func shareFailure(status: Int, code: String?) -> ApiFailure {
         switch code {

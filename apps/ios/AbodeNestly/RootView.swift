@@ -726,13 +726,14 @@ private struct PantryScreen: View {
     }
 }
 
-/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01), tasks (MAINT-03), assets (MAINT-02) and contractors (MAINT-09). Owns its
+/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01), tasks (MAINT-03), assets (MAINT-02), contractors (MAINT-09) and checklists (MAINT-12). Owns its
 /// models, so a re-render of the stack never resets what was typed.
 private struct MaintenanceScreen: View {
     @State private var house: HouseModel
     @State private var assets: AssetsModel
     @State private var tasks: TasksModel
     @State private var contractors: ContractorsModel
+    @State private var checklists: ChecklistsModel
     @State private var path: [MaintenanceRoute] = []
     let householdId: UUID
     let userId: UUID?
@@ -745,6 +746,8 @@ private struct MaintenanceScreen: View {
         case tasks
         case task(UUID)
         case contractors
+        case checklists
+        case checklist(UUID)
     }
 
     init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
@@ -764,6 +767,18 @@ private struct MaintenanceScreen: View {
         _contractors = State(initialValue: ContractorsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         ))
+        // MAINT-12: templates are not in /sync, so they are read and applied through the API.
+        let api = environment.api
+        _checklists = State(initialValue: ChecklistsModel(
+            householdId: householdId, database: environment.database,
+            fetchTemplates: { householdId in
+                await api.fetchTemplates(householdId: householdId).mapError { ChecklistsFailure($0) }
+            },
+            applyTemplate: { id, houseId, householdId in
+                await api.applyTemplate(id: id, houseId: houseId, householdId: householdId).mapError { ChecklistsFailure($0) }
+            },
+            kick: { await sync.kick() }
+        ))
     }
 
     var body: some View {
@@ -773,6 +788,7 @@ private struct MaintenanceScreen: View {
                 destination("Tasks", icon: "checklist", route: .tasks, id: "maintenance.tasks")
                 destination("Assets", icon: "shippingbox", route: .assets, id: "maintenance.assets")
                 destination("Contractors", icon: "person.2", route: .contractors, id: "maintenance.contractors")
+                destination("Checklists", icon: "list.bullet.clipboard", route: .checklists, id: "maintenance.checklists")
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -803,6 +819,10 @@ private struct MaintenanceScreen: View {
                         model: contractors, isOnline: environment.network.isOnline,
                         open: { url in UIApplication.shared.open(url) }
                     )
+                case .checklists:
+                    ChecklistsView(model: checklists, isOnline: environment.network.isOnline, onOpen: { path.append(.checklist($0)) })
+                case .checklist(let id):
+                    ChecklistDetailView(model: checklists, templateId: id, isOnline: environment.network.isOnline)
                 case .task(let id):
                     TaskDetailView(model: tasks, taskId: id, isOnline: environment.network.isOnline)
                 case .asset(let id):
@@ -1196,3 +1216,15 @@ private struct LocalListsDebugView: View {
     }
 }
 #endif
+
+extension ChecklistsFailure {
+    /// How the Checklists screen words an `ApiService` failure.
+    init(_ failure: ApiFailure) {
+        switch failure {
+        case .network: self = .offline
+        case .notFound: self = .notFound
+        case .moduleDisabled: self = .moduleDisabled
+        default: self = .other
+        }
+    }
+}

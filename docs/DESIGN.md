@@ -489,6 +489,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: Global section (Spring, Autumn, …) · Household section · tap → items preview with "Apply to house" → creates tasks → toast.
 - States: `global-only` · `with-custom` · `applying`.
 - Offline: apply needs API; preview works.
+- iOS (MAINT-12-ios): `ChecklistsView` (a "Checklists" row on the Maintenance tab) lists the global templates and the household's own; a tap pushes `ChecklistDetailView` with the items and "Apply to house" (a house picker when there are several houses; with none the button reads "Apply" and the tasks go to the household). `checklist_template` and its items are not in `/sync`, so they are read online with one PostgREST read under RLS (`ApiService.fetchTemplates`) and cached in memory for the session: a household template previews offline once read, a global template's preview and every Apply need the network (the preview says so and Apply is off). Apply is `POST /templates/{id}/apply`; the toast says how many tasks were added, and a sync kick brings them into the local `maint_task` table. Authoring a household template is not on this screen (it needs the tables in the sync allow-list first). No migration.
 
 ### E15. Cost report
 - Route: `/maintenance/reports` · Purpose: MAINT-10.
