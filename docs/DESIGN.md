@@ -412,6 +412,8 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Interactions: Mark done → E4; Send to list → API → toast "3 items added to Groceries".
 - Offline: full except Send to list (needs API; button shows offline hint). · Gating: consumables section only if shopping on.
 
+- iOS (MAINT-03-ios): E2 `TasksView` (rows of the title, the asset chip and the schedule line, soonest due first; "+"; the empty state; no filter chips yet, they come with MAINT-04, MAINT-07 and MAINT-15), E3 `TaskDetailView` (schedule line "Every 3 months · next Mar 12, 2027", asset, description, an `Overdue` danger header; Mark done, history and consumables come with MAINT-05, 06 and 16) and E5 `TaskFormView` (title, description, asset picker, the RRulePicker as a "Repeats" menu with Weekly, Monthly, Every 3 months, Twice a year, Yearly and Custom with interval and unit, "First due" optional, and a "Next: …" line). Presets are `FREQ=WEEKLY`, `FREQ=MONTHLY`, `FREQ=MONTHLY;INTERVAL=3`, `FREQ=MONTHLY;INTERVAL=6` and `FREQ=YEARLY`; the first due day defaults to one step after today, from the local rule (`Recurrence.advance`), so the date shows offline. A task with no rule reads "One-off · due …" (the one-off form is MAINT-04). The local `maint_task` table is GRDB migration v16 (pulled; it joins `SyncTables.pushable` once the server accepts it).
+
 ### E4. Mark done sheet
 - Route: sheet · Purpose: MAINT-05.
 - Layout: done date (default today) · who (default me) · contractor picker (+ new) · cost MoneyField · notes · photos · "Save" → shows "Next due: 12 Jun 2027".
