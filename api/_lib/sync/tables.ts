@@ -78,6 +78,14 @@ export const SYNC_TABLES: Readonly<Record<string, SyncTableDef>> = {
       'notes', 'deleted_at',
     ],
   },
+  // MAINT-05 / MAINT-06: the log of finished jobs. Any member writes it; the module flag is X7's. A client that creates
+  // a log through sync also writes the "finished" activity row (push.ts); rolling the task's next_due is the client's own
+  // maint_task upsert, which computes it with the same rule as POST /tasks/{id}/done.
+  maint_log: {
+    scope: 'household_id',
+    push: true,
+    columns: ['task_id', 'asset_id', 'done_at', 'done_by', 'contractor_id', 'cost', 'notes', 'deleted_at'],
+  },
   // name_key is generated, so a client never sends it.
   recipe_ingredient: {
     scope: 'household_id',
