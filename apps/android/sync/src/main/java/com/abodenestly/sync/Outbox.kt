@@ -20,10 +20,10 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tables the server accepts in `POST /sync` today (SHOP-08-api). Everything else stays queued and is never sent. */
-val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house", "asset")
+val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house", "asset", "maint_task")
 
 /** The household-scoped tables SPEC §6.2 lets a client write. Names go into SQL, so [Outbox] checks against this set. */
-internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("maint_task", "contractor")
+internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES + setOf("contractor")
 
 /** Columns the server owns; they never go out in `data` (SPEC §6.2). */
 internal val SERVER_OWNED_KEYS: Set<String> = setOf("id", "household_id", "created_at", "updated_at", "sync_seq", "name_key", "share_token", "qr_code")

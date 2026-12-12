@@ -454,4 +454,48 @@ class SyncMigrationTest {
         })
         assertEquals(listOf("asset"), registry.outboxForTesting().map { it.tableName })
     }
+
+    @Test
+    fun `MAINT-03 15 to 16 widens maint_task, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-15 file, built from the committed schema export.
+        val v15 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/15.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v15["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO maint_task (id, household_id, title) VALUES ('t1', '$household', 'Service boiler')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 15")
+        }
+
+        registry.open(household) // Room runs MIGRATION_15_16 and validates the widened table against the v16 entities.
+        assertEquals(listOf(TaskRecord("t1", "Service boiler")), registry.observeTasks(household).first())
+        assertEquals(0L, registry.readCursor())
+        // A pulled task is stored with its fields.
+        registry.applyPull(household, SyncPullPage(cursor = 3, changes = mapOf(
+            "maint_task" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("t1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("title", JsonPrimitive("Service boiler"))
+                put("rrule", JsonPrimitive("FREQ=MONTHLY;INTERVAL=3"))
+                put("next_due", JsonPrimitive("2027-03-12"))
+                put("sync_seq", JsonPrimitive(3))
+            }),
+        )))
+        val task = registry.observeTasks(household).first().single()
+        assertEquals("FREQ=MONTHLY;INTERVAL=3", task.rrule)
+        assertEquals("2027-03-12", task.nextDue)
+        assertEquals(3L, registry.readCursor())
+        // A local edit queues on the maint_task table.
+        registry.upsert(household, "maint_task", kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("t1"))
+            put("title", JsonPrimitive("Service the boiler"))
+        })
+        assertEquals(listOf("maint_task"), registry.outboxForTesting().map { it.tableName })
+    }
 }
