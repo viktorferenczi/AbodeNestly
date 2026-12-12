@@ -117,6 +117,15 @@ describe('MAINT-09: Contractors (E13)', () => {
     expect(screen.getAllByRole('link', { name: /@|\+36/ })).toHaveLength(2);
   });
 
+  it('a phone with no digits and an email that is not one stay plain text, with no link', async () => {
+    await seed([contractor('c1', 'Joe', { phone: 'call me', email: 'nope' })]);
+    await renderAt('/maintenance/contractors');
+    expect(await screen.findByText('call me')).toBeTruthy();
+    expect(screen.getByText('nope')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'call me' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'nope' })).toBeNull();
+  });
+
   it('opening a row edits it in place and queues a patch of the same row', async () => {
     await seed([contractor('c1', 'Joe')]);
     await renderAt('/maintenance/contractors');

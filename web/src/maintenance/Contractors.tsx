@@ -65,6 +65,9 @@ function Form({ id, initial, onSave }: { id: string; initial: ContractorForm; on
   );
 }
 
+// A value the device cannot act on (a phone with no digits, a malformed email) stays plain text.
+const Contact = ({ href, text }: { href: string | null; text: string }) => (href ? <a href={href}>{text}</a> : <span>{text}</span>);
+
 // DESIGN E13. Local reads and outbox writes, so it all works offline. Tapping a phone or email hands over to the device.
 export function Contractors() {
   const { status, db, household, modules } = useHousehold();
@@ -116,8 +119,8 @@ export function Contractors() {
               actions={
                 c.phone || c.email ? (
                   <span className={styles.contact}>
-                    {c.phone ? <a href={telHref(c.phone)}>{c.phone}</a> : null}
-                    {c.email ? <a href={mailHref(c.email)}>{c.email}</a> : null}
+                    {c.phone ? <Contact href={telHref(c.phone)} text={c.phone} /> : null}
+                    {c.email ? <Contact href={mailHref(c.email)} text={c.email} /> : null}
                   </span>
                 ) : undefined
               }

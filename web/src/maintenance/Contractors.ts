@@ -29,10 +29,14 @@ export function validateContractor(f: ContractorForm): { name?: 'empty'; email?:
   return out;
 }
 
-/** `tel:` target: digits and a leading plus only, so spaces and punctuation in "+36 (1) 555-0100" cannot break the link. */
-export const telHref = (phone: string): string => `tel:${phone.trim().replace(/(?!^\+)[^\d]/g, '')}`;
+/** `tel:` target: digits and a leading plus only, so "+36 (1) 555-0100" cannot break the link. Null when no digit is left, so no dead link is shown. */
+export function telHref(phone: string): string | null {
+  const dialable = phone.trim().replace(/(?!^\+)[^\d]/g, '');
+  return /\d/.test(dialable) ? `tel:${dialable}` : null;
+}
 
-export const mailHref = (email: string): string => `mailto:${email.trim()}`;
+/** `mailto:` target, or null when the text does not look like an email (the same check the form applies). */
+export const mailHref = (email: string): string | null => (EMAIL.test(email.trim()) ? `mailto:${email.trim()}` : null);
 
 const orNull = (s: string) => (s.trim() === '' ? null : s.trim());
 

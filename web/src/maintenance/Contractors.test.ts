@@ -22,6 +22,9 @@ describe('MAINT-09: contractor rules', () => {
     expect(telHref('+36 (1) 555-0100')).toBe('tel:+3615550100');
     expect(telHref(' 0612 345 678 ')).toBe('tel:0612345678');
     expect(mailHref(' joe@example.com ')).toBe('mailto:joe@example.com');
+    // Nothing to dial or write to: no link.
+    for (const bad of ['call me', '+', '  ', '']) expect(telHref(bad)).toBeNull();
+    for (const bad of ['joe@', 'not an email', '']) expect(mailHref(bad)).toBeNull();
   });
 
   it('lists live contractors by name; the form shows empty strings for missing values', () => {
