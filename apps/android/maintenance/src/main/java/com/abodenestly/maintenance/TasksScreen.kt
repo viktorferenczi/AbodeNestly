@@ -69,7 +69,10 @@ fun TasksScreen(
     initialEditing: String? = null,
 ) {
     val ui by viewModel.state.collectAsState()
-    TasksContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier, initialEditing = initialEditing)
+    TasksContent(
+        ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier, initialEditing = initialEditing,
+        onMarkDone = viewModel::markDone, initialDone = viewModel::initialDone,
+    )
 }
 
 /** DESIGN E2, E3, E5 states: `empty`, `populated` (the list), `editing` (new or existing). Pure of the view model so component tests drive it with plain state. */
@@ -81,9 +84,13 @@ internal fun TasksContent(
     today: () -> LocalDate = { LocalDate.now(ZoneOffset.UTC) },
     modifier: Modifier = Modifier,
     initialEditing: String? = null,
+    onMarkDone: (suspend (TaskRecord, DoneForm) -> DoneOutcome)? = null,
+    initialDone: () -> DoneForm = { DoneForm(doneAt = today().toString()) },
 ) {
     val tokens = LocalTokens.current
     var editing by rememberSaveable { mutableStateOf(initialEditing) }
+    // E4: the task being marked done; null shows the task form.
+    var marking by rememberSaveable(editing) { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(tokens.bg).testTag("tasks.screen")) {
         TextButton(
             onClick = onBack,
@@ -116,11 +123,25 @@ internal fun TasksContent(
                 }
                 target != null -> {
                     val task = ui.tasks.firstOrNull { it.id == target }
-                    TaskFormFields(
-                        task?.id, task?.let { TaskForm.of(it) } ?: TaskForm(), ui.assets, task,
-                        { id, form -> onSave(id, form).also { saved -> if (saved) editing = null } },
-                        onCancel = { editing = null }, tag = "tasks.form",
-                    )
+                    if (task != null && onMarkDone != null && marking) {
+                        MarkDoneSheet(
+                            task, initialDone(), ui.contractors, onMarkDone,
+                            onClose = { marking = false }, onFinished = { marking = false; editing = null },
+                        )
+                    } else {
+                        if (task != null && onMarkDone != null) {
+                            Button(
+                                onClick = { marking = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = tokens.accent, contentColor = tokens.surface),
+                                modifier = Modifier.padding(horizontal = Tokens.ScreenPadding).fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).testTag("tasks.markDone"),
+                            ) { Text("Mark done") }
+                        }
+                        TaskFormFields(
+                            task?.id, task?.let { TaskForm.of(it) } ?: TaskForm(), ui.assets, task,
+                            { id, form -> onSave(id, form).also { saved -> if (saved) editing = null } },
+                            onCancel = { editing = null }, tag = "tasks.form",
+                        )
+                    }
                 }
                 else -> {
                     val now = today()

@@ -8,6 +8,7 @@ import com.abodenestly.sync.SyncPushResult
 import com.abodenestly.sync.SyncResult
 import com.abodenestly.sync.SyncTransport
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
@@ -43,6 +44,7 @@ class FakeApiService : ApiService, SyncTransport {
         data class ShareList(val listId: UUID) : Call
         data class StopSharing(val listId: UUID) : Call
         data class RegisterDevice(val platform: String, val token: String) : Call
+        data class DoneTask(val taskId: String, val body: JsonObject) : Call
     }
 
     private val recorded = CopyOnWriteArrayList<Call>()
@@ -82,6 +84,8 @@ class FakeApiService : ApiService, SyncTransport {
     @Volatile var stopSharingResult: ApiResult<Unit> = ApiResult.Success(Unit)
     /** What `registerDevice` answers (PANT-16). */
     @Volatile var registerDeviceResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    /** What `doneTask` answers (MAINT-05); the server's rolled rows by default are an empty log and task, so tests set it. */
+    @Volatile var doneTaskResult: ApiResult<DoneTaskResult> = ApiResult.Failure(ApiFailure.Unknown)
     /** Every `product` lookup answers this once [productResults] is drained. The API does not know the code by default. */
     @Volatile var productResult: ProductLookupResult = ProductLookupResult.NotFound
     /** Queued results for `product`, consumed in order before falling back to [productResult]. */
@@ -252,5 +256,11 @@ class FakeApiService : ApiService, SyncTransport {
         recorded += Call.RegisterDevice(platform, token)
         gate?.await()
         return registerDeviceResult
+    }
+
+    override suspend fun doneTask(taskId: String, body: JsonObject): ApiResult<DoneTaskResult> {
+        recorded += Call.DoneTask(taskId, body)
+        gate?.await()
+        return doneTaskResult
     }
 }

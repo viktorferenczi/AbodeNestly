@@ -282,6 +282,27 @@ data class ContractorEntity(
 )
 
 /**
+ * MAINT-05 (v18): a completed run of a maintenance task. `cost` is canonical digit text (never a Double, AGENTS.md §4); `done_at` is
+ * a `YYYY-MM-DD` day; `done_by` is the member who did it, `contractor_id` the contractor when one did.
+ */
+@Entity(tableName = "maint_log", indices = [Index(value = ["household_id"]), Index(value = ["task_id"])])
+data class MaintLogEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "household_id") val householdId: String,
+    @ColumnInfo(name = "task_id") val taskId: String,
+    @ColumnInfo(name = "asset_id") val assetId: String? = null,
+    @ColumnInfo(name = "done_at") val doneAt: String,
+    @ColumnInfo(name = "done_by") val doneBy: String? = null,
+    @ColumnInfo(name = "contractor_id") val contractorId: String? = null,
+    val cost: String? = null,
+    val notes: String? = null,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
+)
+
+/**
  * CORE-11: the server's `attachment` columns, so a household's photos and PDFs list offline. Web twin: Dexie `attachment`.
  */
 @Entity(tableName = "attachment", indices = [Index(value = ["entity", "entity_id"])])
@@ -711,6 +732,10 @@ interface SearchDao {
     /** MAINT-09: the live contractors by name. */
     @Query("SELECT * FROM contractor WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id")
     fun observeContractors(householdId: String): Flow<List<ContractorEntity>>
+
+    /** MAINT-05: the live completion logs, newest first. */
+    @Query("SELECT * FROM maint_log WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY done_at DESC, created_at DESC, id")
+    fun observeLogs(householdId: String): Flow<List<MaintLogEntity>>
 
     /** MAINT-03: the live tasks, soonest due first (undated last). */
     @Query("SELECT * FROM maint_task WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY next_due IS NULL, next_due, title COLLATE NOCASE, id")
@@ -1238,6 +1263,24 @@ val MIGRATION_16_17_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v18 (MAINT-05): the `maint_log` table, pulled and pushed, and resets the pull cursor (same rule as v6), so the logs already on
+ * the server are pulled again. Local only: no server change.
+ */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_17_18_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/18.json.
+val MIGRATION_17_18_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `maint_log` (`id` TEXT NOT NULL, `household_id` TEXT NOT NULL, `task_id` TEXT NOT NULL, `asset_id` TEXT, `done_at` TEXT NOT NULL, `done_by` TEXT, `contractor_id` TEXT, `cost` TEXT, `notes` TEXT, `deleted_at` TEXT, `created_at` TEXT, `updated_at` TEXT, `sync_seq` INTEGER, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_maint_log_household_id` ON `maint_log` (`household_id`)",
+    "CREATE INDEX IF NOT EXISTS `index_maint_log_task_id` ON `maint_log` (`task_id`)",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -1245,9 +1288,9 @@ val MIGRATION_16_17_SQL = listOf(
         AttachmentEntity::class, AttachmentOutboxEntity::class, NotificationPrefEntity::class,
         OutboxFailedEntity::class, HouseholdEntity::class, MemberEntity::class, InviteEntity::class, StoreItemOrderEntity::class,
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
-        RecipeIngredientEntity::class, NotificationEntity::class, HouseEntity::class,
+        RecipeIngredientEntity::class, NotificationEntity::class, HouseEntity::class, MaintLogEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

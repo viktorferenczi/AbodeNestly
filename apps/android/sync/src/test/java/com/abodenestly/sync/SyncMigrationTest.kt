@@ -540,4 +540,47 @@ class SyncMigrationTest {
         })
         assertEquals(listOf("contractor"), registry.outboxForTesting().map { it.tableName })
     }
+    @Test
+    fun `MAINT-05 17 to 18 adds maint_log, keeps the rows and resets the cursor`() = runBlocking {
+        // A real version-17 file, built from the committed schema export.
+        val v17 = Json.parseToJsonElement(File("schemas/com.abodenestly.sync.HouseholdDatabase/17.json").readText())
+            .jsonObject["database"]!!.jsonObject
+        val file = context.getDatabasePath(registry.fileName(household)).also { it.parentFile?.mkdirs() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            v17["entities"]!!.jsonArray.forEach { entity ->
+                val e = entity.jsonObject
+                val table = e["tableName"]!!.jsonPrimitive.content
+                db.execSQL(e["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach { db.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)) }
+            }
+            db.execSQL("INSERT INTO maint_task (id, household_id, title) VALUES ('t1', '$household', 'Service the boiler')")
+            db.execSQL("INSERT INTO meta (`key`, value) VALUES ('cursor', '42')")
+            db.execSQL("PRAGMA user_version = 17")
+        }
+
+        registry.open(household) // Room runs MIGRATION_17_18 and validates the new table against the v18 entities.
+        assertEquals("t1", registry.observeTasks(household).first().single().id)
+        assertEquals(emptyList<LogRecord>(), registry.observeLogs(household).first())
+        assertEquals(0L, registry.readCursor())
+        registry.applyPull(household, SyncPullPage(cursor = 5, changes = mapOf(
+            "maint_log" to listOf(kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("l1"))
+                put("household_id", JsonPrimitive(household.toString()))
+                put("task_id", JsonPrimitive("t1"))
+                put("done_at", JsonPrimitive("2026-12-01"))
+                put("cost", JsonPrimitive(25.5))
+                put("notes", JsonPrimitive("Bled the radiators"))
+                put("sync_seq", JsonPrimitive(5))
+            }),
+        )))
+        val log = registry.observeLogs(household).first().single()
+        assertEquals(listOf("t1", "2026-12-01", "25.5", "Bled the radiators"), listOf(log.taskId, log.doneAt, log.cost, log.notes))
+        assertEquals(5L, registry.readCursor())
+        registry.upsert(household, "maint_log", kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive("l2"))
+            put("task_id", JsonPrimitive("t1"))
+            put("done_at", JsonPrimitive("2026-12-02"))
+        })
+        assertEquals(listOf("maint_log"), registry.outboxForTesting().map { it.tableName })
+    }
 }
