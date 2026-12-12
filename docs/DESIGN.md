@@ -438,6 +438,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Route: `/maintenance/log/:id` · Purpose: MAINT-06.
 - Layout: task/asset links · date, who, contractor, cost · notes · photo grid · edit / delete.
 - Offline: full.
+- Web (MAINT-06-web): E6 is `/maintenance/log` (rows of task, asset chip, date and who, cost on the right; newest first; Asset and Year filters once there are entries; no Export until MAINT-13). E7 is `/maintenance/log/:id` with links to the task and asset, the facts, the notes, a photo grid (photos only, removable) and Edit (date, done by, contractor, cost, notes; only the edited columns are queued) and "Delete entry", which shows the undo toast for 5 seconds before the soft delete is written (leaving the screen writes it at once). Task detail links to the log. `maint_log` joins the web push list once the server accepts it.
 
 ### E8. Assets
 - Route: `/maintenance/assets` · Purpose: MAINT-02.

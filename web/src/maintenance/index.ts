@@ -5,3 +5,5 @@ export { AssetDetail } from './AssetDetail.tsx';
 export { TasksList } from './TasksList.tsx';
 export { TaskDetail } from './TaskDetail.tsx';
 export { Contractors } from './Contractors.tsx';
+export { LogList } from './LogList.tsx';
+export { LogDetail } from './LogDetail.tsx';

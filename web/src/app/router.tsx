@@ -13,7 +13,7 @@ import { RequireAuth } from '../core/auth/RequireAuth.tsx';
 import { SignIn } from '../core/auth/SignIn.tsx';
 import { ListDetail, Lists, SharedList, StoreDetail, Stores } from '../shopping/index.ts';
 import { EatSoon, Inbox, restockFromListItem, PantryOverview, PantrySettings, RecipeDetail, Recipes, Usage } from '../pantry/index.ts';
-import { AssetDetail, Assets, Contractors, House, TaskDetail, TasksList } from '../maintenance/index.ts';
+import { AssetDetail, Assets, Contractors, House, LogDetail, LogList, TaskDetail, TasksList } from '../maintenance/index.ts';
 import { Placeholder } from './Placeholder.tsx';
 import { RequireModule } from './RequireModule.tsx';
 import { Shell } from './Shell.tsx';
@@ -76,6 +76,8 @@ export function createAppRouter() {
                 { path: '/maintenance/tasks', element: <TasksList /> },
                 { path: '/maintenance/tasks/:id', element: <TaskDetail /> },
                 { path: '/maintenance/contractors', element: <Contractors /> },
+                { path: '/maintenance/log', element: <LogList /> },
+                { path: '/maintenance/log/:id', element: <LogDetail /> },
               ],
             },
             // DESIGN B10: the inbox holds every notice type, so it is not behind a module gate.
