@@ -90,7 +90,7 @@ internal fun TasksContent(
     val tokens = LocalTokens.current
     var editing by rememberSaveable { mutableStateOf(initialEditing) }
     // E4: the task being marked done; null shows the task form.
-    var marking by rememberSaveable { mutableStateOf(false) }
+    var marking by rememberSaveable(editing) { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(tokens.bg).testTag("tasks.screen")) {
         TextButton(
             onClick = onBack,

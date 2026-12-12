@@ -166,4 +166,19 @@ class MarkDoneComposeTest {
         tap("markDone.cancel")
         await("tasks.form")
     }
+
+    @Test
+    fun `MAINT-05 AC5 while the request is in flight Save reads Saving and is off, then the sheet finishes`() {
+        api.hold()
+        api.doneTaskResult = ApiResult.Failure(ApiFailure.Network)
+        show(online = true)
+        openSheet()
+        tap("markDone.save")
+        rule.waitUntil(15_000) { api.calls.isNotEmpty() }
+        rule.onNodeWithTag("markDone.save", useUnmergedTree = true).assertIsNotEnabled().assertTextContains("Saving…")
+        rule.onNodeWithTag("markDone.cancel", useUnmergedTree = true).assertIsNotEnabled()
+        api.release()
+        await("markDone.result")
+        rule.onNodeWithTag("markDone.result", useUnmergedTree = true).assertTextEquals("Saved on this device. It will sync when you reconnect.")
+    }
 }
