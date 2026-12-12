@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,8 +66,18 @@ class AndroidLabelActions(private val context: Context) : LabelActions {
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/AbodeNestly")
             }
-            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            uri != null && context.contentResolver.openOutputStream(uri)?.use { label.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) false else {
+                val written = try {
+                    resolver.openOutputStream(uri)?.use { label.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
+                } catch (_: Exception) {
+                    false
+                }
+                // A failed write must not leave an empty picture behind.
+                if (!written) runCatching { resolver.delete(uri, null, null) }
+                written
+            }
         } else {
             val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
             dir != null && java.io.File(dir, fileName).outputStream().use { label.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -84,7 +95,8 @@ class AndroidLabelActions(private val context: Context) : LabelActions {
 internal fun QrLabelSheet(assetId: String, assetName: String, actions: LabelActions, onClose: () -> Unit) {
     val tokens = LocalTokens.current
     val modules = remember(assetId) { QrLabel.matrix(QrLabel.payload(assetId)) }
-    var status by remember { mutableStateOf<String?>(null) }
+    // The count makes a repeated result a new node, so a screen reader announces it again.
+    var status by remember { mutableStateOf<Pair<Int, String>?>(null) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Tokens.ScreenPadding).testTag("qr.sheet"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -119,17 +131,19 @@ internal fun QrLabelSheet(assetId: String, assetName: String, actions: LabelActi
             Button(
                 onClick = {
                     val ok = actions.save(QrLabel.bitmap(modules, assetName), QrLabel.fileName(assetName))
-                    status = if (ok) "Saved to your pictures." else "Could not save the image. Try again."
+                    status = (status?.first ?: 0) + 1 to (if (ok) "Saved to your pictures." else "Could not save the image. Try again.")
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = tokens.accent, contentColor = tokens.surface),
                 modifier = Modifier.weight(1f).heightIn(min = Tokens.MinTouchTarget).testTag("qr.save"),
             ) { Text("Save image") }
         }
-        status?.let {
-            Text(
-                it, color = if (it.startsWith("Saved")) tokens.text else tokens.danger, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("qr.status").semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        status?.let { (count, text) ->
+            key(count) {
+                Text(
+                    text, color = if (text.startsWith("Saved")) tokens.text else tokens.danger, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("qr.status").semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).testTag("qr.close")) {
             Text("Close", color = tokens.accent)

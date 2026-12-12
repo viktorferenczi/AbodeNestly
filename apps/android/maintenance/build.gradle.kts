@@ -31,6 +31,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(project(":scanner"))
     implementation(project(":sync"))
     implementation(project(":ui"))
     implementation(project(":shared"))
