@@ -119,4 +119,10 @@ public protocol ApiService: Sendable {
     func stopSharing(listId: UUID) async -> Result<Void, ApiFailure>
     /// `POST /devices` (PANT-16): stores this install's push token for the signed-in user (204). `platform` is `ios`.
     func registerDevice(platform: String, token: String) async -> Result<Void, ApiFailure>
+    /// The checklist templates the household can use: global ones and its own, each with its live items, by name. A read
+    /// under RLS (`checklist_template` is not in `/sync`), so it needs a network (MAINT-12).
+    func fetchTemplates(householdId: UUID) async -> Result<[ChecklistTemplateRow], ApiFailure>
+    /// `POST /templates/{id}/apply` (MAINT-12): creates one task per item and returns how many. `houseId` puts them on a
+    /// house; with none the household gets them. 404 → `.notFound`, 400 → `.validation`, 403 `module_disabled` → `.moduleDisabled`.
+    func applyTemplate(id: UUID, houseId: UUID?, householdId: UUID) async -> Result<Int, ApiFailure>
 }

@@ -24,6 +24,8 @@ public final class FakeApiService: ApiService, SyncTransport {
         case shareList(listId: UUID)
         case stopSharing(listId: UUID)
         case registerDevice(platform: String, token: String)
+        case fetchTemplates(householdId: UUID)
+        case applyTemplate(id: UUID, houseId: UUID?, householdId: UUID)
         case syncPush(SyncPushBody)
         case syncPull(householdId: String, since: Int, limit: Int)
         case refreshSession
@@ -53,6 +55,8 @@ public final class FakeApiService: ApiService, SyncTransport {
         var shareResult: Result<String, ApiFailure> = .failure(.unknown)
         var stopResult: Result<Void, ApiFailure> = .success(())
         var registerDeviceResult: Result<Void, ApiFailure> = .success(())
+        var templatesResult: Result<[ChecklistTemplateRow], ApiFailure> = .success([])
+        var applyTemplateResult: Result<Int, ApiFailure> = .success(0)
         var signQueue: [Result<SignedUpload, ApiFailure>] = []
         /// Results for the next `/sync` calls, in order; with none queued a push applies everything and a pull is empty.
         var pushResults: [Result<SyncPushResult, SyncFailure>] = []
@@ -248,6 +252,21 @@ public final class FakeApiService: ApiService, SyncTransport {
         state.withLock { $0.calls.append(.registerDevice(platform: platform, token: token)) }
         await suspendIfHeld()
         return state.withLock { $0.registerDeviceResult }
+    }
+
+    public func setTemplatesResult(_ result: Result<[ChecklistTemplateRow], ApiFailure>) { state.withLock { $0.templatesResult = result } }
+    public func setApplyTemplateResult(_ result: Result<Int, ApiFailure>) { state.withLock { $0.applyTemplateResult = result } }
+
+    public func fetchTemplates(householdId: UUID) async -> Result<[ChecklistTemplateRow], ApiFailure> {
+        state.withLock { $0.calls.append(.fetchTemplates(householdId: householdId)) }
+        await suspendIfHeld()
+        return state.withLock { $0.templatesResult }
+    }
+
+    public func applyTemplate(id: UUID, houseId: UUID?, householdId: UUID) async -> Result<Int, ApiFailure> {
+        state.withLock { $0.calls.append(.applyTemplate(id: id, houseId: houseId, householdId: householdId)) }
+        await suspendIfHeld()
+        return state.withLock { $0.applyTemplateResult }
     }
 
     // MARK: /sync
