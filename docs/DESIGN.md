@@ -471,6 +471,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Route: `/maintenance/contractors` · Purpose: MAINT-09.
 - Layout: rows: name, trade, phone (tap to call), email (tap to mail) · "+".
 - Offline: full.
+- Web (MAINT-09-web): rows show the name, the trade as a chip and the notes beneath; the phone is a `tel:` link (digits and a leading plus only) and the email a `mailto:` link, so the device opens its own dialer or mail composer. Tapping the row edits it in a sheet; "+" opens an empty one. A blank name or an email that does not look like one is refused inline; the phone is free text.
 
 ### E14. Checklist templates
 - Route: `/maintenance/templates` · Purpose: MAINT-12.
