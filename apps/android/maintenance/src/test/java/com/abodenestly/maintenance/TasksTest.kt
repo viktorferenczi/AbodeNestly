@@ -77,7 +77,7 @@ class TasksTest {
     fun `MAINT-03 the presets map to their rules and back`() {
         assertEquals(
             listOf("FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=MONTHLY;INTERVAL=3", "FREQ=MONTHLY;INTERVAL=6", "FREQ=YEARLY"),
-            TaskFrequency.entries.filter { it != TaskFrequency.Custom }.map { it.preset!!.rrule },
+            TaskFrequency.entries.filter { it.preset != null }.map { it.preset!!.rrule },
         )
         assertEquals(TaskFrequency.Quarterly, TaskFrequency.matching(Recurrence(RecurrenceUnit.Month, 3)))
         assertEquals(TaskFrequency.Custom, TaskFrequency.matching(Recurrence(RecurrenceUnit.Day, 10)))

@@ -58,13 +58,14 @@ data class Recurrence(val unit: RecurrenceUnit, val interval: Int = 1) {
     }
 }
 
-/** The presets of the RRulePicker; [Custom] takes an interval and a unit. */
+/** The choices of the RRulePicker; [Custom] takes an interval and a unit, and [OneOff] is a task with no rule and one date (MAINT-04). */
 enum class TaskFrequency(val title: String, val preset: Recurrence?) {
     Weekly("Weekly", Recurrence(RecurrenceUnit.Week)),
     Monthly("Monthly", Recurrence(RecurrenceUnit.Month)),
     Quarterly("Every 3 months", Recurrence(RecurrenceUnit.Month, 3)),
     TwiceYearly("Twice a year", Recurrence(RecurrenceUnit.Month, 6)),
     Yearly("Yearly", Recurrence(RecurrenceUnit.Year)),
+    OneOff("One-off", null),
     Custom("Custom", null),
     ;
 

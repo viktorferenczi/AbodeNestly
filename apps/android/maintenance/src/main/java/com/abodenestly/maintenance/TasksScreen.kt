@@ -230,8 +230,9 @@ internal fun TaskFormFields(
             }
         }
         OutlinedTextField(
-            value = form.nextDue, onValueChange = { form = form.copy(nextDue = it) }, label = { Text("Next due (YYYY-MM-DD, optional)") }, singleLine = true,
-            isError = TaskProblem.BadDate in shown,
+            value = form.nextDue, onValueChange = { form = form.copy(nextDue = it) },
+            label = { Text(if (form.frequency == TaskFrequency.OneOff) "Due on (YYYY-MM-DD)" else "Next due (YYYY-MM-DD, optional)") }, singleLine = true,
+            isError = TaskProblem.BadDate in shown || TaskProblem.NeedsDate in shown,
             modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).testTag("tasks.form.nextDue"),
         )
         shown.forEach { problem ->
