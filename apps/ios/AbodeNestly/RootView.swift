@@ -452,7 +452,7 @@ private struct MainTabs: View {
                 environment: environment, flushes: flushes
             )
         } else if tab == .maintenance, let householdId = household?.id ?? session.currentHouseholdId {
-            MaintenanceScreen(householdId: householdId, environment: environment)
+            MaintenanceScreen(householdId: householdId, userId: session.userId, environment: environment)
         } else {
             Text(title(tab))
                 .foregroundStyle(Tokens.text)
@@ -702,21 +702,31 @@ private struct PantryScreen: View {
     }
 }
 
-/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01). Owns its models, so a re-render of
-/// the stack never resets what was typed.
+/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01) and assets (MAINT-02). Owns its
+/// models, so a re-render of the stack never resets what was typed.
 private struct MaintenanceScreen: View {
     @State private var house: HouseModel
+    @State private var assets: AssetsModel
     @State private var path: [MaintenanceRoute] = []
+    let householdId: UUID
+    let userId: UUID?
     let environment: AppEnvironment
 
     enum MaintenanceRoute: Hashable {
         case house
+        case assets
+        case asset(UUID)
     }
 
-    init(householdId: UUID, environment: AppEnvironment) {
+    init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+        self.householdId = householdId
+        self.userId = userId
         self.environment = environment
         let sync = environment.sync
         _house = State(initialValue: HouseModel(
+            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        ))
+        _assets = State(initialValue: AssetsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         ))
     }
@@ -724,16 +734,8 @@ private struct MaintenanceScreen: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Button { path.append(.house) } label: {
-                    HStack {
-                        Label("House", systemImage: "house")
-                            .foregroundStyle(Tokens.text)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Tokens.text2)
-                    }
-                    .frame(minHeight: Tokens.minTouchTarget)
-                }
-                .accessibilityIdentifier("maintenance.house")
+                destination("House", icon: "house", route: .house, id: "maintenance.house")
+                destination("Assets", icon: "shippingbox", route: .assets, id: "maintenance.assets")
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -745,9 +747,52 @@ private struct MaintenanceScreen: View {
                 switch route {
                 case .house:
                     HouseView(model: house, isOnline: environment.network.isOnline)
+                case .assets:
+                    AssetsView(model: assets, isOnline: environment.network.isOnline, onOpen: { path.append(.asset($0)) })
+                case .asset(let id):
+                    AssetDetailView(
+                        model: assets, assetId: id, isOnline: environment.network.isOnline,
+                        files: { [environment, householdId, userId] row in
+                            AnyView(AssetFilesHost(asset: row, householdId: householdId, userId: userId, environment: environment))
+                        }
+                    )
                 }
             }
         }
+    }
+
+    private func destination(_ title: String, icon: String, route: MaintenanceRoute, id: String) -> some View {
+        Button { path.append(route) } label: {
+            HStack {
+                Label(title, systemImage: icon)
+                    .foregroundStyle(Tokens.text)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Tokens.text2)
+            }
+            .frame(minHeight: Tokens.minTouchTarget)
+        }
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// The files area of the asset detail (MAINT-02): the CORE-11 control for this asset, photos and PDFs. Owns its model so
+/// a re-render of the screen never resets an upload in progress.
+private struct AssetFilesHost: View {
+    @State private var model: AttachmentPicker
+    let environment: AppEnvironment
+
+    init(asset: AssetRow, householdId: UUID, userId: UUID?, environment: AppEnvironment) {
+        self.environment = environment
+        let network = environment.network
+        _model = State(initialValue: AttachmentPicker(
+            householdId: householdId, entity: .asset, entityId: asset.id, userId: userId, photoOnly: false,
+            database: environment.database, api: environment.api, auth: environment.auth,
+            isOnline: { network.isOnline }
+        ))
+    }
+
+    var body: some View {
+        AttachmentPickerView(model: model, removable: false, isOnline: environment.network.isOnline)
     }
 }
 
