@@ -110,6 +110,7 @@ export function Dashboard() {
         <Link to="/maintenance/assets">Assets</Link>
         <Link to="/maintenance/log">Log</Link>
         <Link to="/maintenance/contractors">Contractors</Link>
+        <Link to="/maintenance/reports">Reports</Link>
         <Link to="/maintenance/house">House</Link>
       </nav>
       {adding ? (

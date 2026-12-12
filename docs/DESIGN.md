@@ -494,6 +494,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: year picker · total · by asset (bars, inline) · by month (bars) · "Export PDF".
 - States: `no-data` · `populated`.
 - Offline: computed locally from log; PDF needs API.
+- Web (MAINT-10-web): `/maintenance/reports`, linked as "Reports" from E1. A year select (every year with a costed log, plus this one, newest first; it opens on the newest), the total, "By asset" bars (largest first, "No asset" for logs without one) and twelve "By month" bars with the amounts beside them. `costReport` (`maintenance/Costs.ts`) is the device twin of `GET /reports/maintenance-costs`: logs with no cost and deleted logs are left out, sums are rounded to cents. It reads local logs and assets only, so it works offline and never calls the route. Export PDF is MAINT-13.
 
 ---
 
