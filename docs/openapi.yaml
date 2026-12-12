@@ -263,6 +263,37 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ApplyTemplateResponse"
+  /reports/maintenance-costs:
+    get:
+      summary: "What upkeep cost in a year, per asset and per month"
+      parameters:
+        -
+          name: household_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: asset_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CostReport"
   /pantry/can-make:
     get:
       summary: "Recipes whose ingredients are all in stock"
@@ -1225,6 +1256,51 @@ components:
           - updated_at
           - deleted_at
           - sync_seq
+    CostReport:
+      type: object
+      properties:
+        year:
+          type: integer
+        total:
+          type: number
+        currency:
+          type: string
+        by_asset:
+          type: array
+          items:
+            type: object
+            properties:
+              asset_id:
+                type:
+                  - string
+                  - "null"
+                format: uuid
+              asset_name:
+                type: string
+              total:
+                type: number
+            required:
+              - asset_id
+              - asset_name
+              - total
+        by_month:
+          type: array
+          items:
+            type: object
+            properties:
+              month:
+                type: integer
+              total:
+                type: number
+            required:
+              - month
+              - total
+      required:
+        - year
+        - total
+        - currency
+        - by_asset
+        - by_month
     CanMakeResponse:
       type: array
       items:

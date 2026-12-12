@@ -103,6 +103,19 @@ export type ApplyTemplateRequest = { house_id?: UUID; household_id?: UUID };
 /** `POST /templates/{id}/apply` response: the tasks it created, one per template item. */
 export type ApplyTemplateResponse = MaintTask[];
 
+/**
+ * `GET /reports/maintenance-costs` response (MAINT-10): what upkeep cost in one year. Logs without a cost are left out.
+ * `by_asset` has one row per asset with cost that year, largest first; logs with no asset are one row with
+ * `asset_id` null and an empty `asset_name`. `by_month` always has twelve rows (month 1-12), zero where nothing was spent.
+ */
+export interface CostReport {
+  year: number;
+  total: number;
+  currency: string;
+  by_asset: Array<{ asset_id: UUID | null; asset_name: string; total: number }>;
+  by_month: Array<{ month: number; total: number }>;
+}
+
 export interface Store extends Synced {
   name: string;
 }
