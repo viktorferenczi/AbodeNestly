@@ -54,7 +54,7 @@ export function TaskFormFields({ id, initial, assets, today, onSave }: Props) {
       <RRulePicker value={form} today={today} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
       {touched && problem.interval ? <p role="alert">Use a whole number from 1 to 999</p> : null}
       <label className={styles.field}>
-        Next due
+        {form.preset === 'oneoff' ? 'Due date' : 'Next due'}
         <input type="date" value={form.nextDue} onChange={set('nextDue')} aria-invalid={touched && problem.nextDue != null} />
       </label>
       {touched && problem.nextDue ? <p role="alert">Pick the date it is next due</p> : null}

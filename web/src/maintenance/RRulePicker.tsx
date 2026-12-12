@@ -16,7 +16,7 @@ export function RRulePicker({ value, today, onChange }: { value: Value; today: s
     <fieldset className={styles.picker}>
       <legend>Repeats</legend>
       <div className={styles.chips} role="radiogroup" aria-label="Repeats">
-        {([...(Object.keys(PRESETS) as (keyof typeof PRESETS)[]), 'custom'] as PresetKey[]).map((key) => (
+        {([...(Object.keys(PRESETS) as (keyof typeof PRESETS)[]), 'custom', 'oneoff'] as PresetKey[]).map((key) => (
           <label key={key} className={value.preset === key ? styles.chipOn : styles.chip}>
             <input
               type="radio"
@@ -25,7 +25,7 @@ export function RRulePicker({ value, today, onChange }: { value: Value; today: s
               checked={value.preset === key}
               onChange={() => change({ preset: key })}
             />
-            {key === 'custom' ? 'Custom' : PRESETS[key].label}
+            {key === 'custom' ? 'Custom' : key === 'oneoff' ? 'One-off' : PRESETS[key].label}
           </label>
         ))}
       </div>
