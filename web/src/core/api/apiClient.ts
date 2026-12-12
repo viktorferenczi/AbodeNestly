@@ -2,8 +2,10 @@ import type {
   ApiError,
   CreateHouseholdRequest,
   CreateInviteRequest,
+  DoneTaskResponse,
   Household,
   Invite,
+  MaintLogInput,
   Member,
   Product,
   RegisterDeviceRequest,
@@ -71,6 +73,8 @@ export interface ApiClient {
   getSharedList(token: string): Promise<ApiResult<SharedListResponse>>;
   /** PANT-16: POST /devices. Stores this install's push token for the signed-in user (204). */
   registerDevice(body: RegisterDeviceRequest): Promise<ApiResult<null>>;
+  /** MAINT-05: POST /tasks/{id}/done. Writes the log and rolls a recurring task's `next_due`; 404 → `not_found`, 400 → `validation`, module off → `module_disabled`. */
+  doneTask(taskId: string, body: MaintLogInput): Promise<ApiResult<DoneTaskResponse>>;
 }
 
 /** PUTs the bytes to the signed `upload_url` (plain fetch, no bearer: the URL carries the token). */
@@ -147,6 +151,16 @@ export function toShareFailure(status: number, body: ApiError | null): ApiFailur
   const code = body?.error?.code;
   if (code === 'module_disabled') return { code: 'module_disabled' };
   if (code === 'not_found' || status === 404) return { code: 'not_found' };
+  return { code: 'unknown' };
+}
+
+/** Maps a mark-done error response to a failure; exported for the table test. */
+export function toDoneFailure(status: number, body: ApiError | null): ApiFailure {
+  const code = body?.error?.code;
+  if (code === 'module_disabled') return { code: 'module_disabled' };
+  if (code === 'validation' || status === 400) return { code: 'validation' };
+  if (code === 'not_found' || status === 404) return { code: 'not_found' };
+  if (code === 'forbidden' || status === 403) return { code: 'forbidden' };
   return { code: 'unknown' };
 }
 
@@ -398,6 +412,9 @@ export function createHttpApiClient(baseUrl: string, supabase: SupabaseClient): 
         return json ? { ok: true, value: json as SharedListResponse } : { ok: false, error: { code: 'unknown' } };
       }
       return { ok: false, error: { code: response.status === 404 ? 'not_found' : 'unknown' } };
+    },
+    doneTask(taskId, body) {
+      return call<DoneTaskResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/done`, body, (s) => s === 200 || s === 201, toDoneFailure);
     },
     async registerDevice(body) {
       const result = await call<null>('POST', '/devices', body, (s) => s === 204 || s === 200, () => ({ code: 'unknown' }));

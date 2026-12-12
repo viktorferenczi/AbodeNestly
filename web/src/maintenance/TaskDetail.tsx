@@ -6,11 +6,12 @@ import { useSync } from '../sync/SyncEngine.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { liveAssets } from './Assets.ts';
+import { MarkDoneSheet } from './MarkDoneSheet.tsx';
 import { TaskFormFields } from './TaskSheet.tsx';
 import { saveTask, scheduleLine, taskFormOf, type TaskForm } from './Tasks.ts';
 import styles from './Tasks.module.css';
 
-// DESIGN E3, MAINT-03 part: title, asset link, schedule line, description, edit. Mark done (MAINT-05), assignee (MAINT-15) and consumables (MAINT-16) are other stories.
+// DESIGN E3, MAINT-03 part: title, asset link, schedule line, description, edit. Assignee (MAINT-15) and consumables (MAINT-16) are other stories.
 export function TaskDetail() {
   const { id = '' } = useParams();
   const { status, db, household, modules } = useHousehold();
@@ -19,6 +20,7 @@ export function TaskDetail() {
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const [editing, setEditing] = useState(false);
+  const [marking, setMarking] = useState(false);
   const task = useLiveQuery(async () => (db ? ((await db.maint_task.get(id)) ?? null) : undefined), [db, id]);
   const assets = useLiveQuery(async () => (db && householdId ? liveAssets(await db.asset.where('household_id').equals(householdId).toArray()) : []), [db, householdId]);
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
@@ -57,6 +59,10 @@ export function TaskDetail() {
       <p data-testid="schedule-line">{scheduleLine(task, today)}</p>
       {asset ? <Link to={`/maintenance/assets/${asset.id}`}>{asset.name}</Link> : null}
       {task.description ? <p>{task.description}</p> : null}
+      <button type="button" className={styles.primary} onClick={() => setMarking(true)}>
+        Mark done
+      </button>
+      {marking ? <MarkDoneSheet task={task} onClose={() => setMarking(false)} /> : null}
       {editing ? (
         <Sheet title="Edit task" onClose={() => setEditing(false)}>
           <TaskFormFields key={task.id} id="task-edit" initial={taskFormOf(task)} assets={assets ?? []} today={today} onSave={save} />
