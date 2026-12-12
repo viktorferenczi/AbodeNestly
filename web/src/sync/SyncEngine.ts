@@ -18,7 +18,7 @@ export interface SyncEngine {
 }
 
 /** Tables the server accepts mutations for (api/_lib/sync/tables.ts). Other queued rows wait until their `-api` story adds them to both lists. */
-export const PUSHABLE: ReadonlySet<string> = new Set(['store', 'shopping_list', 'list_item', 'location', 'category', 'item_price', 'pantry_item', 'recipe', 'recipe_ingredient', 'notification', 'house', 'asset', 'maint_task', 'contractor']);
+export const PUSHABLE: ReadonlySet<string> = new Set(['store', 'shopping_list', 'list_item', 'location', 'category', 'item_price', 'pantry_item', 'recipe', 'recipe_ingredient', 'notification', 'house', 'asset', 'maint_task', 'contractor', 'maint_log']);
 
 const PAGE = 500;
 const RETRYABLE_DELAY_MS = 1000;
