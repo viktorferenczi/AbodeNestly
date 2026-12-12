@@ -377,6 +377,50 @@ export const routes: Route[] = [
   },
   {
     method: 'get',
+    path: '/reports/maintenance-costs',
+    summary: 'What upkeep cost in a year, per asset and per month',
+    public: false,
+    query: [
+      { name: 'household_id', schema: uuid, required: true },
+      { name: 'year', schema: { type: 'integer' }, required: false },
+      { name: 'asset_id', schema: uuid, required: false },
+    ],
+    response: {
+      status: 200,
+      schemaName: 'CostReport',
+      schema: {
+        type: 'object',
+        properties: {
+          year: { type: 'integer' },
+          total: { type: 'number' },
+          currency: { type: 'string' },
+          by_asset: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                asset_id: { type: ['string', 'null'], format: 'uuid' },
+                asset_name: { type: 'string' },
+                total: { type: 'number' },
+              },
+              required: ['asset_id', 'asset_name', 'total'],
+            },
+          },
+          by_month: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { month: { type: 'integer' }, total: { type: 'number' } },
+              required: ['month', 'total'],
+            },
+          },
+        },
+        required: ['year', 'total', 'currency', 'by_asset', 'by_month'],
+      },
+    },
+  },
+  {
+    method: 'get',
     path: '/pantry/can-make',
     summary: 'Recipes whose ingredients are all in stock',
     public: false,
