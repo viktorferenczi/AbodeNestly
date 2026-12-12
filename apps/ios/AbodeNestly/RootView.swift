@@ -358,6 +358,17 @@ private struct MainTabs: View {
                 _ = environment.pushRouter.consumePantryItem()
             }
         }
+        // A tapped task-due push or inbox row (MAINT-08 AC1): the Maintenance tab opens the task; with maintenance off there is
+        // nothing to open.
+        .onChange(of: environment.pushRouter.task, initial: true) { _, task in
+            guard task != nil else { return }
+            if tabs.contains(.maintenance) {
+                homePath = []
+                session.selectedTab = .maintenance
+            } else {
+                _ = environment.pushRouter.consumeTask()
+            }
+        }
         // The TopBar magnifier (CORE-09), from any tab.
         .onChange(of: session.searchRequested, initial: true) { _, requested in
             guard requested else { return }
@@ -412,9 +423,11 @@ private struct MainTabs: View {
                         case .inbox:
                             InboxScreen(
                                 householdId: householdId, environment: environment, pantryOn: household?.modulePantry == true,
+                                maintenanceOn: household?.moduleMaintenance == true,
                                 onOpen: { target in
                                     switch target {
                                     case .pantryItem(let id): environment.pushRouter.openPantryItem(id)
+                                    case .task(let id): environment.pushRouter.openTask(id)
                                     }
                                 }
                             )
@@ -756,6 +769,11 @@ private struct MaintenanceScreen: View {
             .navigationTitle("Maintenance")
             .navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier("tab.maintenance.content")
+            // MAINT-08 AC1: a tapped task-due push or inbox row lands on that task, under the task list.
+            .onChange(of: environment.pushRouter.task, initial: true) { _, task in
+                guard task != nil, let id = environment.pushRouter.consumeTask() else { return }
+                path = [.tasks, .task(id)]
+            }
             .navigationDestination(for: MaintenanceRoute.self) { route in
                 switch route {
                 case .house:
@@ -1006,15 +1024,18 @@ private struct RecentlyDeletedScreen: View {
 private struct InboxScreen: View {
     @State private var model: InboxModel
     let pantryOn: Bool
+    let maintenanceOn: Bool
     let onOpen: (Inbox.Target) -> Void
 
-    init(householdId: UUID, environment: AppEnvironment, pantryOn: Bool, onOpen: @escaping (Inbox.Target) -> Void) {
+    init(householdId: UUID, environment: AppEnvironment, pantryOn: Bool, maintenanceOn: Bool, onOpen: @escaping (Inbox.Target) -> Void) {
         self.pantryOn = pantryOn
+        self.maintenanceOn = maintenanceOn
         self.onOpen = onOpen
         let sync = environment.sync
         let push = environment.push
         _model = State(initialValue: InboxModel(
-            householdId: householdId, pantryOn: pantryOn, database: environment.database, kick: { await sync.kick() },
+            householdId: householdId, pantryOn: pantryOn, maintenanceOn: maintenanceOn, database: environment.database,
+            kick: { await sync.kick() },
             pushStatus: { await push.status() }, enablePush: { await push.enable() }
         ))
     }
@@ -1022,6 +1043,7 @@ private struct InboxScreen: View {
     var body: some View {
         InboxView(model: model, onOpen: onOpen)
             .onChange(of: pantryOn) { _, on in model.pantryOn = on }
+            .onChange(of: maintenanceOn) { _, on in model.maintenanceOn = on }
             .navigationTitle("Notifications")
             .navigationBarTitleDisplayMode(.inline)
     }

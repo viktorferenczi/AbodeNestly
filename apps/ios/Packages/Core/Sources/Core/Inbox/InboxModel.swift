@@ -16,6 +16,8 @@ public final class InboxModel {
     public private(set) var permission: PushAuthorization = .authorized
     /// The household's Pantry flag: with it off an eat-soon row only marks itself read.
     public var pantryOn: Bool
+    /// The household's Maintenance flag: with it off a task-due row only marks itself read.
+    public var maintenanceOn: Bool
 
     @ObservationIgnored private let householdId: UUID
     @ObservationIgnored private let database: HouseholdDatabase
@@ -25,13 +27,14 @@ public final class InboxModel {
     @ObservationIgnored private let enablePush: @Sendable () async -> PushAuthorization
 
     public init(
-        householdId: UUID, pantryOn: Bool, database: HouseholdDatabase,
+        householdId: UUID, pantryOn: Bool, maintenanceOn: Bool = false, database: HouseholdDatabase,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
         pushStatus: @escaping @Sendable () async -> PushAuthorization = { .authorized },
         enablePush: @escaping @Sendable () async -> PushAuthorization = { .authorized }
     ) {
         self.householdId = householdId
         self.pantryOn = pantryOn
+        self.maintenanceOn = maintenanceOn
         self.database = database
         self.kick = kick
         self.now = now
@@ -60,7 +63,7 @@ public final class InboxModel {
     /// A tap: marks the row read and returns where it leads (nil when it only marks itself).
     public func open(_ notice: NoticeRecord) async -> Inbox.Target? {
         if notice.isUnread { await mark([notice.id]) }
-        return Inbox.target(for: notice, pantryOn: pantryOn)
+        return Inbox.target(for: notice, pantryOn: pantryOn, maintenanceOn: maintenanceOn)
     }
 
     public func turnOnNotifications() async {

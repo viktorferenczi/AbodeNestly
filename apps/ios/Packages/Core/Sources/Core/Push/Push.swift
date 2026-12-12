@@ -75,6 +75,22 @@ public final class PushRouter {
         return pantryItem
     }
 
+    /// The maintenance task to open (MAINT-08 AC1); the Maintenance tab clears it with `consumeTask`.
+    public private(set) var task: UUID?
+
+    public func openTask(_ id: UUID) { task = id }
+
+    public func consumeTask() -> UUID? {
+        defer { task = nil }
+        return task
+    }
+
+    /// What a delivered task-due push names: the `task_id` and `type` keys of its payload (`api/_lib/push/types.ts`).
+    public nonisolated static func task(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
+        guard userInfo["type"] as? String == "task_due", let id = userInfo["task_id"] as? String else { return nil }
+        return UUID(uuidString: id)
+    }
+
     /// What a delivered eat-soon push names: the `pantry_item_id` and `type` keys of its payload (`api/_lib/push/apns.ts`).
     public nonisolated static func pantryItem(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
         guard userInfo["type"] as? String == "eat_soon", let id = userInfo["pantry_item_id"] as? String else { return nil }

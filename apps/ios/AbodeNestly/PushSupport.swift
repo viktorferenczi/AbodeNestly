@@ -46,7 +46,11 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let item = PushRouter.pantryItem(inPayload: response.notification.request.content.userInfo) else { return }
-        await MainActor.run { AppEnvironment.shared.pushRouter.openPantryItem(item) }
+        let userInfo = response.notification.request.content.userInfo
+        if let item = PushRouter.pantryItem(inPayload: userInfo) {
+            await MainActor.run { AppEnvironment.shared.pushRouter.openPantryItem(item) }
+        } else if let task = PushRouter.task(inPayload: userInfo) {
+            await MainActor.run { AppEnvironment.shared.pushRouter.openTask(task) }
+        }
     }
 }

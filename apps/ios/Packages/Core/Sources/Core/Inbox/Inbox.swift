@@ -6,14 +6,24 @@ public enum Inbox {
     /// Where a tap on a notice goes.
     public enum Target: Equatable, Sendable {
         case pantryItem(UUID)
+        case task(UUID)
     }
 
     public static func unreadCount(_ rows: [NoticeRecord]) -> Int { rows.filter(\.isUnread).count }
 
-    /// An eat-soon notice opens the item it names, unless the pantry module is off (X7); other notices have no destination yet.
-    public static func target(for notice: NoticeRecord, pantryOn: Bool) -> Target? {
-        guard notice.type == "eat_soon", pantryOn, let item = notice.pantryItemId else { return nil }
-        return .pantryItem(item)
+    /// An eat-soon notice opens the item it names, unless the pantry module is off (X7); a task-due notice opens its task,
+    /// unless maintenance is off (MAINT-08 AC1); other notices have no destination yet.
+    public static func target(for notice: NoticeRecord, pantryOn: Bool, maintenanceOn: Bool = false) -> Target? {
+        switch notice.type {
+        case "eat_soon":
+            guard pantryOn, let item = notice.pantryItemId else { return nil }
+            return .pantryItem(item)
+        case "task_due":
+            guard maintenanceOn, let task = notice.taskId else { return nil }
+            return .task(task)
+        default:
+            return nil
+        }
     }
 
     /// The SF Symbol of a notice type; unknown types get a bell.

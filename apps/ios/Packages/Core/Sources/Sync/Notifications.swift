@@ -11,10 +11,14 @@ public struct NoticeRecord: Sendable, Equatable, Identifiable {
     public var pantryItemId: UUID?
     public var createdAt: Date
     public var readAt: Date?
+    /// The maintenance task a task-due notice names (`data.task_id`, MAINT-08).
+    public var taskId: UUID?
 
     public init(
-        id: UUID, type: String, title: String, body: String, pantryItemId: UUID? = nil, createdAt: Date, readAt: Date? = nil
+        id: UUID, type: String, title: String, body: String, pantryItemId: UUID? = nil, createdAt: Date, readAt: Date? = nil,
+        taskId: UUID? = nil
     ) {
+        self.taskId = taskId
         self.id = id
         self.type = type
         self.title = title
@@ -50,7 +54,7 @@ extension HouseholdDatabase {
                 let data: String? = row["data"]
                 return NoticeRecord(
                     id: id, type: type, title: title, body: body, pantryItemId: Self.pantryItemId(inData: data), createdAt: created,
-                    readAt: readText.flatMap { Self.date($0) }
+                    readAt: readText.flatMap { Self.date($0) }, taskId: Self.taskId(inData: data)
                 )
             }
         }
@@ -67,11 +71,15 @@ extension HouseholdDatabase {
         }
     }
 
-    static func pantryItemId(inData data: String?) -> UUID? {
+    static func pantryItemId(inData data: String?) -> UUID? { uuid(forKey: "pantry_item_id", inData: data) }
+
+    static func taskId(inData data: String?) -> UUID? { uuid(forKey: "task_id", inData: data) }
+
+    private static func uuid(forKey key: String, inData data: String?) -> UUID? {
         guard
             let data, let bytes = data.data(using: .utf8),
             let object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
-            let id = object["pantry_item_id"] as? String
+            let id = object[key] as? String
         else { return nil }
         return UUID(uuidString: id)
     }
