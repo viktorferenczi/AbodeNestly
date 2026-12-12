@@ -31,6 +31,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(project(":scanner"))
     implementation(project(":sync"))
     implementation(project(":ui"))
     implementation(project(":shared"))
@@ -46,6 +47,9 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    // The QR code is drawn on the device (MAINT-14): zxing's encoder is pure Java, so it works offline. androidx.print prints the label.
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.print)
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)

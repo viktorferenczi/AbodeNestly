@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.abodenestly.scanner.ScannerDevice
 import com.abodenestly.sync.AssetRecord
 import com.abodenestly.ui.ListRow
 import com.abodenestly.ui.LocalTokens
@@ -52,9 +53,16 @@ import java.time.LocalDate
  * Fully offline: it only reads and writes the local database.
  */
 @Composable
-fun AssetsScreen(viewModel: AssetsViewModel, onBack: () -> Unit, modifier: Modifier = Modifier, today: () -> LocalDate = LocalDate::now) {
+fun AssetsScreen(
+    viewModel: AssetsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    today: () -> LocalDate = LocalDate::now,
+    labels: LabelActions? = null,
+    scanner: (@Composable () -> ScannerDevice)? = null,
+) {
     val ui by viewModel.state.collectAsState()
-    AssetsContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier)
+    AssetsContent(ui, onSave = viewModel::save, onBack = onBack, today = today, modifier = modifier, labels = labels, scanner = scanner)
 }
 
 /** DESIGN E8 and E11 states: `empty`, `populated` (grouped list), `editing`. Pure of the view model so component tests drive it with plain state. */
@@ -65,9 +73,15 @@ internal fun AssetsContent(
     onBack: () -> Unit,
     today: () -> LocalDate = LocalDate::now,
     modifier: Modifier = Modifier,
+    labels: LabelActions? = null,
+    scanner: (@Composable () -> ScannerDevice)? = null,
 ) {
     val tokens = LocalTokens.current
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    // E10: the asset whose QR label is open; null shows the asset form.
+    var qrOpen by rememberSaveable(editing) { mutableStateOf(false) }
+    // E8: the Scan QR camera is open.
+    var scanning by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(tokens.bg).testTag("assets.screen")) {
         TextButton(
             onClick = onBack,
@@ -78,7 +92,12 @@ internal fun AssetsContent(
                 "Assets", style = MaterialTheme.typography.headlineSmall, color = tokens.text,
                 modifier = Modifier.weight(1f).testTag("assets.title").semantics { heading() },
             )
-            if (ui.assets.isNotEmpty() && editing == null) {
+            if (scanner != null && ui.assets.isNotEmpty() && editing == null && !scanning) {
+                TextButton(onClick = { scanning = true }, modifier = Modifier.heightIn(min = Tokens.MinTouchTarget).testTag("assets.scanQr")) {
+                    Text("Scan QR", color = tokens.accent)
+                }
+            }
+            if (ui.assets.isNotEmpty() && editing == null && !scanning) {
                 IconButton(onClick = { editing = NEW }, modifier = Modifier.testTag("assets.new")) {
                     Icon(Icons.Filled.Add, contentDescription = "New asset", tint = tokens.accent)
                 }
@@ -90,6 +109,9 @@ internal fun AssetsContent(
         if (ui.loaded) {
             val target = editing
             when {
+                scanning && scanner != null -> QrScanSheet(
+                    scanner(), ui.assets, onOpen = { id -> scanning = false; editing = id }, onClose = { scanning = false },
+                )
                 ui.assets.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Add the things you maintain: the boiler, the fridge, the roof.", color = tokens.text2,
@@ -100,11 +122,21 @@ internal fun AssetsContent(
                 }
                 target != null -> {
                     val asset = ui.assets.firstOrNull { it.id == target }
-                    AssetFormFields(
-                        asset?.id, asset?.let { AssetForm.of(it) } ?: AssetForm(),
-                        { id, form -> onSave(id, form).also { saved -> if (saved) editing = null } },
-                        onCancel = { editing = null }, tag = "assets.form",
-                    )
+                    if (asset != null && labels != null && qrOpen) {
+                        QrLabelSheet(asset.id, asset.name, labels, onClose = { qrOpen = false })
+                    } else {
+                        if (asset != null && labels != null) {
+                            OutlinedButton(
+                                onClick = { qrOpen = true },
+                                modifier = Modifier.padding(horizontal = Tokens.ScreenPadding).fillMaxWidth().heightIn(min = Tokens.MinTouchTarget).testTag("assets.qr"),
+                            ) { Text("QR label", color = tokens.accent) }
+                        }
+                        AssetFormFields(
+                            asset?.id, asset?.let { AssetForm.of(it) } ?: AssetForm(),
+                            { id, form -> onSave(id, form).also { saved -> if (saved) editing = null } },
+                            onCancel = { editing = null }, tag = "assets.form",
+                        )
+                    }
                 }
                 else -> {
                     val groups = Assets.grouped(ui.assets)

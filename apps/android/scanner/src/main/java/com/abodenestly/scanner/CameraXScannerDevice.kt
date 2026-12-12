@@ -45,7 +45,7 @@ import kotlin.coroutines.resumeWithException
  * (EAN-13, EAN-8, UPC-A, UPC-E). Create it with [rememberCameraXScannerDevice], which wires the permission launcher.
  * Not covered by unit tests (Robolectric has no camera): the model's rules are tested against a fake [ScannerDevice].
  */
-class CameraXScannerDevice(context: Context) : ScannerDevice {
+class CameraXScannerDevice(context: Context, private val qr: Boolean = false) : ScannerDevice {
     private val appContext = context.applicationContext
 
     /** Set by [rememberCameraXScannerDevice]: shows the system permission dialog. */
@@ -107,9 +107,12 @@ class CameraXScannerDevice(context: Context) : ScannerDevice {
         }
         if (!hasBack) throw ScannerException(ScannerException.Kind.Unsupported)
         val pool = Executors.newSingleThreadExecutor()
+        // ML Kit takes the first format apart from the rest.
+        val formats = if (qr) intArrayOf(MlKitBarcode.FORMAT_QR_CODE)
+        else intArrayOf(MlKitBarcode.FORMAT_EAN_13, MlKitBarcode.FORMAT_EAN_8, MlKitBarcode.FORMAT_UPC_A, MlKitBarcode.FORMAT_UPC_E)
         val scanner = BarcodeScanning.getClient(
             BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(MlKitBarcode.FORMAT_EAN_13, MlKitBarcode.FORMAT_EAN_8, MlKitBarcode.FORMAT_UPC_A, MlKitBarcode.FORMAT_UPC_E)
+                .setBarcodeFormats(formats[0], *formats.copyOfRange(1, formats.size))
                 .build(),
         )
         val analysis = ImageAnalysis.Builder()
@@ -211,11 +214,11 @@ class CameraXScannerDevice(context: Context) : ScannerDevice {
     }
 }
 
-/** A [CameraXScannerDevice] wired to the system permission dialog; one per composition of the scanner. */
+/** A [CameraXScannerDevice] wired to the system permission dialog; one per composition of the scanner. With [qr] it reads QR codes instead of product barcodes (MAINT-14). */
 @Composable
-fun rememberCameraXScannerDevice(): ScannerDevice {
+fun rememberCameraXScannerDevice(qr: Boolean = false): ScannerDevice {
     val context = LocalContext.current
-    val device = remember(context) { CameraXScannerDevice(context) }
+    val device = remember(context, qr) { CameraXScannerDevice(context, qr) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         device.onPermissionResult(granted)
     }

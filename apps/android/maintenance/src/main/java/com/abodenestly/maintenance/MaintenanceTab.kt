@@ -12,7 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import com.abodenestly.scanner.rememberCameraXScannerDevice
 import com.abodenestly.sync.TaskRecord
 import com.abodenestly.ui.OfflineBanner
 import java.time.LocalDate
@@ -72,7 +74,9 @@ fun MaintenanceTab(
             val assets: AssetsViewModel = viewModel(key = "maintenance.assets.$householdId") {
                 AssetsViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
             }
-            AssetsScreen(assets, onBack = { assetsOpen = false })
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val labels = remember(context) { AndroidLabelActions(context) }
+            AssetsScreen(assets, onBack = { assetsOpen = false }, labels = labels, scanner = { rememberCameraXScannerDevice(qr = true) })
         } else if (houseOpen) {
             BackHandler { houseOpen = false }
             // Keyed by household: the screen follows that household's database, and a switch starts a fresh model.

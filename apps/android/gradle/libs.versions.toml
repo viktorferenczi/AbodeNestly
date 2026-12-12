@@ -21,6 +21,8 @@ ksp = "2.1.0-1.0.29"
 work = "2.10.0"
 camerax = "1.4.1"
 mlkitBarcode = "17.3.0"
+zxing = "3.5.3"
+androidxPrint = "1.0.0"
 firebaseBom = "33.7.0"
 
 [libraries]
@@ -45,6 +47,8 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-print = { module = "androidx.print:print", version.ref = "androidxPrint" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
