@@ -474,6 +474,8 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: rows: name, trade, phone (tap to call), email (tap to mail) · "+".
 - Offline: full.
 
+- iOS (MAINT-09-ios): `ContractorsView` lists contractors by name with the trade, notes, a phone button (opens `tel:`, digits and a leading "+" only) and an email button (opens `mailto:`); "+" opens `ContractorFormView` in a sheet and a tap on the name edits it. The name is required and an email, when given, must look like one. The local `contractor` table is GRDB migration v17 (pulled; it joins `SyncTables.pushable` once the server accepts it). The empty state is the same layout with an "Add your first contractor" button.
+
 ### E14. Checklist templates
 - Route: `/maintenance/templates` · Purpose: MAINT-12.
 - Layout: Global section (Spring, Autumn, …) · Household section · tap → items preview with "Apply to house" → creates tasks → toast.

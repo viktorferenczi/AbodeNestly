@@ -702,12 +702,13 @@ private struct PantryScreen: View {
     }
 }
 
-/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01), tasks (MAINT-03) and assets (MAINT-02). Owns its
+/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01), tasks (MAINT-03), assets (MAINT-02) and contractors (MAINT-09). Owns its
 /// models, so a re-render of the stack never resets what was typed.
 private struct MaintenanceScreen: View {
     @State private var house: HouseModel
     @State private var assets: AssetsModel
     @State private var tasks: TasksModel
+    @State private var contractors: ContractorsModel
     @State private var path: [MaintenanceRoute] = []
     let householdId: UUID
     let userId: UUID?
@@ -719,6 +720,7 @@ private struct MaintenanceScreen: View {
         case asset(UUID)
         case tasks
         case task(UUID)
+        case contractors
     }
 
     init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
@@ -735,6 +737,9 @@ private struct MaintenanceScreen: View {
         _tasks = State(initialValue: TasksModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         ))
+        _contractors = State(initialValue: ContractorsModel(
+            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        ))
     }
 
     var body: some View {
@@ -743,6 +748,7 @@ private struct MaintenanceScreen: View {
                 destination("House", icon: "house", route: .house, id: "maintenance.house")
                 destination("Tasks", icon: "checklist", route: .tasks, id: "maintenance.tasks")
                 destination("Assets", icon: "shippingbox", route: .assets, id: "maintenance.assets")
+                destination("Contractors", icon: "person.2", route: .contractors, id: "maintenance.contractors")
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -758,6 +764,11 @@ private struct MaintenanceScreen: View {
                     AssetsView(model: assets, isOnline: environment.network.isOnline, onOpen: { path.append(.asset($0)) })
                 case .tasks:
                     TasksView(model: tasks, isOnline: environment.network.isOnline, onOpen: { path.append(.task($0)) })
+                case .contractors:
+                    ContractorsView(
+                        model: contractors, isOnline: environment.network.isOnline,
+                        open: { url in UIApplication.shared.open(url) }
+                    )
                 case .task(let id):
                     TaskDetailView(model: tasks, taskId: id, isOnline: environment.network.isOnline)
                 case .asset(let id):
