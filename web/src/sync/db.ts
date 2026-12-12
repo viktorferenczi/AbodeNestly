@@ -5,6 +5,7 @@ import type {
   Category,
   Contractor,
   House,
+  MaintLog,
   MaintTask,
   AttachmentEntity,
   ItemPrice,
@@ -66,6 +67,7 @@ export class HouseholdDb extends Dexie {
   recipe_ingredient!: Table<RecipeIngredient, string>;
   asset!: Table<Asset, string>;
   maint_task!: Table<MaintTask, string>;
+  maint_log!: Table<MaintLog, string>;
   house!: Table<House, string>;
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;
@@ -162,6 +164,10 @@ export class HouseholdDb extends Dexie {
     // MAINT-09: contractors, pushable and pulled, so the cursor resets like version 6. The `contractor` store exists since version 3.
     this.version(15)
       .stores({ contractor: 'id, household_id' })
+      .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
+    // MAINT-05: the log of finished jobs. Pulled and pushable once the server lists it, so the cursor resets like version 6.
+    this.version(16)
+      .stores({ maint_log: 'id, household_id, task_id, asset_id' })
       .upgrade((tx) => tx.table('meta').put({ key: 'cursor', value: 0 }));
   }
 }

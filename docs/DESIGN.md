@@ -420,6 +420,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: done date (default today) · who (default me) · contractor picker (+ new) · cost MoneyField · notes · photos · "Save" → shows "Next due: 12 Jun 2027".
 - States: `new` · `saving` · `offline-queued` (next due computed locally with the same rrule logic, confirmed by server).
 - Offline: full (log entry + task update via outbox).
+- Web (MAINT-05-web): "Mark done" on E3 opens the sheet with Date (today), Done by (Me, then the other members), Contractor (None or a saved contractor; adding a new one from the sheet is deferred), Cost and Notes. Online it calls `POST /tasks/{id}/done` and stores the returned log and task; with no network, or when the request cannot reach the server, `maint_log` and the task's new `next_due` are written locally and queued in that order, the date rolled by `rollNextDue`. The saved step shows "Next due: …" (and "Saved on this device. It will sync when you are online." when queued) and a photo picker on the new log. `maint_log` joins the web push list once the server accepts it; until then an offline log stays queued.
 
 ### E5. Task edit
 - Route: sheet · Purpose: MAINT-03, 04, 15.
