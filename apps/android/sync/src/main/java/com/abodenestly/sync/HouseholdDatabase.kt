@@ -191,6 +191,21 @@ data class AssetEntity(
     @ColumnInfo(name = "household_id") val householdId: String,
     val name: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    // MAINT-02 (v15): the full asset. Dates are `YYYY-MM-DD` text; `purchase_price` is exact decimal text, like `item_price.price`.
+    @ColumnInfo(name = "house_id") val houseId: String? = null,
+    val kind: String? = null,
+    val brand: String? = null,
+    val model: String? = null,
+    val serial: String? = null,
+    val room: String? = null,
+    @ColumnInfo(name = "purchase_date") val purchaseDate: String? = null,
+    @ColumnInfo(name = "purchase_price") val purchasePrice: String? = null,
+    @ColumnInfo(name = "warranty_until") val warrantyUntil: String? = null,
+    @ColumnInfo(name = "qr_code") val qrCode: String? = null,
+    val notes: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
 @Entity(tableName = "maint_task", indices = [Index(value = ["household_id"])])
@@ -670,6 +685,10 @@ interface AttachmentDao {
  */
 @Dao
 interface SearchDao {
+    /** MAINT-02: the live assets, by name. */
+    @Query("SELECT * FROM asset WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id")
+    fun observeAssets(householdId: String): Flow<List<AssetEntity>>
+
     /** MAINT-01: the live houses, oldest first. */
     @Query("SELECT * FROM house WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY created_at, id")
     fun observeHouses(householdId: String): Flow<List<HouseEntity>>
@@ -1116,6 +1135,35 @@ val MIGRATION_13_14_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v15 (MAINT-02): the full `asset` row (it was a name-only stub for search), pulled and pushed, and resets the pull cursor (same
+ * rule as v6), so the assets already on the server are pulled again with their fields. Local only: no server change. Twin: iOS v15.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_14_15_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/15.json.
+val MIGRATION_14_15_SQL = listOf(
+    "ALTER TABLE `asset` ADD COLUMN `house_id` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `kind` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `brand` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `model` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `serial` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `room` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `purchase_date` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `purchase_price` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `warranty_until` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `qr_code` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `notes` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `created_at` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `updated_at` TEXT",
+    "ALTER TABLE `asset` ADD COLUMN `sync_seq` INTEGER",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -1125,7 +1173,7 @@ val MIGRATION_13_14_SQL = listOf(
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
         RecipeIngredientEntity::class, NotificationEntity::class, HouseEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {
