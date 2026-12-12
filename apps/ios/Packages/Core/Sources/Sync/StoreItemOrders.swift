@@ -28,10 +28,19 @@ public enum AisleOrder {
         let oldestFirst: (ListItemRecord, ListItemRecord) -> Bool = {
             ($0.createdAt ?? "", $0.id.uuidString) < ($1.createdAt ?? "", $1.id.uuidString)
         }
-        guard let storeId else { return items.sorted(by: oldestFirst) }
         var position: [String: Double] = [:]
-        for order in orders where order.storeId == storeId { position[order.nameKey] = order.meanPosition }
+        if let storeId {
+            for order in orders where order.storeId == storeId { position[order.nameKey] = order.meanPosition }
+        }
         return items.sorted { a, b in
+            // SHOP-07: dragged rows first, by their `manual_position`; equal or missing falls through to the learned order.
+            switch (a.manualPosition, b.manualPosition) {
+            case (nil, nil): break
+            case (nil, _): return false
+            case (_, nil): return true
+            case let (ma?, mb?): if ma != mb { return ma < mb }
+            }
+            guard storeId != nil else { return oldestFirst(a, b) }
             switch (position[NameKey.make(a.name)], position[NameKey.make(b.name)]) {
             case (nil, nil): return oldestFirst(a, b)
             case (nil, _): return false
@@ -39,6 +48,24 @@ public enum AisleOrder {
             case let (pa?, pb?): return pa == pb ? oldestFirst(a, b) : pa < pb
             }
         }
+    }
+
+    /// SHOP-07 AC2: the new `manual_position` of each row once the row at `from` is dropped at `to`. Every row takes its
+    /// index, so the order stays fully manual after a drag; only rows whose value changes are returned (fewer writes).
+    /// Web twin: `reorderPlan` in `web/src/shopping/Reorder.ts`.
+    public static func reorderPlan(_ items: [ListItemRecord], from: Int, to: Int) -> [(id: UUID, position: Int)] {
+        guard let target = moveTarget(from: from, to: to, count: items.count) else { return [] }
+        var order = items
+        let moved = order.remove(at: from)
+        order.insert(moved, at: target)
+        return order.enumerated().compactMap { index, row in row.manualPosition == index ? nil : (row.id, index) }
+    }
+
+    /// SwiftUI's `onMove` gives the moved offsets and the offset to insert before (in the list as it was); the index the
+    /// row ends up at is one less when it moves down. `nil` for anything but a single row.
+    public static func dropIndex(from offsets: IndexSet, to destination: Int) -> (from: Int, to: Int)? {
+        guard offsets.count == 1, let from = offsets.first else { return nil }
+        return (from, destination > from ? destination - 1 : destination)
     }
 
     /// The learned rows of one store, first stop first (C5).

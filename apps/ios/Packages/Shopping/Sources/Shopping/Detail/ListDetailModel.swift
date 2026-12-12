@@ -33,6 +33,8 @@ public final class ListDetailModel {
     public private(set) var restockPrompt: ListItemRecord?
     /// A plain status line (no Undo) that clears by itself: the result of "Add all to list".
     public private(set) var status: String?
+    /// DESIGN C2 "reordering" (SHOP-07): the rows show drag handles until Done.
+    public private(set) var reordering = false
 
     /// Actions whose window has ended and whose write is running: no toast, no Undo, row still hidden or ticked.
     private var writing: Set<UUID> = []
@@ -48,13 +50,19 @@ public final class ListDetailModel {
     @ObservationIgnored private let kick: @Sendable () async -> Void
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let makeId: @MainActor () -> UUID
+    /// Writes one store-order teach to the server (`true` when it accepted it). `store_item_order` has no `id`, so `/sync`
+    /// cannot carry it; a drag queues it locally and `drainOrders` sends it (SHOP-07).
+    @ObservationIgnored private let placeOrder: @Sendable (UUID, String, Double, Int) async -> Bool
+    @ObservationIgnored private var draining = false
 
     public init(
         householdId: UUID, listId: UUID, userId: UUID?, database: HouseholdDatabase,
         kick: @escaping @Sendable () async -> Void, now: @escaping @MainActor () -> Date = { Date() },
         makeId: @escaping @MainActor () -> UUID = { UUID() }, undoWindow: Duration = Lists.undoWindow,
-        statusWindow: Duration = Lists.undoWindow
+        statusWindow: Duration = Lists.undoWindow,
+        placeOrder: @escaping @Sendable (UUID, String, Double, Int) async -> Bool = { _, _, _, _ in false }
     ) {
+        self.placeOrder = placeOrder
         self.undoWindow = undoWindow
         self.statusWindow = statusWindow
         self.householdId = householdId
@@ -108,6 +116,8 @@ public final class ListDetailModel {
         let watcher = Task { await self.followLists() }
         let priceWatcher = Task { await self.followPrices() }
         let orderWatcher = Task { await self.followOrders() }
+        // Teaches queued by an earlier drag, perhaps while offline (SHOP-07).
+        Task { await self.drainOrders() }
         defer {
             watcher.cancel()
             priceWatcher.cancel()
@@ -363,6 +373,44 @@ public final class ListDetailModel {
         guard await write({ try await database.patch(table: "shopping_list", id: listId, fields: fields, now: now()) }) else { return false }
         await kick()
         return true
+    }
+
+    /// Long-press on an unchecked row (SHOP-07 AC1): the rows show their drag handles until `endReordering`.
+    public func beginReordering() { reordering = true }
+
+    public func endReordering() { reordering = false }
+
+    /// SHOP-07 AC2-AC4: the unchecked row at `from` is dropped at `to`. Every row takes its index as `manual_position`
+    /// (only changed rows are written, one outbox upsert each) and, when the list has a store, the drop teaches it: the
+    /// item's `store_item_order` becomes `mean_position` = `to` with 5 samples (the C5 rule). Both commit in one local
+    /// transaction, so offline neither is lost; the teach is sent to the server by `drainOrders`.
+    @discardableResult
+    public func move(from: Int, to: Int) async -> Bool {
+        let rows = unchecked
+        let plan = AisleOrder.reorderPlan(rows, from: from, to: to)
+        guard !plan.isEmpty, let target = AisleOrder.moveTarget(from: from, to: to, count: rows.count) else { return false }
+        let teach: StoreOrderRow? = snapshot.list?.storeId.map {
+            StoreOrderRow(storeId: $0, nameKey: NameKey.make(rows[from].name), meanPosition: Double(target), samples: AisleOrder.dragSamples)
+        }
+        guard await write({ try await database.moveListItems(householdId: householdId, plan: plan, teach: teach, now: now()) }) else { return false }
+        await kick()
+        await drainOrders()
+        return true
+    }
+
+    /// Sends the queued teaches to the server, oldest first, stopping at the first one that fails (offline) so the rest
+    /// stay for the next try. A teach replaced by a newer drag while its write was in flight stays queued. Runs when the
+    /// list opens, after a drop, after a sync run and when the network returns.
+    public func drainOrders() async {
+        guard !draining else { return }
+        draining = true
+        defer { draining = false }
+        for row in await database.queuedOrders(householdId: householdId) {
+            guard await placeOrder(row.storeId, row.nameKey, row.meanPosition, row.samples) else { return }
+            // The server's answer is also the local copy, so a pull that was read earlier cannot leave the old position.
+            try? await database.putStoreItemOrder(householdId: householdId, row)
+            try? await database.settleQueuedOrder(row)
+        }
     }
 
     public func openNew(prefill: String) { editing = .new(prefill: prefill) }

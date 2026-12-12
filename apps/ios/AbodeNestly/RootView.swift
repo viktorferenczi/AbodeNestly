@@ -890,12 +890,20 @@ private struct ListDetailScreen: View {
         title = route.name
         self.environment = environment
         let sync = environment.sync
+        let auth = environment.auth
         _model = State(initialValue: ListDetailModel(
             householdId: householdId, listId: route.id, userId: userId, database: environment.database,
             // A sync run that ended also resolves the lookups queued while offline (SHOP-10).
             kick: {
                 await sync.kick()
                 await drainBarcodeLookups(environment: environment, householdId: householdId, tables: ["list_item"])
+            },
+            // SHOP-07: a drag's store-order teach is a direct write (`store_item_order` has no `id`), sent from the local queue.
+            placeOrder: { storeId, nameKey, position, samples in
+                if case .success = await auth.upsertStoreItemOrder(
+                    householdId: householdId, storeId: storeId, nameKey: nameKey, meanPosition: position, samples: samples
+                ) { return true }
+                return false
             }
         ))
     }

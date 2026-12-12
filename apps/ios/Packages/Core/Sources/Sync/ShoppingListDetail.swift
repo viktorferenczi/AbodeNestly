@@ -26,13 +26,16 @@ public struct ListItemRecord: Sendable, Equatable, Identifiable {
     public var pantryItemId: UUID?
     /// The maintenance task a `maintenance`-sourced line came from (X3); `nil` otherwise (SHOP-17).
     public var maintTaskId: UUID?
+    /// Where a drag put this row (SHOP-07); `nil` until the row has been dragged. Dragged rows sort first.
+    public var manualPosition: Int?
 
     public init(
         id: UUID, listId: UUID? = nil, name: String, nameKey: String? = nil, checked: Bool = false,
         deletedAt: String? = nil, createdAt: String? = nil, quantity: Double? = nil, unit: String? = nil, note: String? = nil,
         checkedAt: String? = nil, barcode: String? = nil, source: String? = nil,
-        pantryItemId: UUID? = nil, maintTaskId: UUID? = nil
+        pantryItemId: UUID? = nil, maintTaskId: UUID? = nil, manualPosition: Int? = nil
     ) {
+        self.manualPosition = manualPosition
         self.maintTaskId = maintTaskId
         self.pantryItemId = pantryItemId
         self.source = source
@@ -188,7 +191,7 @@ extension HouseholdDatabase {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id, maint_task_id FROM list_item
+                SELECT id, list_id, name, name_key, quantity, unit, note, barcode, checked, checked_at, deleted_at, created_at, source, pantry_item_id, maint_task_id, manual_position FROM list_item
                 WHERE household_id = ? AND (deleted_at IS NULL OR checked = 1)
                 """,
                 arguments: [key]
@@ -202,7 +205,8 @@ extension HouseholdDatabase {
                     quantity: row["quantity"], unit: row["unit"], note: row["note"], checkedAt: row["checked_at"],
                     barcode: row["barcode"], source: row["source"],
                     pantryItemId: (row["pantry_item_id"] as String?).flatMap { UUID(uuidString: $0) },
-                    maintTaskId: (row["maint_task_id"] as String?).flatMap { UUID(uuidString: $0) }
+                    maintTaskId: (row["maint_task_id"] as String?).flatMap { UUID(uuidString: $0) },
+                    manualPosition: row["manual_position"]
                 )
             }
             // SHOP-17: task titles for the "for: …" badge, soft-deleted tasks included (the line still came from that job).

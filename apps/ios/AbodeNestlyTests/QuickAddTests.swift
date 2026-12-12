@@ -31,7 +31,8 @@ final class DetailHarness {
 
     init(
         seed: (HouseholdDatabase, UUID) async throws -> Void = { _, _ in }, makeId: @escaping @MainActor () -> UUID = { UUID() },
-        undoWindow: Duration = .seconds(5), afterKick: (@Sendable (HouseholdDatabase, UUID) async -> Void)? = nil
+        undoWindow: Duration = .seconds(5), afterKick: (@Sendable (HouseholdDatabase, UUID) async -> Void)? = nil,
+        placeOrder: @escaping @Sendable (UUID, String, Double, Int) async -> Bool = { _, _, _, _ in false }
     ) async throws {
         let db = try await openSyncDatabase(household)
         self.db = db
@@ -47,7 +48,7 @@ final class DetailHarness {
                 await afterKick?(db, listId)
             },
             now: { fixedNow }, makeId: makeId,
-            undoWindow: undoWindow
+            undoWindow: undoWindow, placeOrder: placeOrder
         )
         let model = model
         follower = Task { await model.start() }
