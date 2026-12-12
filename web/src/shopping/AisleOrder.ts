@@ -13,12 +13,23 @@ type OrderRow = Pick<StoreItemOrder, 'store_id' | 'name_key'> & { mean_position?
  * after every learned one (AC2), and a list without a store keeps insertion order, oldest first (AC3). Equal
  * positions and unseen items keep oldest first, so the order is the same on every device.
  */
-export function sortByAisle<T extends { name: string; created_at: string }>(items: readonly T[], orders: readonly OrderRow[], storeId: string | null): T[] {
+export function sortByAisle<T extends { name: string; created_at: string; manual_position?: number | null | undefined }>(items: readonly T[], orders: readonly OrderRow[], storeId: string | null): T[] {
   const byCreated = (a: T, b: T) => a.created_at.localeCompare(b.created_at);
-  if (!storeId) return [...items].sort(byCreated);
+  // SHOP-07: dragged rows come first by manual_position, then the learned order (same as api/_lib/shares.ts).
+  const manual = (a: T, b: T) => {
+    const ma = a.manual_position ?? null;
+    const mb = b.manual_position ?? null;
+    if (ma === null && mb === null) return 0;
+    if (ma === null) return 1;
+    if (mb === null) return -1;
+    return ma - mb;
+  };
+  if (!storeId) return [...items].sort((a, b) => manual(a, b) || byCreated(a, b));
   const position = new Map<string, number>();
   for (const o of orders) if (o.store_id === storeId && typeof o.mean_position === 'number') position.set(o.name_key, o.mean_position);
   return [...items].sort((a, b) => {
+    const m = manual(a, b);
+    if (m) return m;
     const pa = position.get(nameKey(a.name));
     const pb = position.get(nameKey(b.name));
     if (pa === undefined && pb === undefined) return byCreated(a, b);

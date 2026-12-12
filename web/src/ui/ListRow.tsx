@@ -1,8 +1,10 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import styles from './ListRow.module.css';
 
 /** Horizontal drag, in px, that counts as a swipe. */
 export const SWIPE_THRESHOLD = 80;
+/** How long a press must be held to count as a long-press. */
+export const LONG_PRESS_MS = 500;
 
 type ListRowProps = {
   title: string;
@@ -24,18 +26,26 @@ type ListRowProps = {
   onSwipeLeft?: () => void;
   /** Fired by a swipe right past the threshold. Like swipe left, it must also exist as a button in `actions`. */
   onSwipeRight?: () => void;
+  /** Held press (SHOP-07): fires once after LONG_PRESS_MS without moving, so a tap and a swipe never trigger it. */
+  onLongPress?: () => void;
+  /** HTML drag and drop on the row (SHOP-07). The row is the drag source and a drop target. */
+  drag?: { dragging: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void };
   /** Always-reachable buttons (DESIGN A6): the swipe action must also exist as a button. */
   actions?: ReactNode;
 };
 
 // DESIGN A6 ListRow. Swipe uses plain pointer events; no gesture library.
-export function ListRow({ title, subtitle, caption, captionTone, chip, trailing, muted, onOpen, check, onSwipeLeft, onSwipeRight, actions }: ListRowProps) {
+export function ListRow({ title, subtitle, caption, captionTone, chip, trailing, muted, onOpen, check, onSwipeLeft, onSwipeRight, onLongPress, drag, actions }: ListRowProps) {
   const swipeable = Boolean(onSwipeLeft || onSwipeRight);
   const [dx, setDx] = useState(0);
   // The latest delta lives in a ref: pointerup can run before React commits the last pointermove's state.
   const latest = useRef(0);
   const start = useRef<number | null>(null);
   const dragged = useRef(false);
+
+  const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHold = () => clearTimeout(held.current);
+  useEffect(() => () => clearTimeout(held.current), []);
 
   const onDown = (e: PointerEvent) => {
     // A press on an action button (the quantity stepper) is a tap, not the start of a swipe.
@@ -58,7 +68,16 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
     latest.current = delta;
     setDx(delta);
   };
+  const onHoldDown = (e: PointerEvent) => {
+    if ((e.target as HTMLElement).closest?.('[data-row-actions]')) return;
+    cancelHold();
+    if (onLongPress) held.current = setTimeout(() => onLongPress(), LONG_PRESS_MS);
+  };
+  const onHoldMove = (e: PointerEvent) => {
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) cancelHold();
+  };
   const end = () => {
+    cancelHold();
     if (start.current == null) return;
     start.current = null;
     const moved = latest.current;
@@ -69,12 +88,41 @@ export function ListRow({ title, subtitle, caption, captionTone, chip, trailing,
   };
 
   return (
-    <li className={styles.row}>
+    <li
+      className={styles.row}
+      draggable={drag ? true : undefined}
+      data-dragging={drag?.dragging || undefined}
+      onDragStart={
+        drag
+          ? (e) => {
+              // Firefox only starts a drag that carries data; jsdom has no dataTransfer.
+              e.dataTransfer?.setData('text/plain', title);
+              drag.onDragStart();
+            }
+          : undefined
+      }
+      onDragOver={drag ? (e) => e.preventDefault() : undefined}
+      onDragEnd={drag?.onDragEnd}
+      onDrop={
+        drag
+          ? (e) => {
+              e.preventDefault();
+              drag.onDrop();
+            }
+          : undefined
+      }
+    >
       <div
         className={styles.surface}
         style={dx ? { transform: `translateX(${dx}px)` } : undefined}
-        onPointerDown={swipeable ? onDown : undefined}
-        onPointerMove={swipeable ? onMove : undefined}
+        onPointerDown={(e) => {
+          onHoldDown(e);
+          if (swipeable) onDown(e);
+        }}
+        onPointerMove={(e) => {
+          onHoldMove(e);
+          if (swipeable) onMove(e);
+        }}
         onPointerUp={end}
         onPointerCancel={end}
       >
