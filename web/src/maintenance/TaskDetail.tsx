@@ -62,6 +62,7 @@ export function TaskDetail() {
       <button type="button" className={styles.primary} onClick={() => setMarking(true)}>
         Mark done
       </button>
+      <Link to="/maintenance/log">Log</Link>
       {marking ? <MarkDoneSheet task={task} onClose={() => setMarking(false)} /> : null}
       {editing ? (
         <Sheet title="Edit task" onClose={() => setEditing(false)}>
