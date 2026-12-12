@@ -111,7 +111,7 @@ suspend fun DatabaseRegistry.patch(householdId: UUID, table: String, id: String,
     }
 }
 
-private fun storePatch(raw: SupportSQLiteDatabase, table: String, id: String, fields: JsonObject, now: Instant, localOnly: Boolean) {
+internal fun storePatch(raw: SupportSQLiteDatabase, table: String, id: String, fields: JsonObject, now: Instant, localOnly: Boolean) {
     val cv = contentValues(raw, table, fields.without(setOf("id")))
     // A table with a local copy but no such row: nothing changed, so nothing is queued (a bare partial upsert would insert a bare row on the server).
     if (hasLocalTable(raw, table) && !rowExists(raw, table, id)) return

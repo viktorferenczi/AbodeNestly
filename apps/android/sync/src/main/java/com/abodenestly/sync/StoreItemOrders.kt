@@ -28,10 +28,23 @@ object AisleOrder {
      */
     fun sort(items: List<ListItemRecord>, orders: List<StoreOrderRecord>, storeId: String?): List<ListItemRecord> {
         val oldestFirst = compareBy<ListItemRecord>({ it.createdAt ?: "" }, { it.id })
-        if (storeId == null) return items.sortedWith(oldestFirst)
+        // SHOP-07: dragged rows come first by manual_position, then the learned order (same as web and api/_lib/shares.ts).
+        val dragged = Comparator<ListItemRecord> { a, b ->
+            val ma = a.manualPosition
+            val mb = b.manualPosition
+            when {
+                ma == null && mb == null -> 0
+                ma == null -> 1
+                mb == null -> -1
+                else -> ma.compareTo(mb)
+            }
+        }
+        if (storeId == null) return items.sortedWith(dragged.then(oldestFirst))
         val position = HashMap<String, Double>()
         for (order in orders) if (order.storeId == storeId) position[order.nameKey] = order.meanPosition
         return items.sortedWith { a, b ->
+            val m = dragged.compare(a, b)
+            if (m != 0) return@sortedWith m
             val pa = position[NameKey.make(a.name)]
             val pb = position[NameKey.make(b.name)]
             when {
@@ -87,4 +100,19 @@ object AisleOrder {
         if ((prev == null || position > prev) && (next == null || position < next)) return listOf(OrderWrite(moved.nameKey, position))
         return order.withIndex().mapNotNull { (index, row) -> if (row.meanPosition == index.toDouble()) null else OrderWrite(row.nameKey, index.toDouble()) }
     }
+
+    /**
+     * SHOP-07 AC2: the new `manual_position` of each row once the row at [from] is dropped at [to]. Every row of [rows] (the
+     * unchecked rows as shown) takes its index, so the order stays fully manual after a drag; only rows whose value changes
+     * are returned (fewer writes). Empty when the drop is not a move.
+     */
+    fun reorderPlan(rows: List<ListItemRecord>, from: Int, to: Int): List<ItemPosition> {
+        val target = moveTarget(from, to, rows.size) ?: return emptyList()
+        val order = rows.toMutableList()
+        order.add(target, order.removeAt(from))
+        return order.withIndex().mapNotNull { (index, row) -> if (row.manualPosition == index) null else ItemPosition(row.id, index) }
+    }
 }
+
+/** One planned write of a drop: this `list_item` gets this `manual_position`. */
+data class ItemPosition(val id: String, val position: Int)

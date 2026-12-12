@@ -487,6 +487,14 @@ interface MetaDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun putIfAbsent(entity: MetaEntity)
+
+    /** Every row whose key starts with [prefix] (a plain prefix, not a LIKE pattern). */
+    @Query("SELECT * FROM meta WHERE substr(`key`, 1, length(:prefix)) = :prefix ORDER BY `key`")
+    suspend fun withPrefix(prefix: String): List<MetaEntity>
+
+    /** Deletes [key] only while it still holds [value], so a newer write under the same key survives. */
+    @Query("DELETE FROM meta WHERE `key` = :key AND value = :value")
+    suspend fun deleteIfValue(key: String, value: String)
 }
 
 @Dao

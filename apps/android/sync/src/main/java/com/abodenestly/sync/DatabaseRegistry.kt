@@ -780,6 +780,7 @@ open class DatabaseRegistry(
             id = e.id, listId = e.listId, name = e.name, nameKey = e.nameKey, checked = e.checked == true,
             deletedAt = e.deletedAt, createdAt = e.createdAt, quantity = e.quantity, unit = e.unit, note = e.note,
             checkedAt = e.checkedAt, barcode = e.barcode, source = e.source, pantryItemId = e.pantryItemId, maintTaskId = e.maintTaskId,
+            manualPosition = e.manualPosition,
         )
 
         fun toEntity(a: Activity) = ActivityEntity(

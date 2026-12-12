@@ -1,6 +1,7 @@
 package com.abodenestly.shopping
 
 import androidx.lifecycle.ViewModel
+import com.abodenestly.core.api.ApiService
 import com.abodenestly.scanner.Barcode
 import com.abodenestly.scanner.BarcodeScannerModel
 import com.abodenestly.scanner.BarcodeStore
@@ -11,7 +12,9 @@ import com.abodenestly.sync.ItemChange
 import com.abodenestly.sync.ListDetail
 import com.abodenestly.sync.ListItemRecord
 import com.abodenestly.sync.ListRecord
+import com.abodenestly.sync.NameKey
 import com.abodenestly.sync.StoreOrderRecord
+import com.abodenestly.sync.moveItems
 import com.abodenestly.sync.patch
 import com.abodenestly.sync.remove
 import com.abodenestly.sync.restock
@@ -75,6 +78,8 @@ data class ListDetailUiState(
     val restock: ListItemRecord? = null,
     /** SHOP-06: the household's learned aisle positions, read from the local table so the order works offline. */
     val orders: List<StoreOrderRecord> = emptyList(),
+    /** SHOP-07: C2 `reordering`: unchecked rows show drag handles, Move up and Move down, and a Done bar. */
+    val reordering: Boolean = false,
 ) {
     /** SHOP-16: the "from pantry" chip text of a row, or null. */
     fun pantryBadge(item: ListItemRecord): String? = PantryBadge.badge(item, pantryOn)
@@ -196,6 +201,15 @@ sealed interface ListDetailEvent {
 
     data object CloseShare : ListDetailEvent
 
+    /** SHOP-07: a long-press on an unchecked row: shows the drag handles. */
+    data object StartReorder : ListDetailEvent
+
+    /** SHOP-07: the Done bar: back to the plain list. */
+    data object DoneReorder : ListDetailEvent
+
+    /** SHOP-07: the row at [from] (an index into the unchecked rows as shown) was dropped at [to]. */
+    data class Drop(val from: Int, val to: Int) : ListDetailEvent
+
     /** Leaving the screen or the app writes what is still waiting rather than dropping it. */
     data object Flush : ListDetailEvent
 }
@@ -216,6 +230,8 @@ class ListDetailViewModel(
     private val now: () -> Instant = Instant::now,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** SHOP-07: the direct write behind the store-order teach; `null` leaves a teach queued (the drag itself is still stored). */
+    private val api: ApiService? = null,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(ListDetailUiState(online = isOnline.value, listId = listId))
     val state: StateFlow<ListDetailUiState> = mutableState.asStateFlow()
@@ -267,7 +283,13 @@ class ListDetailViewModel(
                 mutableState.update { it.copy(targets = Templates.targets(overview.lists)) }
             }
         }
-        scope.launch { isOnline.collect { online -> mutableState.update { it.copy(online = online) } } }
+        scope.launch {
+            isOnline.collect { online ->
+                mutableState.update { it.copy(online = online) }
+                // SHOP-07: teaches queued while offline go out when the list opens and when the network returns.
+                if (online) drainOrders()
+            }
+        }
     }
 
     fun onEvent(event: ListDetailEvent) {
@@ -295,6 +317,42 @@ class ListDetailViewModel(
             ListDetailEvent.OpenShare -> if (mutableState.value.canShare) mutableState.update { it.copy(shareOpen = true) }
             ListDetailEvent.CloseShare -> mutableState.update { it.copy(shareOpen = false) }
             ListDetailEvent.Flush -> flush()
+            ListDetailEvent.StartReorder -> mutableState.update { if (it.loaded && !it.isGone) it.copy(reordering = true) else it }
+            ListDetailEvent.DoneReorder -> mutableState.update { it.copy(reordering = false) }
+            is ListDetailEvent.Drop -> drop(event.from, event.to)
+        }
+    }
+
+    // --- Drag to reorder (SHOP-07) ---
+
+    private suspend fun drainOrders() {
+        val service = api ?: return
+        OrderQueue.drain(householdId, database, service)
+    }
+
+    /**
+     * AC2-AC4: every unchecked row takes its index as `manual_position` (only changed rows are written) and, when the list has a
+     * store, the moved item's learned position is set to the drop index with [AisleOrder.DRAG_SAMPLES] samples (the C5 rule).
+     * All of it is one local transaction (outbox upserts plus the queued teach), so offline nothing is lost; sync is kicked and
+     * the teach queue drained afterwards.
+     */
+    private fun drop(from: Int, to: Int) {
+        val s = mutableState.value
+        val rows = s.unchecked
+        val target = AisleOrder.moveTarget(from, to, rows.size) ?: return
+        val positions = AisleOrder.reorderPlan(rows, from, target)
+        if (positions.isEmpty()) return
+        val moved = rows[from]
+        val storeId = s.currentStoreId
+        val teach = storeId?.let { StoreOrderRecord(it, moved.nameKey ?: NameKey.make(moved.name), target.toDouble(), AisleOrder.DRAG_SAMPLES) }
+        scope.launch {
+            val written = runCatching { database.moveItems(householdId, positions, teach, now()) }.isSuccess
+            if (written) {
+                kick()
+                drainOrders()
+            } else {
+                mutableState.update { it.copy(error = SAVE_ERROR) }
+            }
         }
     }
 
