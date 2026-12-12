@@ -400,6 +400,19 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // SHOP-07: store-order teaches from a drag that wait for a connection. Local only: `store_item_order` has no `id`, so
+        // /sync cannot carry it and the write goes straight to PostgREST once the network is back. Never pulled, so no cursor reset.
+        migrator.registerMigration("v18") { db in
+            try db.create(table: "order_queue") { t in
+                t.column("household_id", .text).notNull()
+                t.column("store_id", .text).notNull()
+                t.column("name_key", .text).notNull()
+                t.column("mean_position", .double).notNull()
+                t.column("samples", .integer).notNull()
+                t.primaryKey(["store_id", "name_key"])
+            }
+        }
+
         return migrator
     }
 }

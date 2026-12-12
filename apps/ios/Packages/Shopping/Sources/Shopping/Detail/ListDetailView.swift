@@ -166,6 +166,10 @@ public struct ListDetailView: View {
         .onChange(of: model.status) { _, status in
             if let status { AccessibilityNotification.Announcement(status).post() }
         }
+        // SHOP-07: the network is back, so a teach queued offline goes out.
+        .onChange(of: isOnline) { _, online in
+            if online { Task { await model.drainOrders() } }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await model.flush() } }
         }
@@ -250,6 +254,7 @@ public struct ListDetailView: View {
             OfflineBanner(message: "Offline — changes will sync when you're back online")
                 .padding(.horizontal, Tokens.screenPadding)
         }
+        if model.reordering { reorderBar }
         if model.loaded {
             if model.showsEmptyState { emptyState } else { populated }
         } else {
@@ -304,10 +309,26 @@ public struct ListDetailView: View {
             }
             ForEach(model.unchecked) { item in
                 let pending = model.isPendingCheck(item.id)
+                let index = model.unchecked.firstIndex { $0.id == item.id } ?? 0
                 ItemRow(
                     item: item, idPrefix: "list.row", color: pending ? Tokens.text2 : Tokens.text, ticked: pending, strikethrough: pending,
                     priceCaption: model.priceCaption(for: item), pantryBadge: model.pantryBadge(for: item), taskBadge: model.taskBadge(for: item), onOpen: { model.open(item) }, onToggle: { pending ? model.undoCheck(item.id) : model.check(item) }
                 )
+                // SHOP-07 AC1: a long-press starts reordering; the tap targets inside the row keep working.
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                    if !pending { model.beginReordering() }
+                })
+                .moveDisabled(pending)
+                .accessibilityActions {
+                    if model.reordering && !pending {
+                        if index > 0 { Button("Move up") { Task { await model.move(from: index, to: index - 1) } } }
+                        if index < model.unchecked.count - 1 { Button("Move down") { Task { await model.move(from: index, to: index + 1) } } }
+                    }
+                }
+            }
+            .onMove { offsets, destination in
+                guard let drop = AisleOrder.dropIndex(from: offsets, to: destination) else { return }
+                Task { await model.move(from: drop.from, to: drop.to) }
             }
             if !model.checked.isEmpty {
                 Section {
@@ -328,6 +349,23 @@ public struct ListDetailView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        // The system draws the drag handles of `onMove` while the list is in edit mode.
+        .environment(\.editMode, Binding<EditMode>.constant(model.reordering ? EditMode.active : EditMode.inactive))
+    }
+
+    /// DESIGN C2 "reordering": says what the handles are for and leaves the state.
+    private var reorderBar: some View {
+        HStack {
+            Text("Drag to reorder")
+                .font(.subheadline)
+                .foregroundStyle(Tokens.text2)
+                .accessibilityIdentifier("list.reorder.bar")
+            Spacer()
+            Button("Done") { model.endReordering() }
+                .frame(minHeight: Tokens.minTouchTarget)
+                .accessibilityIdentifier("list.reorder.done")
+        }
+        .padding(.horizontal, Tokens.screenPadding)
     }
 }
 

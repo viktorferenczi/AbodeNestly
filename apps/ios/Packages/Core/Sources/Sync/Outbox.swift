@@ -35,7 +35,7 @@ public enum SyncTables {
     }
 
     /// Tables a pull must never write to.
-    static let localOnly: Set<String> = ["outbox", "outbox_failed", "meta", "attachment_outbox"]
+    static let localOnly: Set<String> = ["outbox", "outbox_failed", "meta", "attachment_outbox", "order_queue"]
 }
 
 public enum SyncWriteError: Error, Equatable, Sendable {
