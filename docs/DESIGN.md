@@ -428,6 +428,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Layout: title · asset picker · RRulePicker (or "One-off" with date) · assignee picker · season picker · description · consumables editor (name, qty, unit rows) · delete.
 - States: `new` · `edit`.
 - Offline: full.
+- Web (MAINT-15-web): E5 has an Assignee select (Nobody, Me, then the other members from the cached member list); saving writes `assigned_to` (null for Nobody). E3 shows the assignee as an initials avatar with the name and a line saying who the reminder goes to (only the assignee, or everyone in the household); E2 rows show the initials on the right.
 
 ### E6. Log
 - Route: `/maintenance/log` · Purpose: MAINT-06, 13.

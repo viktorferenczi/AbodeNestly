@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useAuth } from '../core/auth/AuthProvider.tsx';
 import { useHousehold } from '../core/household/HouseholdProvider.tsx';
+import { readMembersCache } from '../core/membersCache.ts';
 import { todayISO } from '../lib/dates.ts';
 import { useSync } from '../sync/SyncEngine.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
@@ -8,6 +10,7 @@ import { ListRow } from '../ui/ListRow.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { liveAssets } from './Assets.ts';
+import { assigneeOf } from './Assignee.ts';
 import { TaskFormFields } from './TaskSheet.tsx';
 import { liveTasks, newTaskForm, saveTask, scheduleLine, type TaskForm } from './Tasks.ts';
 import styles from './Tasks.module.css';
@@ -16,6 +19,7 @@ import styles from './Tasks.module.css';
 export function TasksList() {
   const { status, db, household, modules } = useHousehold();
   const sync = useSync();
+  const { session } = useAuth();
   const navigate = useNavigate();
   const householdId = household?.id;
   const syncRef = useRef(sync);
@@ -27,6 +31,7 @@ export function TasksList() {
 
   if (status !== 'ready' || !modules.maintenance || !rows || !db || !householdId) return null;
   const today = todayISO();
+  const members = readMembersCache(householdId) ?? [];
   const assetName = (id: string | null) => (assets ?? []).find((a) => a.id === id)?.name;
 
   const create = async (form: TaskForm) => {
@@ -59,7 +64,7 @@ export function TasksList() {
       ) : (
         <ul className={styles.rows} aria-label="Tasks">
           {rows.map((t) => (
-            <ListRow key={t.id} title={t.title} chip={assetName(t.asset_id)} caption={scheduleLine(t, today)} onOpen={() => navigate(`/maintenance/tasks/${t.id}`)} />
+            <ListRow key={t.id} title={t.title} chip={assetName(t.asset_id)} caption={scheduleLine(t, today)} trailing={assigneeOf(t, session?.user.id ?? null, members)?.initials} onOpen={() => navigate(`/maintenance/tasks/${t.id}`)} />
           ))}
         </ul>
       )}

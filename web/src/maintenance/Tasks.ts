@@ -96,6 +96,8 @@ export type TaskForm = {
   /** `YYYY-MM-DD`: when a recurring task is next due, or the day a one-off is due. */
   nextDue: string;
   description: string;
+  /** A member's user id, or empty for nobody in particular (MAINT-15). */
+  assignedTo: string;
 };
 
 /** A new task starts monthly, first due one period from today. */
@@ -107,6 +109,7 @@ export const newTaskForm = (today: string): TaskForm => ({
   unit: 'WEEKLY',
   nextDue: stepDate(today, PRESETS.monthly.rule),
   description: '',
+  assignedTo: '',
 });
 
 export function taskFormOf(t: MaintTask): TaskForm {
@@ -119,6 +122,7 @@ export function taskFormOf(t: MaintTask): TaskForm {
     unit: rule?.freq ?? 'WEEKLY',
     nextDue: t.next_due ?? '',
     description: t.description ?? '',
+    assignedTo: t.assigned_to ?? '',
   };
 }
 
@@ -159,14 +163,14 @@ export async function saveTask(
   const f = input.form;
   const rule = formRule(f);
   if (!rule && f.preset !== 'oneoff') throw new Error('invalid schedule');
-  const fields = { title: f.title.trim(), asset_id: orNull(f.assetId), description: orNull(f.description), rrule: rule ? ruleString(rule) : null, next_due: f.nextDue.trim() };
+  const fields = { title: f.title.trim(), asset_id: orNull(f.assetId), assigned_to: orNull(f.assignedTo), description: orNull(f.description), rrule: rule ? ruleString(rule) : null, next_due: f.nextDue.trim() };
   if (input.id) {
     await mutate(db, deps).patch('maint_task', input.id, fields);
     return input.id;
   }
   const id = (deps.uuid ?? (() => crypto.randomUUID()))();
   const now = (deps.now ?? (() => new Date().toISOString()))();
-  const row: MaintTask = { id, household_id: input.householdId, house_id: null, assigned_to: null, season: null, ...fields, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
+  const row: MaintTask = { id, household_id: input.householdId, house_id: null, season: null, ...fields, deleted_at: null, created_at: now, updated_at: now, sync_seq: 0 };
   await mutate(db, deps).upsert('maint_task', row);
   return id;
 }

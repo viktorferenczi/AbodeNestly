@@ -1,17 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import type { Asset } from '@abodenestly/contract';
+import { useAuth } from '../core/auth/AuthProvider.tsx';
+import { useHousehold } from '../core/household/HouseholdProvider.tsx';
+import { readMembersCache } from '../core/membersCache.ts';
 import { RRulePicker } from './RRulePicker.tsx';
 import { validateTask, type TaskForm } from './Tasks.ts';
 import styles from './Tasks.module.css';
 
 type Props = { id: string; initial: TaskForm; assets: Asset[]; today: string; onSave: (f: TaskForm) => Promise<void> };
 
-// DESIGN E5, MAINT-03 part: title, asset, RRulePicker with the next due date, description.
+// DESIGN E5: title, asset, RRulePicker with the next due date, assignee (MAINT-15), description.
 export function TaskFormFields({ id, initial, assets, today, onSave }: Props) {
   const [form, setForm] = useState(initial);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { household } = useHousehold();
+  const { session } = useAuth();
+  const me = session?.user.id ?? null;
+  const members = household ? (readMembersCache(household.id) ?? []) : [];
+  const others = members.filter((m) => m.member.user_id !== me);
   const problem = validateTask(form);
   const invalid = Object.keys(problem).length > 0;
   const set = (k: keyof TaskForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -58,6 +66,19 @@ export function TaskFormFields({ id, initial, assets, today, onSave }: Props) {
         <input type="date" value={form.nextDue} onChange={set('nextDue')} aria-invalid={touched && problem.nextDue != null} />
       </label>
       {touched && problem.nextDue ? <p role="alert">Pick the date it is next due</p> : null}
+      <label className={styles.field}>
+        Assignee
+        <select value={form.assignedTo} onChange={set('assignedTo')}>
+          <option value="">Nobody (everyone is reminded)</option>
+          {me ? <option value={me}>Me</option> : null}
+          {others.map((m) => (
+            <option key={m.member.user_id} value={m.member.user_id}>
+              {m.profile?.display_name ?? 'Member'}
+            </option>
+          ))}
+          {form.assignedTo && form.assignedTo !== me && !others.some((m) => m.member.user_id === form.assignedTo) ? <option value={form.assignedTo}>Member</option> : null}
+        </select>
+      </label>
       <label className={styles.field}>
         Description
         <textarea value={form.description} onChange={set('description')} rows={3} />
