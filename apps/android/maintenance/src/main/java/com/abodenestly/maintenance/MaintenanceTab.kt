@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.dp
+import com.abodenestly.core.api.ApiService
 import com.abodenestly.sync.TaskRecord
 import com.abodenestly.ui.OfflineBanner
 import java.time.LocalDate
@@ -46,6 +47,8 @@ fun MaintenanceTab(
     sync: SyncEngine,
     isOnline: StateFlow<Boolean>,
     modifier: Modifier = Modifier,
+    api: ApiService? = null,
+    meId: UUID? = null,
 ) {
     var houseOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     var assetsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
@@ -55,7 +58,7 @@ fun MaintenanceTab(
     var contractorsOpen by rememberSaveable(householdId) { mutableStateOf(false) }
     // The dashboard and the task screens read the same local tasks, so they share one model.
     val tasks: TasksViewModel = viewModel(key = "maintenance.tasks.$householdId") {
-        TasksViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline)
+        TasksViewModel(householdId, database, kick = { sync.kick() }, isOnline = isOnline, api = api, meId = meId)
     }
     Box(modifier.fillMaxSize().testTag("tab.maintenance.content")) {
         if (contractorsOpen) {

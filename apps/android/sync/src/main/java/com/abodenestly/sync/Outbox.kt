@@ -20,7 +20,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tables the server accepts in `POST /sync` today (SHOP-08-api). Everything else stays queued and is never sent. */
-val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house", "asset", "maint_task", "contractor")
+val PUSHABLE_TABLES: Set<String> = setOf("store", "shopping_list", "list_item", "location", "item_price", "pantry_item", "category", "recipe", "recipe_ingredient", "notification", "house", "asset", "maint_task", "contractor", "maint_log")
 
 /** The household-scoped tables SPEC §6.2 lets a client write. Names go into SQL, so [Outbox] checks against this set. */
 internal val WRITABLE_TABLES: Set<String> = PUSHABLE_TABLES
@@ -96,6 +96,22 @@ private fun storeUpsert(raw: SupportSQLiteDatabase, table: String, householdId: 
     // Queue first: a local row that cannot be stored (NOT NULL) must take the queued mutation back with it.
     queue(raw, table, "upsert", rowId, sendableFields(table, row), now)
     writeLocal(raw, table, householdId, rowId, row)
+}
+
+/**
+ * Stores rows the server already holds (the answer of `POST /tasks/{id}/done`): the local row is written or merged and nothing is
+ * queued, because there is nothing to push. One transaction for all [rows] of one [table].
+ */
+suspend fun DatabaseRegistry.storeServerRows(householdId: UUID, table: String, rows: List<JsonObject>) {
+    requireWritable(table)
+    if (rows.isEmpty()) return
+    val ids = rows.map(::rowIdOf)
+    withOpenFor(householdId) { db ->
+        db.runInTransaction(Callable {
+            val raw = db.openHelper.writableDatabase
+            rows.forEachIndexed { i, row -> writeLocal(raw, table, householdId, ids[i], row) }
+        })
+    }
 }
 
 /**
@@ -298,7 +314,7 @@ internal fun contentValues(raw: SupportSQLiteDatabase, table: String, row: JsonO
     return ContentValues().apply {
         row.forEach { (key, value) ->
             if (key !in columns) return@forEach
-            val money = if (((table == "item_price" && key == "price") || (table == "asset" && key == "purchase_price")) && value is JsonPrimitive && value !is JsonNull) value.content.toBigDecimalOrNull() else null
+            val money = if (((table == "item_price" && key == "price") || (table == "asset" && key == "purchase_price") || (table == "maint_log" && key == "cost")) && value is JsonPrimitive && value !is JsonNull) value.content.toBigDecimalOrNull() else null
             // Money is stored as its canonical digit text, never through a Double (AGENTS.md §4); a pulled number or string lands the same.
             if (money != null) put(key, priceText(money)) else putJson(key, value)
         }

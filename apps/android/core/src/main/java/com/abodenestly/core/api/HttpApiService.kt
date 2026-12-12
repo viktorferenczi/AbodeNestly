@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
@@ -301,6 +302,13 @@ class HttpApiService(
         if (reply.status in 200..299) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
     }
 
+    override suspend fun doneTask(taskId: String, body: JsonObject): ApiResult<DoneTaskResult> = guarded {
+        // The task id is typed into a path: addPathSegment percent-encodes anything that could change the route.
+        val reply = post(url { addPathSegment("tasks"); addPathSegment(taskId); addPathSegment("done") }, body.toString())
+        if (reply.status !in 200..299) return@guarded ApiResult.Failure(doneFailure(reply.status, errorCode(reply.body)))
+        parseDoneResponse(reply.body)
+    }
+
     override suspend fun stopSharing(listId: UUID): ApiResult<Unit> = guarded {
         val reply = perform(url { addPathSegment("lists"); addPathSegment(listId.toString()); addPathSegment("share") }, "DELETE", emptyMap())
         if (reply.status == 204) ApiResult.Success(Unit) else ApiResult.Failure(ApiFailure.Unknown)
@@ -490,6 +498,22 @@ class HttpApiService(
                     { ApiResult.Success(SignedUpload(it.attachmentId, it.uploadUrl, it.storagePath)) },
                     { ApiResult.Failure(ApiFailure.Unknown) },
                 )
+
+        internal fun parseDoneResponse(body: String): ApiResult<DoneTaskResult> {
+            val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            val log = root?.get("log") as? JsonObject
+            val task = root?.get("task") as? JsonObject
+            return if (log != null && task != null) ApiResult.Success(DoneTaskResult(log, task)) else ApiResult.Failure(ApiFailure.Unknown)
+        }
+
+        /** `POST /tasks/{id}/done` errors: 400 validation, 404 not_found, 403 module_disabled (or a plain forbidden). */
+        internal fun doneFailure(status: Int, code: String?): ApiFailure = when {
+            code == "module_disabled" -> ApiFailure.ModuleDisabled
+            code == "validation" || status == 400 -> ApiFailure.Validation
+            code == "not_found" || status == 404 -> ApiFailure.NotFound
+            code == "forbidden" || status == 403 -> ApiFailure.Forbidden
+            else -> ApiFailure.Unknown
+        }
 
         /** The API's own error code wins; with no parseable body the status decides. */
         internal fun signFailure(status: Int, code: String?): ApiFailure = when (code) {

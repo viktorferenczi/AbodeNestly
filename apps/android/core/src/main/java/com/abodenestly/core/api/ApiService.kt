@@ -7,6 +7,7 @@ import com.abodenestly.contract.models.Product
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 
 /** Why an API call failed, as the Welcome screen needs to tell the person (mirrors iOS `ApiFailure`). */
@@ -64,6 +65,12 @@ sealed interface ProductLookupResult {
     /** Anything else (401, 500, an unreadable body). Nothing is written and nothing is queued. */
     data object Failed : ProductLookupResult
 }
+
+/**
+ * What `POST /tasks/{id}/done` answered (MAINT-05): the new `maint_log` row and the task with its rolled `next_due`, as the server
+ * holds them. Raw rows, because the local tables take them as they are (the server owns the timestamps and the next date).
+ */
+data class DoneTaskResult(val log: JsonObject, val task: JsonObject)
 
 sealed interface ApiResult<out T> {
     data class Success<T>(val value: T) : ApiResult<T>
@@ -143,4 +150,11 @@ interface ApiService {
 
     /** `POST /devices` (PANT-16): registers this device's push [token] for [platform] (`android`). Never throws. */
     suspend fun registerDevice(platform: String, token: String): ApiResult<Unit>
+
+    /**
+     * `POST /tasks/{id}/done` (MAINT-05-api): records a completion and rolls the task's next due date. [body] is `{ done_at, done_by?,
+     * contractor_id?, cost?, notes? }`. 400 is [ApiFailure.Validation], 404 [ApiFailure.NotFound], 403 [ApiFailure.ModuleDisabled] or
+     * [ApiFailure.Forbidden]; no network is [ApiFailure.Network]. Never throws.
+     */
+    suspend fun doneTask(taskId: String, body: JsonObject): ApiResult<DoneTaskResult>
 }
