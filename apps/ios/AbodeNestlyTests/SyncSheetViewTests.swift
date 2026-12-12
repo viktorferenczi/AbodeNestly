@@ -38,6 +38,8 @@ private struct SheetHarness {
         running = Task { await model.run(householdId: household) }
         let expected = pending + failed.count
         for _ in 0..<2000 where model.counts.pending + model.counts.failed < expected { try? await Task.sleep(for: .milliseconds(5)) }
+        // The failed list is a separate read from the counts; wait for it too.
+        for _ in 0..<2000 where model.failed.count < failed.count { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     func sheet() throws -> InspectableView<ViewType.ClassifiedView> { try SyncSheetView(model: model, onClose: {}).inspect() }

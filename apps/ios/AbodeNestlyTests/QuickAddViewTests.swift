@@ -61,7 +61,8 @@ struct QuickAddViewTests {
         await h.settle { !h.model.snapshot.history.isEmpty }
         h.model.query = "mi"
         try inspect(h).find(viewWithAccessibilityIdentifier: "quickadd.suggestion.Milk").button().tap()
-        await h.settle { h.model.unchecked.count == 1 }
+        // The add lands first and the field clears after it; wait for both, or the check races the clearing.
+        await h.settle { h.model.unchecked.count == 1 && h.model.query.isEmpty }
         #expect(h.model.unchecked.map(\.name) == ["Milk"])
         #expect(h.model.query.isEmpty)
     }

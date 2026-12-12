@@ -388,6 +388,18 @@ enum Migrations {
             try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
         }
 
+        // MAINT-09: the server's `contractor` columns. The table exists since v3 (id, household_id, name, deleted_at), so the
+        // rest are added like v15 did for `asset`. The cursor resets so contractors below it arrive with their new columns.
+        migrator.registerMigration("v17") { db in
+            for (name, type) in [
+                ("trade", "TEXT"), ("phone", "TEXT"), ("email", "TEXT"), ("notes", "TEXT"), ("created_at", "TEXT"),
+                ("updated_at", "TEXT"), ("sync_seq", "INTEGER"),
+            ] {
+                try db.execute(sql: "ALTER TABLE contractor ADD COLUMN \(name) \(type)")
+            }
+            try db.execute(sql: "UPDATE meta SET value = '0' WHERE key = 'cursor'")
+        }
+
         return migrator
     }
 }
