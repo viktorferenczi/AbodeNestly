@@ -13,12 +13,15 @@ public struct NoticeRecord: Sendable, Equatable, Identifiable {
     public var readAt: Date?
     /// The maintenance task a task-due notice names (`data.task_id`, MAINT-08).
     public var taskId: UUID?
+    /// The asset a warranty notice names (`data.asset_id`, MAINT-11).
+    public var assetId: UUID?
 
     public init(
         id: UUID, type: String, title: String, body: String, pantryItemId: UUID? = nil, createdAt: Date, readAt: Date? = nil,
-        taskId: UUID? = nil
+        taskId: UUID? = nil, assetId: UUID? = nil
     ) {
         self.taskId = taskId
+        self.assetId = assetId
         self.id = id
         self.type = type
         self.title = title
@@ -54,7 +57,7 @@ extension HouseholdDatabase {
                 let data: String? = row["data"]
                 return NoticeRecord(
                     id: id, type: type, title: title, body: body, pantryItemId: Self.pantryItemId(inData: data), createdAt: created,
-                    readAt: readText.flatMap { Self.date($0) }, taskId: Self.taskId(inData: data)
+                    readAt: readText.flatMap { Self.date($0) }, taskId: Self.taskId(inData: data), assetId: Self.assetId(inData: data)
                 )
             }
         }
@@ -74,6 +77,8 @@ extension HouseholdDatabase {
     static func pantryItemId(inData data: String?) -> UUID? { uuid(forKey: "pantry_item_id", inData: data) }
 
     static func taskId(inData data: String?) -> UUID? { uuid(forKey: "task_id", inData: data) }
+
+    static func assetId(inData data: String?) -> UUID? { uuid(forKey: "asset_id", inData: data) }
 
     private static func uuid(forKey key: String, inData data: String?) -> UUID? {
         guard

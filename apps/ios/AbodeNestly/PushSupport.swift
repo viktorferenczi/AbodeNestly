@@ -51,6 +51,8 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
             await MainActor.run { AppEnvironment.shared.pushRouter.openPantryItem(item) }
         } else if let task = PushRouter.task(inPayload: userInfo) {
             await MainActor.run { AppEnvironment.shared.pushRouter.openTask(task) }
+        } else if let asset = PushRouter.asset(inPayload: userInfo) {
+            await MainActor.run { AppEnvironment.shared.pushRouter.openAsset(asset) }
         }
     }
 }

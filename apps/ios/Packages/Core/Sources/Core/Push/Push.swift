@@ -85,6 +85,22 @@ public final class PushRouter {
         return task
     }
 
+    /// The asset to open from a warranty notice (MAINT-11 AC1); the Maintenance tab clears it with `consumeAsset`.
+    public private(set) var asset: UUID?
+
+    public func openAsset(_ id: UUID) { asset = id }
+
+    public func consumeAsset() -> UUID? {
+        defer { asset = nil }
+        return asset
+    }
+
+    /// What a delivered warranty push names: the `asset_id` and `type` keys of its payload (`api/_lib/push/types.ts`).
+    public nonisolated static func asset(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
+        guard userInfo["type"] as? String == "warranty", let id = userInfo["asset_id"] as? String else { return nil }
+        return UUID(uuidString: id)
+    }
+
     /// What a delivered task-due push names: the `task_id` and `type` keys of its payload (`api/_lib/push/types.ts`).
     public nonisolated static func task(inPayload userInfo: [AnyHashable: Any]) -> UUID? {
         guard userInfo["type"] as? String == "task_due", let id = userInfo["task_id"] as? String else { return nil }

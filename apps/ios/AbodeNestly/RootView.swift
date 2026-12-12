@@ -369,6 +369,16 @@ private struct MainTabs: View {
                 _ = environment.pushRouter.consumeTask()
             }
         }
+        // A tapped warranty push or inbox row (MAINT-11 AC1): the Maintenance tab opens the asset.
+        .onChange(of: environment.pushRouter.asset, initial: true) { _, asset in
+            guard asset != nil else { return }
+            if tabs.contains(.maintenance) {
+                homePath = []
+                session.selectedTab = .maintenance
+            } else {
+                _ = environment.pushRouter.consumeAsset()
+            }
+        }
         // The TopBar magnifier (CORE-09), from any tab.
         .onChange(of: session.searchRequested, initial: true) { _, requested in
             guard requested else { return }
@@ -428,6 +438,7 @@ private struct MainTabs: View {
                                     switch target {
                                     case .pantryItem(let id): environment.pushRouter.openPantryItem(id)
                                     case .task(let id): environment.pushRouter.openTask(id)
+                                    case .asset(let id): environment.pushRouter.openAsset(id)
                                     }
                                 }
                             )
@@ -773,6 +784,11 @@ private struct MaintenanceScreen: View {
             .onChange(of: environment.pushRouter.task, initial: true) { _, task in
                 guard task != nil, let id = environment.pushRouter.consumeTask() else { return }
                 path = [.tasks, .task(id)]
+            }
+            // MAINT-11 AC1: a tapped warranty push or inbox row lands on that asset, under the asset list.
+            .onChange(of: environment.pushRouter.asset, initial: true) { _, asset in
+                guard asset != nil, let id = environment.pushRouter.consumeAsset() else { return }
+                path = [.assets, .asset(id)]
             }
             .navigationDestination(for: MaintenanceRoute.self) { route in
                 switch route {

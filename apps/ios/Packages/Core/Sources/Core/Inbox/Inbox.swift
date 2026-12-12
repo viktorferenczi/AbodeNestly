@@ -7,12 +7,13 @@ public enum Inbox {
     public enum Target: Equatable, Sendable {
         case pantryItem(UUID)
         case task(UUID)
+        case asset(UUID)
     }
 
     public static func unreadCount(_ rows: [NoticeRecord]) -> Int { rows.filter(\.isUnread).count }
 
     /// An eat-soon notice opens the item it names, unless the pantry module is off (X7); a task-due notice opens its task,
-    /// unless maintenance is off (MAINT-08 AC1); other notices have no destination yet.
+    /// unless maintenance is off (MAINT-08 AC1); a warranty notice opens its asset on the same terms (MAINT-11 AC1); other notices have no destination yet.
     public static func target(for notice: NoticeRecord, pantryOn: Bool, maintenanceOn: Bool = false) -> Target? {
         switch notice.type {
         case "eat_soon":
@@ -21,6 +22,9 @@ public enum Inbox {
         case "task_due":
             guard maintenanceOn, let task = notice.taskId else { return nil }
             return .task(task)
+        case "warranty":
+            guard maintenanceOn, let asset = notice.assetId else { return nil }
+            return .asset(asset)
         default:
             return nil
         }
