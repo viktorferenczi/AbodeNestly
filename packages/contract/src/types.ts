@@ -60,6 +60,41 @@ export interface MaintTask extends Synced {
   season: Season | null;
 }
 
+export interface MaintLog extends Synced {
+  task_id: UUID | null;
+  asset_id: UUID | null;
+  done_at: ISODate;
+  done_by: UUID | null;
+  contractor_id: UUID | null;
+  cost: number | null;
+  notes: string | null;
+}
+
+/**
+ * `POST /tasks/{id}/done` body (MAINT-05). `done_by` defaults to the caller when absent (null records nobody).
+ * `done_at` must be a real calendar date.
+ */
+export interface MaintLogInput {
+  done_at: ISODate;
+  done_by?: UUID | null;
+  contractor_id?: UUID | null;
+  cost?: number | null;
+  notes?: string | null;
+}
+
+/** `POST /tasks/{id}/done` response: the log row and the task with `next_due` rolled (unchanged for a one-off). */
+export type DoneTaskResponse = { log: MaintLog; task: MaintTask };
+
+/**
+ * `POST /templates/{id}/apply` body (MAINT-12). Both fields are optional: a household template names its own
+ * household, and `house_id` names it too. A global template needs one of the two (`household_id` is the
+ * fallback, the API answers `validation` when it cannot tell where to create the tasks).
+ */
+export type ApplyTemplateRequest = { house_id?: UUID; household_id?: UUID };
+
+/** `POST /templates/{id}/apply` response: the tasks it created, one per template item. */
+export type ApplyTemplateResponse = MaintTask[];
+
 export interface Store extends Synced {
   name: string;
 }

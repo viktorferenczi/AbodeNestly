@@ -6,6 +6,8 @@ import type {
   CreateInviteRequest,
   SignAttachmentRequest,
   ConsumablesToListRequest,
+  MaintLogInput,
+  ApplyTemplateRequest,
   UpdateModulesRequest,
   RegisterDeviceRequest,
 } from './types.ts';
@@ -33,6 +35,34 @@ const absentOrBoolean = (v: unknown): boolean => v === undefined || typeof v ===
 
 export function isConsumablesToListRequest(v: unknown): v is ConsumablesToListRequest {
   return isRecord(v) && isUuidString(v.list_id);
+}
+
+/** A real calendar date as `YYYY-MM-DD` (rejects `2026-02-30` and anything with a time part). */
+export function isIsoDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+const absentOrNull = (v: unknown, ok: (x: unknown) => boolean): boolean => v === undefined || v === null || ok(v);
+
+export function isMaintLogInput(v: unknown): v is MaintLogInput {
+  return (
+    isRecord(v) &&
+    isIsoDate(v.done_at) &&
+    absentOrNull(v.done_by, isUuidString) &&
+    absentOrNull(v.contractor_id, isUuidString) &&
+    absentOrNull(v.cost, (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0) &&
+    absentOrNull(v.notes, (x) => typeof x === 'string')
+  );
+}
+
+export function isApplyTemplateRequest(v: unknown): v is ApplyTemplateRequest {
+  return (
+    isRecord(v) &&
+    (v.house_id === undefined || isUuidString(v.house_id)) &&
+    (v.household_id === undefined || isUuidString(v.household_id))
+  );
 }
 
 export function isUpdateModulesRequest(v: unknown): v is UpdateModulesRequest {

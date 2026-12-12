@@ -19,6 +19,8 @@ import product from '../products/[barcode].ts';
 import sharedList from '../shared/[token].ts';
 import sync from '../sync.ts';
 import taskConsumables from '../tasks/[id]/consumables-to-list.ts';
+import taskDone from '../tasks/[id]/done.ts';
+import templateApply from '../templates/[id]/apply.ts';
 
 type Handler = (req: Request) => Promise<Response>;
 
@@ -44,6 +46,8 @@ const patterns: Array<[RegExp, Handler]> = [
   [/^\/products\/[^/]+$/, product],
   [/^\/shared\/[^/]+$/, sharedList],
   [/^\/tasks\/[^/]+\/consumables-to-list$/, taskConsumables],
+  [/^\/tasks\/[^/]+\/done$/, taskDone],
+  [/^\/templates\/[^/]+\/apply$/, templateApply],
 ];
 
 async function toRequest(req: IncomingMessage): Promise<Request> {
