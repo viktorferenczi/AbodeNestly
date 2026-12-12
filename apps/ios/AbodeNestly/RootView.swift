@@ -702,11 +702,12 @@ private struct PantryScreen: View {
     }
 }
 
-/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01) and assets (MAINT-02). Owns its
+/// The Maintenance tab: a list of its screens, so far the house profile (MAINT-01), tasks (MAINT-03) and assets (MAINT-02). Owns its
 /// models, so a re-render of the stack never resets what was typed.
 private struct MaintenanceScreen: View {
     @State private var house: HouseModel
     @State private var assets: AssetsModel
+    @State private var tasks: TasksModel
     @State private var path: [MaintenanceRoute] = []
     let householdId: UUID
     let userId: UUID?
@@ -716,6 +717,8 @@ private struct MaintenanceScreen: View {
         case house
         case assets
         case asset(UUID)
+        case tasks
+        case task(UUID)
     }
 
     init(householdId: UUID, userId: UUID?, environment: AppEnvironment) {
@@ -729,12 +732,16 @@ private struct MaintenanceScreen: View {
         _assets = State(initialValue: AssetsModel(
             householdId: householdId, database: environment.database, kick: { await sync.kick() }
         ))
+        _tasks = State(initialValue: TasksModel(
+            householdId: householdId, database: environment.database, kick: { await sync.kick() }
+        ))
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
                 destination("House", icon: "house", route: .house, id: "maintenance.house")
+                destination("Tasks", icon: "checklist", route: .tasks, id: "maintenance.tasks")
                 destination("Assets", icon: "shippingbox", route: .assets, id: "maintenance.assets")
             }
             .listStyle(.insetGrouped)
@@ -749,6 +756,10 @@ private struct MaintenanceScreen: View {
                     HouseView(model: house, isOnline: environment.network.isOnline)
                 case .assets:
                     AssetsView(model: assets, isOnline: environment.network.isOnline, onOpen: { path.append(.asset($0)) })
+                case .tasks:
+                    TasksView(model: tasks, isOnline: environment.network.isOnline, onOpen: { path.append(.task($0)) })
+                case .task(let id):
+                    TaskDetailView(model: tasks, taskId: id, isOnline: environment.network.isOnline)
                 case .asset(let id):
                     AssetDetailView(
                         model: assets, assetId: id, isOnline: environment.network.isOnline,
