@@ -92,8 +92,8 @@ class ReorderComposeTest {
         show()
         startReordering()
         rule.onNodeWithTag("list.row.Bread.up").performClick()
-        // Bread is now second: Milk, Bread, Eggs.
-        rule.waitUntil(15_000) { runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } } == 2 }
+        // Bread is now second: Milk, Bread, Eggs (no row had a position yet, so all three are written).
+        rule.waitUntil(15_000) { runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } } == 3 }
         rule.waitUntil(15_000) { exists("list.row.Eggs.down") && runBlocking { registry.queuedOrders(household).size } == 1 }
         assertEquals("bread", runBlocking { registry.queuedOrders(household).single().nameKey })
         assertEquals(1.0, runBlocking { registry.queuedOrders(household).single().meanPosition }, 0.0)
@@ -107,7 +107,7 @@ class ReorderComposeTest {
         startReordering()
         rule.onNodeWithTag("list.row.Milk.down").performClick()
         rule.waitUntil(15_000) { runBlocking { registry.queuedOrders(household).size } == 1 }
-        assertEquals(2, runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } })
+        assertEquals(3, runBlocking { registry.outboxForTesting().count { it.tableName == "list_item" } })
         assertFalse(exists("list.error"))
         rule.onNodeWithText("Done").assertIsDisplayed()
     }
