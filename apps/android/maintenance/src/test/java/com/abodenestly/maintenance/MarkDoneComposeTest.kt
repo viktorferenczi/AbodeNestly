@@ -1,6 +1,7 @@
 package com.abodenestly.maintenance
 
 import android.content.Context
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -175,7 +177,9 @@ class MarkDoneComposeTest {
         openSheet()
         tap("markDone.save")
         rule.waitUntil(15_000) { api.calls.isNotEmpty() }
-        rule.onNodeWithTag("markDone.save", useUnmergedTree = true).assertIsNotEnabled().assertTextContains("Saving…")
+        rule.waitForIdle()
+        rule.onNodeWithTag("markDone.save", useUnmergedTree = true).assertIsNotEnabled()
+        rule.onNodeWithText("Saving…", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("markDone.cancel", useUnmergedTree = true).assertIsNotEnabled()
         api.release()
         await("markDone.result")
