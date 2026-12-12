@@ -271,6 +271,14 @@ data class ContractorEntity(
     @ColumnInfo(name = "household_id") val householdId: String,
     val name: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    // MAINT-09 (v17): the full contractor.
+    val trade: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val notes: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,
+    @ColumnInfo(name = "sync_seq") val syncSeq: Long? = null,
 )
 
 /**
@@ -699,6 +707,10 @@ interface SearchDao {
     /** MAINT-02: the live assets, by name. */
     @Query("SELECT * FROM asset WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id")
     fun observeAssets(householdId: String): Flow<List<AssetEntity>>
+
+    /** MAINT-09: the live contractors by name. */
+    @Query("SELECT * FROM contractor WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY name COLLATE NOCASE, id")
+    fun observeContractors(householdId: String): Flow<List<ContractorEntity>>
 
     /** MAINT-03: the live tasks, soonest due first (undated last). */
     @Query("SELECT * FROM maint_task WHERE household_id = :householdId AND deleted_at IS NULL ORDER BY next_due IS NULL, next_due, title COLLATE NOCASE, id")
@@ -1204,6 +1216,28 @@ val MIGRATION_15_16_SQL = listOf(
     "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
 )
 
+/**
+ * v17 (MAINT-09): the full `contractor` row (it was a name-only stub for search), pulled and pushed, and resets the pull cursor
+ * (same rule as v6), so the contractors already on the server are pulled again with their fields. Local only: no server change.
+ */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_16_17_SQL.forEach(db::execSQL)
+    }
+}
+
+// Same statements Room exports in schemas/…/17.json.
+val MIGRATION_16_17_SQL = listOf(
+    "ALTER TABLE `contractor` ADD COLUMN `trade` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `phone` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `email` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `notes` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `created_at` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `updated_at` TEXT",
+    "ALTER TABLE `contractor` ADD COLUMN `sync_seq` INTEGER",
+    "UPDATE `meta` SET `value` = '0' WHERE `key` = 'cursor'",
+)
+
 /** One Room database per household (SPEC §6.1): own rows, own outbox, own pull cursor. */
 @Database(
     entities = [MetaEntity::class, OutboxEntity::class, ShoppingListEntity::class, ActivityEntity::class,
@@ -1213,7 +1247,7 @@ val MIGRATION_15_16_SQL = listOf(
         ItemPriceEntity::class, PantryMovementEntity::class, CategoryEntity::class, UnitConversionEntity::class,
         RecipeIngredientEntity::class, NotificationEntity::class, HouseEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class HouseholdDatabase : RoomDatabase() {

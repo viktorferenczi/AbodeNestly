@@ -493,6 +493,13 @@ open class DatabaseRegistry(
         else db.search().observeAssets(id.toString()).map { rows -> rows.map(::toAssetRecord) }.catch { }
     }
 
+    /** The household's live contractors (MAINT-09), by name, re-emitted when one changes. Follows the open database like [observeAssets]. */
+    fun observeContractors(id: UUID): Flow<List<ContractorRecord>> = current.flatMapLatest { open ->
+        val db = database
+        if (open != id || db == null) emptyFlow()
+        else db.search().observeContractors(id.toString()).map { rows -> rows.map(::toContractorRecord) }.catch { }
+    }
+
     /** The household's live maintenance tasks (MAINT-03), soonest due first, re-emitted when one changes. Follows the open database like [observeAssets]. */
     fun observeTasks(id: UUID): Flow<List<TaskRecord>> = current.flatMapLatest { open ->
         val db = database
@@ -733,7 +740,7 @@ open class DatabaseRegistry(
 
     internal companion object {
         const val CURSOR = "cursor"
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
         const val FEED_ROWS = 100
         const val RESTORE_DATA = """{"deleted_at":null}"""
 
@@ -762,6 +769,8 @@ open class DatabaseRegistry(
         fun toAssetRecord(e: AssetEntity) = AssetRecord(
             e.id, e.name, e.kind, e.brand, e.model, e.serial, e.room, e.purchaseDate, e.purchasePrice, e.warrantyUntil, e.qrCode, e.notes,
         )
+
+        fun toContractorRecord(e: ContractorEntity) = ContractorRecord(e.id, e.name, e.trade, e.phone, e.email, e.notes)
 
         fun toTaskRecord(e: MaintTaskEntity) = TaskRecord(e.id, e.title, e.description, e.assetId, e.rrule, e.nextDue)
 
