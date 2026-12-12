@@ -462,6 +462,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - Route: sheet · Purpose: MAINT-14.
 - Layout: QR code large · asset name · "Print" / "Save image".
 - Offline: generated locally.
+- Web (MAINT-14-web): "QR label" on E9 opens the sheet: the code drawn on the device (`qrcode-generator`, so it works offline), the asset name, Print (the platform print sheet, only the label is printed) and Save image (a PNG named after the asset). The code holds the asset id. "Scan QR" on E8 opens the camera (`BarcodeDetector`, qr_code) and opens the asset from the local database; where the browser cannot scan, or the camera is denied, a field takes the pasted code.
 
 ### E11. Asset edit
 - Route: sheet · Fields as E9 plus house picker.

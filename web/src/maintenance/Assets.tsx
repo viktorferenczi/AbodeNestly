@@ -8,6 +8,7 @@ import { ListRow } from '../ui/ListRow.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { useLiveQuery } from '../ui/useLiveQuery.ts';
 import { AssetFormFields } from './AssetSheet.tsx';
+import { QrScanSheet } from './QrScanSheet.tsx';
 import { emptyAssetForm, groupByRoom, liveAssets, saveAsset, warrantyCaption, warrantyState, type AssetForm } from './Assets.ts';
 import { liveHouses } from './House.ts';
 import styles from './Assets.module.css';
@@ -21,6 +22,7 @@ export function Assets() {
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const [adding, setAdding] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const rows = useLiveQuery(async () => (db && householdId ? liveAssets(await db.asset.where('household_id').equals(householdId).toArray()) : null), [db, householdId]);
   const houses = useLiveQuery(async () => (db && householdId ? liveHouses(await db.house.where('household_id').equals(householdId).toArray()) : []), [db, householdId]);
   const deps = useMemo(() => ({ onQueued: () => void syncRef.current.kick() }), []);
@@ -42,9 +44,14 @@ export function Assets() {
       </Link>
       <div className={styles.head}>
         <h2 className={styles.heading}>Assets</h2>
-        <button type="button" className={styles.plus} aria-label="New asset" onClick={() => setAdding(true)}>
-          +
-        </button>
+        <span className={styles.labelActions}>
+          <button type="button" className={styles.secondary} onClick={() => setScanning(true)}>
+            Scan QR
+          </button>
+          <button type="button" className={styles.plus} aria-label="New asset" onClick={() => setAdding(true)}>
+            +
+          </button>
+        </span>
       </div>
       {rows.length === 0 ? (
         <EmptyState
@@ -80,6 +87,7 @@ export function Assets() {
           <AssetFormFields id="asset-new" initial={emptyAssetForm} houses={houses ?? []} onSave={create} />
         </Sheet>
       ) : null}
+      {scanning ? <QrScanSheet onClose={() => setScanning(false)} /> : null}
     </div>
   );
 }
