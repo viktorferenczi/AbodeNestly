@@ -279,4 +279,16 @@
   height: 100%;
   border-radius: var(--radius-chip);
   background: var(--color-accent);
+
+.exportBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-2);
+  font-size: var(--font-secondary);
 }

@@ -55,6 +55,8 @@ export class FakeApiClient implements ApiClient {
   };
   getProductCalls: string[] = [];
   getProductResult: ApiResult<Product> | ((barcode: string) => ApiResult<Product>) = { ok: false, error: { code: 'not_found' } };
+  exportPdfCalls: Array<{ householdId: string; range?: { from?: string; to?: string } }> = [];
+  exportPdfResult: ApiResult<Blob> = { ok: false, error: { code: 'network' } };
   doneTaskCalls: Array<{ taskId: string; body: MaintLogInput }> = [];
   doneTaskResult: ApiResult<DoneTaskResponse> = { ok: false, error: { code: 'network' } };
   shareCalls: string[] = [];
@@ -161,6 +163,10 @@ export class FakeApiClient implements ApiClient {
     return this.respond(() => (typeof this.getProductResult === 'function' ? this.getProductResult(barcode) : this.getProductResult));
   }
 
+  exportMaintenancePdf(householdId: string, range?: { from?: string; to?: string }) {
+    this.exportPdfCalls.push({ householdId, range });
+    return this.respond(() => this.exportPdfResult);
+  }
   doneTask(taskId: string, body: MaintLogInput) {
     this.doneTaskCalls.push({ taskId, body });
     return this.respond(() => this.doneTaskResult);
