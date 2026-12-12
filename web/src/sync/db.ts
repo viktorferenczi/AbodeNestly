@@ -4,6 +4,7 @@ import type {
   Attachment,
   Category,
   House,
+  MaintTask,
   AttachmentEntity,
   ItemPrice,
   ListItem,
@@ -23,7 +24,6 @@ import Dexie, { type Table } from 'dexie';
 
 // Minimal local rows for CORE-09 search; each module's list story appends columns with its own version bump.
 type NamedRow = { id: string; household_id: string; name: string; deleted_at: string | null };
-export type MaintTaskRow = { id: string; household_id: string; title: string; deleted_at: string | null; asset_id?: string | null };
 export type OutboxRow = { seq?: number; table: string; op: string; payload: unknown };
 /** SHOP-08: a mutation the server rejected. Same `seq` as the outbox row it came from, so a retry keeps its place. */
 export type OutboxFailedRow = {
@@ -65,7 +65,7 @@ export class HouseholdDb extends Dexie {
   recipe!: Table<Recipe, string>;
   recipe_ingredient!: Table<RecipeIngredient, string>;
   asset!: Table<Asset, string>;
-  maint_task!: Table<MaintTaskRow, string>;
+  maint_task!: Table<MaintTask, string>;
   house!: Table<House, string>;
   store!: Table<Store, string>;
   item_price!: Table<ItemPrice, string>;

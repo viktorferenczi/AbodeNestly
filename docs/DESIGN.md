@@ -411,6 +411,7 @@ _Deviation (CORE-09): the module list stories do not exist yet, so a result row 
 - States: `recurring` · `one-off` · `overdue` (danger header) · `no-consumables`.
 - Interactions: Mark done → E4; Send to list → API → toast "3 items added to Groceries".
 - Offline: full except Send to list (needs API; button shows offline hint). · Gating: consumables section only if shopping on.
+- Web (MAINT-03-web): E2 is `/maintenance/tasks` (rows: title, asset chip, schedule line, soonest due first; "+" opens E5; the filter chips come with MAINT-04 and MAINT-15). E3 is `/maintenance/tasks/:id` with the schedule line "Every 3 months · next 12 Mar" (the year is added when not this year), the asset link, the description and Edit. E5 holds the title, an asset picker (when there are assets), the RRulePicker (Weekly, Monthly, Every 3 months, Twice a year, Yearly, Custom with a whole interval from 1 to 999 and a unit of days, weeks, months or years), "Next due" (a new task starts one period ahead of today and follows the schedule until the date is typed) and the description. The picker writes `FREQ=<unit>[;INTERVAL=n]`; a rule it cannot read (BYDAY, COUNT) is shown as stored. No rrule library on the web: stepping a date is `stepDate` in `maintenance/Tasks.ts`, which clamps to the last day of a short month. Rolling the date on completion is MAINT-05-api.
 
 ### E4. Mark done sheet
 - Route: sheet · Purpose: MAINT-05.
