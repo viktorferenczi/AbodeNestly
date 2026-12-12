@@ -263,6 +263,39 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ApplyTemplateResponse"
+  /export/maintenance.pdf:
+    get:
+      summary: "Export the maintenance log as a PDF"
+      parameters:
+        -
+          name: household_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        -
+          name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        -
+          name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
   /reports/maintenance-costs:
     get:
       summary: "What upkeep cost in a year, per asset and per month"

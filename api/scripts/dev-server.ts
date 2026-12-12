@@ -6,6 +6,7 @@ import attachmentSign from '../attachments/sign.ts';
 import devices from '../devices/index.ts';
 import deviceToken from '../devices/[token].ts';
 import deliverNotifications from '../internal/cron/deliver-notifications.ts';
+import maintenancePdf from '../export/maintenance.pdf.ts';
 import health from '../health.ts';
 import households from '../households/index.ts';
 import householdModules from '../households/[id]/modules.ts';
@@ -27,6 +28,7 @@ type Handler = (req: Request) => Promise<Response>;
 
 const routes: Record<string, Handler> = {
   '/health': health,
+  '/export/maintenance.pdf': maintenancePdf,
   '/households': households,
   '/attachments/sign': attachmentSign,
   '/devices': devices,
