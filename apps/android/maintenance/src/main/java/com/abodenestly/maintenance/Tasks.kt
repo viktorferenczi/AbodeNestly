@@ -30,7 +30,7 @@ data class TaskForm(
             val recurrence = task.rrule?.let(Recurrence::parse)
             return TaskForm(
                 title = task.title, description = task.description.orEmpty(), assetId = task.assetId,
-                frequency = recurrence?.let(TaskFrequency::matching) ?: TaskFrequency.Monthly,
+                frequency = if (task.rrule == null) TaskFrequency.OneOff else recurrence?.let(TaskFrequency::matching) ?: TaskFrequency.Monthly,
                 customInterval = (recurrence?.interval ?: 1).toString(), customUnit = recurrence?.unit ?: RecurrenceUnit.Month,
                 nextDue = task.nextDue.orEmpty(),
             )
@@ -43,6 +43,7 @@ enum class TaskProblem(val message: String) {
     EmptyTitle("Give the task a title"),
     BadInterval("Use a whole number from 1 to ${Recurrence.MAX_INTERVAL}"),
     BadDate("Use a date like 2026-12-31"),
+    NeedsDate("Pick the day it is due"),
 }
 
 /** DESIGN E2, E3 and E5 logic, kept apart from the screen so it is table-testable. Twins: iOS `Tasks`, web `Tasks.ts`. */
@@ -55,25 +56,56 @@ object Tasks {
         null
     }
 
-    /** The rule the form describes; null while a Custom interval is not a valid number. */
+    /** The rule the form describes; null for a one-off, or while a Custom interval is not a valid number. */
     fun recurrence(form: TaskForm): Recurrence? {
+        if (form.frequency == TaskFrequency.OneOff) return null
         form.frequency.preset?.let { return it }
         val value = form.customInterval.trim().toIntOrNull()?.takeIf { it in 1..Recurrence.MAX_INTERVAL } ?: return null
         return Recurrence(form.customUnit, value)
     }
 
-    /** The title is required, a Custom interval is a whole number, and a due date is ISO. */
+    /** The title is required, a Custom interval is a whole number, a due date is ISO, and a one-off has its day. */
     fun problems(form: TaskForm): List<TaskProblem> {
         val found = mutableListOf<TaskProblem>()
         if (form.title.isBlank()) found += TaskProblem.EmptyTitle
-        if (recurrence(form) == null) found += TaskProblem.BadInterval
+        val oneOff = form.frequency == TaskFrequency.OneOff
+        if (!oneOff && recurrence(form) == null) found += TaskProblem.BadInterval
         if (form.nextDue.isNotBlank() && day(form.nextDue) == null) found += TaskProblem.BadDate
+        if (oneOff && form.nextDue.isBlank()) found += TaskProblem.NeedsDate
         return found
     }
 
-    /** The first due day: the one typed, else one step after [today]. */
+    /** The first due day: the one typed, else one step after [today]. A one-off has only the day typed. */
     fun firstDue(form: TaskForm, today: LocalDate): LocalDate? =
         day(form.nextDue) ?: recurrence(form)?.advance(today)
+
+    /**
+     * The due date a task has once it is finished on [doneAt] (MAINT-04 AC3, used by mark done in MAINT-05). A one-off keeps its
+     * date. A recurring task moves to the first date of its series, anchored on its current due date (or [doneAt] without one),
+     * that is after both; a month that lacks the day is skipped, as RFC 5545 does. A rule this app cannot read gives null
+     * ("unknown, wait for the server"). The server rolls it for real (MAINT-05-api).
+     */
+    fun rollNextDue(rrule: String?, nextDue: String?, doneAt: LocalDate): LocalDate? {
+        if (rrule == null) return nextDue?.let(::day)
+        val rule = Recurrence.parse(rrule) ?: return null
+        val anchor = nextDue?.let(::day) ?: doneAt
+        val after = maxOf(anchor, doneAt)
+        for (k in 1..20_000) {
+            val next = occurrence(anchor, rule, k) ?: continue
+            if (next.isAfter(after)) return next
+        }
+        return null
+    }
+
+    private fun occurrence(anchor: LocalDate, rule: Recurrence, k: Int): LocalDate? {
+        val n = k.toLong() * rule.interval
+        return when (rule.unit) {
+            RecurrenceUnit.Day -> anchor.plusDays(n)
+            RecurrenceUnit.Week -> anchor.plusWeeks(n)
+            RecurrenceUnit.Month -> anchor.plusMonths(n).takeIf { it.dayOfMonth == anchor.dayOfMonth }
+            RecurrenceUnit.Year -> anchor.plusYears(n).takeIf { it.dayOfMonth == anchor.dayOfMonth && it.month == anchor.month }
+        }
+    }
 
     private fun textOrNull(text: String) = text.trim().takeIf { it.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull
 
