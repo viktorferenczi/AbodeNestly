@@ -5,8 +5,8 @@ import GRDB
 /// Which tables the sync loop sends and which columns it never sends.
 public enum SyncTables {
     /// Tables the server accepts mutations for (api/_lib/sync/tables.ts). Rows queued for other tables wait, unsent and
-    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08, `recipe` and `recipe_ingredient` with PANT-12, `notification` (only `read_at`) with PANT-16, `house` with MAINT-01, `asset` with MAINT-02, `maint_task` and `contractor` with MAINT-03 and MAINT-09.
-    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item", "recipe", "recipe_ingredient", "notification", "house", "asset", "maint_task", "contractor"]
+    /// uncounted, until their `-api` story adds them to both lists. `item_price` joined with SHOP-12, `pantry_item` with PANT-02, `category` with PANT-08, `recipe` and `recipe_ingredient` with PANT-12, `notification` (only `read_at`) with PANT-16, `house` with MAINT-01, `asset` with MAINT-02, `maint_task` and `contractor` with MAINT-03 and MAINT-09, `maint_log` with MAINT-05.
+    public static let pushable = ["store", "shopping_list", "list_item", "location", "category", "item_price", "pantry_item", "recipe", "recipe_ingredient", "notification", "house", "asset", "maint_task", "contractor", "maint_log"]
 
     /// Every table SPEC §6.2 names; the closed set a write may target (table names go into SQL text).
     static let known: Set<String> = [
@@ -204,6 +204,25 @@ extension HouseholdDatabase {
             try Self.requireTable(db, table)
             try Self.update(db, table: table, rowId: rowId, values: data.merging(localOnly) { _, new in new })
             try Self.queue(db, table: table, op: "upsert", rowId: rowId, data: data, now: now)
+        }
+    }
+
+    /// MAINT-05: stores the new `maint_log` row and, when the task's date rolls, its new `next_due`, and queues both in that
+    /// order (the log pushes first) in one transaction. `nextDue` nil leaves the task alone (a one-off, or a rule this
+    /// client cannot read).
+    public func recordTaskDone(log: [String: JSONValue], taskId: UUID, nextDue: String?, now: Date = Date()) throws {
+        let pool = try requirePool()
+        guard let household = handle?.householdId else { throw HouseholdDatabaseError.notOpen }
+        let prepared = try Self.prepareUpsert(table: "maint_log", row: log, household: household)
+        let taskRow = taskId.uuidString.lowercased()
+        try pool.write { db in
+            try Self.requireTable(db, "maint_log")
+            try Self.writeAndQueue(db, table: "maint_log", prepared: prepared, now: now)
+            if let nextDue {
+                let fields: [String: JSONValue] = ["next_due": .string(nextDue)]
+                try Self.update(db, table: "maint_task", rowId: taskRow, values: fields)
+                try Self.queue(db, table: "maint_task", op: "upsert", rowId: taskRow, data: fields, now: now)
+            }
         }
     }
 
